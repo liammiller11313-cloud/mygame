@@ -34,7 +34,8 @@ return function(S: any)
 			S.till(function()
 				return c.gone or profiles:isReady(c.player)
 			end, 40, c.name .. "'s profile is there")
-			local row = { dollars = profiles:getDollars(c.player), kills = 0, late = 0, cards = 0, card = nil :: any }
+			local row =
+				{ dollars = profiles:getDollars(c.player), kills = 0, late = 0, cards = 0, card = nil :: any }
 			rows[c.player] = row
 			c.on("RoundPayout", function(payload)
 				row.cards += 1
@@ -155,7 +156,8 @@ return function(S: any)
 					local by = state == "Pinned" and survivors:getPinnedBy(c.player) or nil
 					hold(
 						c.name,
-						state == "Pinned" and (not by or not by.Parent or by:GetAttribute("FL_IsDead") == true),
+						state == "Pinned"
+							and (not by or not by.Parent or by:GetAttribute("FL_IsDead") == true),
 						3,
 						"%s is held by nobody who lives",
 						c.name
@@ -175,7 +177,10 @@ return function(S: any)
 				local late = S.world():GetServerTimeNow() - ends
 				hold(
 					"late",
-					mode ~= "Campaign" and ends > 0 and (phase == "Active" or phase == "Breather") and late > 0,
+					mode ~= "Campaign"
+						and ends > 0
+						and (phase == "Active" or phase == "Breather")
+						and late > 0,
 					15,
 					"wave %s (%s) is not over at its end",
 					tostring(S.attr(GA.WaveIndex)),
@@ -278,7 +283,9 @@ return function(S: any)
 				blind += 1
 				if blind > 6 then
 					turn += 1
-					c.place(vector.create(spot.x + 12 * math.cos(turn), spot.y - 3, spot.z + 12 * math.sin(turn)))
+					c.place(
+						vector.create(spot.x + 12 * math.cos(turn), spot.y - 3, spot.z + 12 * math.sin(turn))
+					)
 				end
 			end
 			clock.sleep(0.05)
@@ -319,7 +326,11 @@ return function(S: any)
 		end
 		local alive = S.service("InfectedService"):getCount()
 		S.expect(alive == 0, "%d infected are left in the lobby", alive)
-		S.expect((S.attr(GA.EventId) or "") == "", "the event %s goes on in the lobby", tostring(S.attr(GA.EventId)))
+		S.expect(
+			(S.attr(GA.EventId) or "") == "",
+			"the event %s goes on in the lobby",
+			tostring(S.attr(GA.EventId))
+		)
 		S.expect(S.attr(GA.Paused) ~= true, "the lobby is paused")
 	end
 

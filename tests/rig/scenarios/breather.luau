@@ -70,7 +70,11 @@ return {
 			"the dead come back with %s falls",
 			tostring(dead.get("Player", "IncapCount"))
 		)
-		S.expect(dead.get("Player", "Deaths") == 1, "one death counts as %s", tostring(dead.get("Player", "Deaths")))
+		S.expect(
+			dead.get("Player", "Deaths") == 1,
+			"one death counts as %s",
+			tostring(dead.get("Player", "Deaths"))
+		)
 		S.expect(down.state() == "Incapacitated", "the break helped %s up", down.name)
 		S.expect(well.get("Player", "Health") == 100, "%s was well and is not", well.name)
 		-- A friend helps the one on the floor up: the whole hold, through the remotes.

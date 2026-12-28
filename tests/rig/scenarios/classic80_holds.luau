@@ -61,12 +61,25 @@ return {
 		ana.fire("BeginInteract", thing)
 		S.wait(1)
 		local prompt = ana.last.InteractPromptChanged and ana.last.InteractPromptChanged[1]
-		S.expect(prompt and prompt.visible and prompt.verb == "TAKE" and prompt.subject == "PLANKS",
-			"the prompt says %s %s", tostring(prompt and prompt.verb), tostring(prompt and prompt.subject))
-		S.expect(prompt and math.abs(prompt.duration - 2) < 0.01, "it takes %s seconds", tostring(prompt and prompt.duration))
+		S.expect(
+			prompt and prompt.visible and prompt.verb == "TAKE" and prompt.subject == "PLANKS",
+			"the prompt says %s %s",
+			tostring(prompt and prompt.verb),
+			tostring(prompt and prompt.subject)
+		)
+		S.expect(
+			prompt and math.abs(prompt.duration - 2) < 0.01,
+			"it takes %s seconds",
+			tostring(prompt and prompt.duration)
+		)
 		S.expect(log.done == 0, "done after a second of two")
 		S.wait(1.4)
-		S.expect(log.done == 1 and log.last == ana.player and log.stopped == 0, "%d done, %d stopped after two seconds", log.done, log.stopped)
+		S.expect(
+			log.done == 1 and log.last == ana.player and log.stopped == 0,
+			"%d done, %d stopped after two seconds",
+			log.done,
+			log.stopped
+		)
 
 		-- Let go of.
 		ana.fire("BeginInteract", thing)
@@ -88,7 +101,12 @@ return {
 		S.wait(0.6)
 		survivors:damage(ana.player, 3, S.lib("Types").newDamageContext({ damageType = "Melee" }))
 		S.wait(0.3)
-		S.expect(log.stopped == 2 and log.done == 2, "a hit ends it: %d stopped, %d done", log.stopped, log.done)
+		S.expect(
+			log.stopped == 2 and log.done == 2,
+			"a hit ends it: %d stopped, %d done",
+			log.stopped,
+			log.done
+		)
 		S.wait(2)
 		S.expect(log.done == 2, "and it does not go on by itself")
 

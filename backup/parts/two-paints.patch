@@ -1,16 +1,245 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/scripts/imports.py two/paints/tree/scripts/imports.py
+--- ground2/scripts/imports.py	2026-12-28 04:15:40.000000000 +0000
++++ two/paints/tree/scripts/imports.py	2026-12-28 06:09:38.773457952 +0000
+@@ -67,9 +67,17 @@
+ config = (ROOT / "src/shared/Config/GunsmithConfig.lua").read_text(encoding="utf-8")
+ guns = re.findall(r"^\t(\w+) = \{", config[config.index("GunsmithConfig.Guns = ") :].split("\n}", 1)[0], re.M)
+ patterns = set(re.findall(r'^\t\w+ = paint\("\w+", "[^"]+", \d+, \d+, "(\w+)"', config, re.M))
++# The paints of THE LONG NIGHT have patterns of their own, in Paint-3.glb, and one each that they wear without it.
++later = dict(re.findall(r'= seasonPaint\(\s*"\w+",\s*"[^"]+",\s*\d+,\s*"(\w+)",\s*"(\w+)"', config))
+ coats = set().union(*(meshes(p).keys() for p in MODELS.glob("Paint-*.glb")))
+ golden = set().union(*(meshes(p).keys() for p in MODELS.glob("Gold-*.glb")))
+-assert guns and patterns, "scripts/imports.py cannot read GunsmithConfig any more"
++assert guns and patterns and len(later) == len(re.findall(r"= seasonPaint\(", config)), "scripts/imports.py cannot read GunsmithConfig any more"
++problems += [f"{own} is like {like}, which no paint in Paint-1 and 2 has" for own, like in later.items() if like not in patterns]
++night = any(name.rsplit("_", 1)[1] in later for name in coats)
++if night:
++    patterns |= later.keys()
++else:
++    print("note: models/Paint-3.glb is not there. The paints of THE LONG NIGHT wear the patterns they are like.")
+ for gun in guns:
+     for one in (gun + "L", gun + "R") if f"PT_{gun}L_Solid" in coats else (gun,):
+         lost = sorted(p for p in patterns if f"PT_{one}_{p}" not in coats)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Gunsmith/Ahead.lua two/paints/tree/src/client/UI/Gunsmith/Ahead.lua
 --- ground2/src/client/UI/Gunsmith/Ahead.lua	2026-12-28 04:15:40.000000000 +0000
-+++ two/paints/tree/src/client/UI/Gunsmith/Ahead.lua	2026-12-28 05:53:45.498262384 +0000
-@@ -148,7 +148,8 @@
++++ two/paints/tree/src/client/UI/Gunsmith/Ahead.lua	2026-12-28 06:05:30.608406529 +0000
+@@ -140,15 +140,19 @@
+ end
+ 
+ --[[ A small square of every coat that gun can have, for whoever has a place to hide them. A pair has two of
+-     each. ]]
+-function Ahead.coats(weaponId: string): { MeshPart }
++     each. Those of the paints in `first` come first, and there are no more than `most`: whoever hides them has only
++     so much room, and what is on the shelf is what will be sprayed next. ]]
++function Ahead.coats(weaponId: string, first: { string }?, most: number?): { MeshPart }
+ 	local folder = ReplicatedStorage:FindFirstChild(SmithPieces.Coats)
+ 	local list, had = {}, {}
+ 	if not folder then
  		return list
  	end
- 	for _, id in GunsmithConfig.PaintOrder do
+-	for _, id in GunsmithConfig.PaintOrder do
 -		local pattern = GunsmithConfig.Paints[id].pattern
++	local order = table.clone(first or {})
++	table.move(GunsmithConfig.PaintOrder, 1, #GunsmithConfig.PaintOrder, #order + 1, order)
++	for _, id in order do
 +		-- (As the gun will wear it: a paint whose own pattern was not imported has another one on.)
 +		local pattern = GunPaint.worn(weaponId, GunsmithConfig.Paints[id])
  		if pattern == "Gold" then
  			-- The one with the reflections in it. The other gold there is no gun wears.
  			pattern = GunPaint.Gilt
+@@ -157,7 +161,7 @@
+ 			had[pattern] = true
+ 			for _, gun in { weaponId, weaponId .. "L", weaponId .. "R" } do
+ 				local part = small(folder:FindFirstChild(SmithPieces.Coat .. gun .. "_" .. pattern), SQUARE)
+-				if part then
++				if part and #list < (most or math.huge) then
+ 					table.insert(list, part)
+ 				end
+ 			end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Gunsmith/Drawer.lua two/paints/tree/src/client/UI/Gunsmith/Drawer.lua
+--- ground2/src/client/UI/Gunsmith/Drawer.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/paints/tree/src/client/UI/Gunsmith/Drawer.lua	2026-12-28 06:05:30.715007149 +0000
+@@ -117,14 +117,44 @@
+ 	{ 0.22, 0.12, 0.1 },
+ }
+ 
++-- These are light on a dark ground: the tin is the second color, and what is on it the first.
++local LIT = { Rain = true, Static = true, Pools = true }
++
++-- Paint that dried out: from x, z to x, z, and how wide the crack is.
++local CRACKS = {
++	{ -0.32, -0.06, -0.18, -0.02, 0.016 },
++	{ -0.18, -0.02, -0.13, -0.2, 0.014 },
++	{ -0.18, -0.02, -0.1, 0.09, 0.018 },
++	{ -0.1, 0.09, -0.21, 0.2, 0.014 },
++	{ -0.1, 0.09, 0.05, 0.05, 0.016 },
++	{ 0.05, 0.05, 0.03, -0.09, 0.016 },
++	{ 0.03, -0.09, -0.15, -0.12, 0.012 },
++	{ 0.03, -0.09, 0.12, -0.2, 0.014 },
++	{ 0.05, 0.05, 0.13, 0.2, 0.016 },
++	{ 0.05, 0.05, 0.2, -0.02, 0.018 },
++	{ 0.2, -0.02, 0.32, -0.08, 0.014 },
++	{ 0.2, -0.02, 0.24, 0.1, 0.012 },
++	{ 0.24, 0.1, 0.32, 0.14, 0.012 },
++	{ -0.32, 0.1, -0.2, 0.08, 0.007 },
++	{ -0.03, 0.07, -0.02, 0.2, 0.007 },
++	{ 0.11, -0.19, 0.22, -0.12, 0.007 },
++	{ 0.22, -0.12, 0.23, -0.04, 0.007 },
++}
++
+ --[[ A tin plate with that paint on it, 0.66 by 0.42: the second color in a few shapes on the first. For a place
+-     without the cards that come with the bench's file. ]]
++     without the cards that come with the bench's file, and for the paints that came after it. ]]
+ local function sample(parent: Instance, paint: any): Model
+ 	local model = Instance.new("Model")
+ 	model.Name = "Sample"
+ 	local gold = paint.pattern == "Gold"
+ 	flat(model, Vector3.new(0.7, 0.03, 0.46), CFrame.identity, Color3.fromRGB(150, 150, 148), true)
+-	flat(model, Vector3.new(0.64, 0.012, 0.4), CFrame.new(0, 0.018, 0), paint.first, gold)
++	flat(
++		model,
++		Vector3.new(0.64, 0.012, 0.4),
++		CFrame.new(0, 0.018, 0),
++		if LIT[paint.pattern] then paint.second else paint.first,
++		gold
++	)
+ 	local up = 0.026
+ 	local second = paint.second
+ 	if paint.pattern == "Blotch" then
+@@ -155,6 +185,105 @@
+ 				spot(model, 0.03, 0.03, CFrame.new(x + side, up + 0.008, -0.07), Color3.fromRGB(24, 20, 18))
+ 			end
+ 		end
++	elseif paint.pattern == "Rain" then
++		-- It runs down leaning, long and short, and between the threads hang drops.
++		for index = 0, 10 do
++			local long = 0.07 + (index * 7 % 5) * 0.035
++			local z = -0.18 + long * 0.5 + (index * 5 % 7) / 6 * (0.32 - long)
++			local lean = CFrame.new(-0.27 + index * 0.054, up, z) * CFrame.Angles(0, math.rad(12), 0)
++			flat(model, Vector3.new(if index % 3 == 0 then 0.016 else 0.009, 0.01, long), lean, paint.first)
++		end
++		for index = 0, 6 do
++			local z = ((index * 5 + 2) % 7) / 6 * 0.3 - 0.15
++			spot(model, 0.018, 0.018, CFrame.new(-0.25 + index * 0.082, up, z), paint.first)
++		end
++	elseif paint.pattern == "Static" then
++		-- Snow in level rows, and one band where the picture tears.
++		for row = 0, 8 do
++			local x, z = -0.31 + (row * 5 % 4) * 0.02, -0.176 + row * 0.044
++			local index = row
++			while x < 0.27 do
++				local long = if row == 5 then 0.17 else 0.03 + (index * 7 % 4) * 0.018
++				long = math.min(long, 0.31 - x)
++				flat(
++					model,
++					Vector3.new(long, 0.01, if row == 5 then 0.036 else 0.024),
++					CFrame.new(x + long * 0.5, up, z),
++					paint.first
++				)
++				x += long + 0.024 + (index * 5 % 3) * 0.022
++				index += 1
++			end
++		end
++	elseif paint.pattern == "Cracks" then
++		for _, line in CRACKS do
++			local from, to = Vector3.new(line[1], up, line[2]), Vector3.new(line[3], up, line[4])
++			flat(
++				model,
++				Vector3.new(line[5], 0.008, (to - from).Magnitude + line[5] * 0.6),
++				CFrame.lookAt((from + to) * 0.5, to),
++				second
++			)
++		end
++	elseif paint.pattern == "Edition" then
++		-- Three columns of a page: a headline in heavy bars, a picture, and rows of words.
++		for column = 0, 2 do
++			local x = -0.2 + column * 0.2
++			local z = -0.16
++			local function bar(wide: number, tall: number, left: number, after: number)
++				local at = CFrame.new(x - 0.086 + left + wide * 0.5, up, z + tall * 0.5)
++				flat(model, Vector3.new(wide, 0.008, tall), at, second)
++				z += after
++			end
++			if column ~= 1 then
++				bar(0.172, 0.03, 0, 0.042)
++				bar(if column == 0 then 0.12 else 0.15, 0.03, 0, 0.05)
++			else
++				bar(0.172, 0.105, 0, 0.125)
++			end
++			local row = column
++			while z < 0.165 do
++				local cut = 0.05 + (row * 5 % 4) * 0.022
++				bar(cut, 0.009, 0, 0)
++				bar(if row % 5 == 4 then 0.03 else 0.16 - cut, 0.009, cut + 0.012, 0.024)
++				row += 1
++			end
++		end
++	elseif paint.pattern == "Drips" then
++		-- The wax is the first color, so the ground under it is laid over the tin, and the runs over that.
++		flat(model, Vector3.new(0.64, 0.004, 0.28), CFrame.new(0, up, 0.06), second)
++		for index = 0, 7 do
++			local wide = 0.034 + (index * 5 % 3) * 0.009
++			local long = 0.05 + (index * 11 % 7) * 0.032
++			local x = -0.275 + index * 0.079
++			flat(
++				model,
++				Vector3.new(wide, 0.006, long),
++				CFrame.new(x, up + 0.003, -0.08 + long * 0.5),
++				paint.first
++			)
++			spot(model, wide * 1.3, wide * 1.5, CFrame.new(x, up + 0.002, -0.08 + long), paint.first)
++		end
++	elseif paint.pattern == "Pools" then
++		-- Round light, softer outward in three steps, a hard core, and its shine in the wet road under it.
++		for index, x in { -0.21, 0, 0.21 } do
++			local z = if index == 2 then -0.1 else -0.06
++			for step, across in { 0.19, 0.12, 0.066 } do
++				spot(
++					model,
++					across,
++					across,
++					CFrame.new(x, up + step * 0.0012, z),
++					second:Lerp(paint.first, step * 0.2)
++				)
++			end
++			spot(model, 0.03, 0.03, CFrame.new(x, up + 0.006, z), paint.first)
++			for row = 0, 3 do
++				local wide = 0.085 - math.abs(row - 1) * 0.02
++				local at = CFrame.new(x + (row % 2) * 0.008, up, z + 0.125 + row * 0.03)
++				flat(model, Vector3.new(wide, 0.008, 0.013), at, second:Lerp(paint.first, 0.55 - row * 0.1))
++			end
++		end
+ 	end
+ 	model.WorldPivot = CFrame.identity
+ 	-- Paint on paint throws no shadow.
+@@ -264,7 +393,12 @@
+ 	-- The coats this gun can have, small, where the tags hang over them: so that they are there when one sprays.
+ 	local first = list[1]
+ 	if first and first.kind == "Paint" and first.weaponId then
+-		for index, square in Ahead.coats(first.weaponId) do
++		local here = {}
++		for _, entry in list do
++			table.insert(here, entry.id)
++		end
++		-- Two to a tag: more of them would look out from under it.
++		for index, square in Ahead.coats(first.weaponId, here, #self.items * 2) do
+ 			local item = self.items[(index - 1) % #self.items + 1]
+ 			table.insert(self.under, square)
+ 			table.insert(item.stays, {
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Gunsmith/Pieces.lua two/paints/tree/src/client/UI/Gunsmith/Pieces.lua
+--- ground2/src/client/UI/Gunsmith/Pieces.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/paints/tree/src/client/UI/Gunsmith/Pieces.lua	2026-12-28 06:06:54.233470788 +0000
+@@ -111,8 +111,8 @@
+ 		local own = frame:ToObjectSpace(part.CFrame)
+ 		local turn = own.Rotation
+ 		local function along(way: Vector3): number
+-			local there = turn:VectorToWorldSpace(way)
+-			return math.abs(there.X) * by.X + math.abs(there.Y) * by.Y + math.abs(there.Z) * by.Z
++			-- (As long as it becomes: a block that lies aslant is not to grow more than one that lies straight.)
++			return (turn:VectorToWorldSpace(way) * by).Magnitude
+ 		end
+ 		part.Size *= Vector3.new(along(Vector3.xAxis), along(Vector3.yAxis), along(Vector3.zAxis))
+ 		part.CFrame = frame * (CFrame.new(own.Position * by) * turn)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Assets/ImportedSmith.lua two/paints/tree/src/server/Assets/ImportedSmith.lua
 --- ground2/src/server/Assets/ImportedSmith.lua	2026-12-28 04:15:40.000000000 +0000
 +++ two/paints/tree/src/server/Assets/ImportedSmith.lua	2026-12-28 05:54:27.775835740 +0000
@@ -423,3 +652,149 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		fresh()
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/paints_bench.luau two/paints/tree/tests/rig/scenes/paints_bench.luau
+--- ground2/tests/rig/scenes/paints_bench.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/paints/tree/tests/rig/scenes/paints_bench.luau	2026-12-28 06:06:11.726330111 +0000
+@@ -0,0 +1,142 @@
++--[[
++	paints_bench — the drawer with the six cans of THE LONG NIGHT: each has a painted tin beside it that shows its own pattern
++	in its own two colors, and under the tags lie the coats the gun on the mat will wear: the paint's own when Paint-3 was
++	imported, else the older one it is like. cards=1 says where every piece of the tins lies, for whoever wants to draw them.
++]]
++
++local Storage = game:GetService("ReplicatedStorage")
++local Smith = require(moduleAt("shared/Config/GunsmithConfig"))
++local GunPaint = require(moduleAt("shared/Util/GunPaint"))
++local Ahead = require(moduleAt("client/UI/Gunsmith/Ahead"))
++local Drawer = require(moduleAt("client/UI/Gunsmith/Drawer"))
++
++local six = {}
++for _, id in Smith.PaintOrder do
++	if Smith.Paints[id].like then
++		table.insert(six, id)
++	end
++end
++expect(#six == 6, "six paints with a pattern of their own (%d)", #six)
++
++local OLD = { "Solid", "Blotch", "Tiger", "Wally", "Gold", "Gilt" }
++local NEW = {}
++for _, id in six do
++	table.insert(NEW, Smith.Paints[id].pattern)
++end
++
++local function coats(...)
++	local folder = Storage:FindFirstChild("FL_Coats")
++	if folder then
++		folder:Destroy()
++	end
++	folder = newInstance("Folder")
++	folder.Name = "FL_Coats"
++	for _, patterns in { ... } do
++		for _, gun in { "M4A1", "DualBerettasL", "DualBerettasR" } do
++			for _, pattern in patterns do
++				local part = newInstance("MeshPart")
++				part.Name = `PT_{gun}_{pattern}`
++				part.Size = Vector3.new(0.9, 0.9, 0.05)
++				newInstance("SurfaceAppearance").Parent = part
++				part.Parent = folder
++			end
++		end
++	end
++	folder.Parent = Storage
++end
++
++local function names(list)
++	local out = {}
++	for _, part in list do
++		out[part.Name] = (out[part.Name] or 0) + 1
++		expect(math.max(part.Size.X, part.Size.Y, part.Size.Z) < 0.06, "%s is small", part.Name)
++	end
++	return out
++end
++
++-- What is fetched, by what is there.
++expect(#Ahead.coats("M4A1") == 0, "without any file there is nothing to fetch")
++coats(OLD)
++local had = names(Ahead.coats("M4A1"))
++expect(had.PT_M4A1_Tiger == 1 and had.PT_M4A1_Blotch == 1, "without Paint-3 the older coats are fetched, once each")
++for _, pattern in NEW do
++	expect(not had["PT_M4A1_" .. pattern], "and %s is not asked for", pattern)
++end
++coats(OLD, NEW)
++had = names(Ahead.coats("M4A1"))
++for _, pattern in NEW do
++	expect(had["PT_M4A1_" .. pattern] == 1, "with it %s is fetched, once", pattern)
++end
++expect(had.PT_M4A1_Gilt == 1 and not had.PT_M4A1_Gold, "the gold is the one with the reflections")
++local pair = Ahead.coats("DualBerettas", six, 12)
++had = names(pair)
++expect(#pair == 12, "of a pair no more than there is room for (%d)", #pair)
++for _, pattern in NEW do
++	expect(had["PT_DualBerettasL_" .. pattern] == 1 and had["PT_DualBerettasR_" .. pattern] == 1, "%s first, on both", pattern)
++end
++
++-- The drawer itself.
++local world = newInstance("Folder")
++world.Parent = workspace
++for _, gun in { "M4A1", "DualBerettas" } do
++	local drawer = Drawer.new(world, CFrame.identity)
++	local list = {}
++	for _, id in six do
++		table.insert(list, { id = id, kind = "Paint", weaponId = gun })
++	end
++	drawer:set(list, true)
++	expect(#drawer.items == 6, "six cans in the drawer")
++	expect(#drawer.under <= 12, "two coats to a tag at most (%d)", #drawer.under)
++	for _, item in drawer.items do
++		local paint = Smith.Paints[item.id]
++		local tin = item.stays[1].piece
++		local first, second, count = 0, 0, 0
++		for _, part in tin:GetDescendants() do
++			if part:IsA("BasePart") then
++				count += 1
++				first += if part.Color == paint.first then 1 else 0
++				second += if part.Color == paint.second then 1 else 0
++			end
++		end
++		expect(first > 0 and second > 0, "%s: the tin has both colors (%d, %d)", item.id, first, second)
++		expect(count < 110, "%s: a tin is not a town (%d pieces)", item.id, count)
++	end
++	drawer:set(nil, true)
++	expect(#drawer.items == 0, "and it is empty when it is shut")
++end
++
++-- The tins as they are made, in their own frame.
++if CFG.extra.cards then
++	local drawer = Drawer.new(world, CFrame.identity)
++	for _, id in six do
++		drawer:set({ { id = id, kind = "Paint" } }, true)
++		local item = drawer.items[1]
++		local tin = item.stays[1].piece
++		for _, part in tin:GetDescendants() do
++			if part:IsA("BasePart") then
++				local at = tin:GetPivot():ToObjectSpace(part.CFrame)
++				local k = 1 / item.size
++				local round = part.Shape == Enum.PartType.Cylinder
++				local size = if round then Vector3.new(part.Size.Y, part.Size.X, part.Size.Z) else part.Size
++				print(
++					string.format(
++						"TIN %s %s %.4f %.4f %.4f %.4f %.4f %.3f %d %d %d",
++						id,
++						if round then "o" else "b",
++						at.X * k,
++						at.Y * k,
++						at.Z * k,
++						size.X * k,
++						size.Z * k,
++						if round then 0 else math.atan2(-at.RightVector.Z, at.RightVector.X),
++						part.Color.R * 255 + 0.5,
++						part.Color.G * 255 + 0.5,
++						part.Color.B * 255 + 0.5
++					)
++				)
++			end
++		end
++	end
++end
++-- (What it is laid on with is asked of one place only.)
++expect(GunPaint.worn("M4A1", Smith.Paints.RainPaint) == "Rain", "with Paint-3 the gun wears the paint's own")

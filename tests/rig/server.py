@@ -30,6 +30,17 @@ def scenarios():
     return names
 
 
+def runs():
+    """What `all` starts: every scenario, and once more with the options its line `-- all also runs it with: …` has."""
+    out = []
+    for name in scenarios():
+        out.append((name, []))
+        with open(os.path.join(RIG, "scenarios", name + ".luau"), encoding="utf-8") as text:
+            for more in re.findall(r"^-- all also runs it with: (.+)$", text.read(), re.M):
+                out.append((name, more.split()))
+    return out
+
+
 def command(tree, scenario, rest):
     path = scenario if scenario.endswith(".luau") else os.path.join(RIG, "scenarios", scenario + ".luau")
     if not os.path.exists(path):
@@ -46,18 +57,24 @@ def main():
     if what != "all":
         sys.exit(subprocess.run(command(tree, what, rest)).returncode)
 
-    # Every scenario, three at a time, one line each; the text of a bad one is printed whole at the end.
-    names = scenarios()
+    # Every scenario, three at a time (or `at_once=`), one line each; the text of a bad one is printed whole at the end.
+    at_once = 3
+    for option in [o for o in rest if o.startswith("at_once=")]:
+        at_once = int(option[8:])
+        rest.remove(option)
     bad, known = {}, []
 
-    def one(name):
-        r = subprocess.run(command(tree, name, [*rest, "-q"]), capture_output=True, text=True, errors="replace")
+    def one(what):
+        name, more = what
+        r = subprocess.run(command(tree, name, [*rest, *more, "-q"]), capture_output=True, text=True, errors="replace")
         lines = (r.stdout + r.stderr).strip().split("\n")
         summary = next((l for l in reversed(lines) if l.startswith("SUMMARY")), f"SUMMARY scenario={name} CRASHED")
+        summary = " ".join([summary, *more])
+        name = " ".join([name, *more])
         return name, r.returncode, summary, r.stdout + r.stderr
 
-    with concurrent.futures.ThreadPoolExecutor(3) as pool:
-        for name, code, summary, text in pool.map(one, names):
+    with concurrent.futures.ThreadPoolExecutor(at_once) as pool:
+        for name, code, summary, text in pool.map(one, runs()):
             print(("ok   " if code == 0 else "BAD  ") + re.sub(r"^SUMMARY ", "", summary), flush=True)
             known += [f"{name}: {line[6:]}" for line in text.split("\n") if line.startswith("KNOWN ")]
             if code != 0:

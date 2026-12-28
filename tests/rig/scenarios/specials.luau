@@ -83,7 +83,9 @@ return {
 					held = held or state == "Pinned"
 					local health = c.get("Player", "Health")
 					low = math.min(low, health)
-					if (health < start[c] - 0.5 or state == "Incapacitated" or state == "Dead") and not hurt then
+					if
+						(health < start[c] - 0.5 or state == "Incapacitated" or state == "Dead") and not hurt
+					then
 						hurt = S.now() - from
 					end
 				end

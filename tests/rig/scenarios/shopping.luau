@@ -60,12 +60,21 @@ return {
 		-- With it, and a finger that presses five times.
 		profiles():addDollars(c.player, price + 5000)
 		had = purse()
+		-- The buyer's screen waits for the answer: one yes for what is bought.
+		local yes = {}
+		c.on("PurchaseResult", function(answer)
+			yes[answer.itemId] = (yes[answer.itemId] or 0) + (if answer.ok then 1 else 0)
+		end)
+		c.on("SmithAnswer", function(answer)
+			yes[answer.id] = (yes[answer.id] or 0) + (if answer.ok then 1 else 0)
+		end)
 		for _ = 1, 5 do
 			c.fire("PurchaseItem", gun)
 			S.wait(0.3)
 		end
 		S.wait(1)
 		S.expect(profiles():owns(c.player, gun), "%s was paid for and is not owned", gun)
+		S.expect(yes[gun] == 1, "the shop said yes %s times", tostring(yes[gun]))
 		S.expect(had - purse() == price, "%s costs $%d, and $%d are gone", gun, price, had - purse())
 
 		-- ── the gunsmith ────────────────────────────────────────────────────
@@ -76,7 +85,11 @@ return {
 				if
 					Smith.fits(gun, id)
 					and definition.price > 0
-					and (not best or definition.price < best.price or (definition.price == best.price and id < best.id))
+					and (
+						not best
+						or definition.price < best.price
+						or (definition.price == best.price and id < best.id)
+					)
 				then
 					best = definition
 				end
@@ -105,6 +118,7 @@ return {
 				S.wait(0.4)
 			end
 			local dollars2, scrip2 = purse()
+			S.expect(yes[item.id] == 1, "the gunsmith said yes %s times to %s", tostring(yes[item.id]), item.id)
 			S.log("%s for %d %s", item.id, item.price, Smith.currencyOf(item.id))
 			S.expect(profiles():hasOnBench(c.player, item.id), "%s was paid for and is not there", item.id)
 			S.expect(
@@ -140,21 +154,33 @@ return {
 		c = S.join("Ana")
 		ready()
 		local dollars2, scrip2 = purse()
-		S.expect(dollars2 == dollars and scrip2 == scrip, "$%d and %d became $%d and %d", dollars, scrip, dollars2, scrip2)
+		S.expect(
+			dollars2 == dollars and scrip2 == scrip,
+			"$%d and %d became $%d and %d",
+			dollars,
+			scrip,
+			dollars2,
+			scrip2
+		)
 		S.expect(profiles():owns(c.player, gun), "%s is gone", gun)
 		for _, item in { part, paint, charm } do
 			S.expect(profiles():hasOnBench(c.player, item.id), "%s is gone", item.id)
 		end
-		S.expect(profiles():getGun(c.player, gun) == build, "the gun is built as %q", (profiles():getGun(c.player, gun)))
+		S.expect(
+			profiles():getGun(c.player, gun) == build,
+			"the gun is built as %q",
+			(profiles():getGun(c.player, gun))
+		)
 		local clients = S.round({ clients = { c }, map = "Zombieville" })
 		S.till(function()
 			return c.get("Loadout", "PrimaryId") == gun
 		end, 10, "the bought gun is in the hand")
-		S.expect(c.get("Loadout", "PrimaryId") == gun, "in the hand is %s", tostring(c.get("Loadout", "PrimaryId")))
 		S.expect(
-			(c.get("Loadout", "PrimaryBuild") or "") ~= "",
-			"the gun in the hand has nothing on it"
+			c.get("Loadout", "PrimaryId") == gun,
+			"in the hand is %s",
+			tostring(c.get("Loadout", "PrimaryId"))
 		)
+		S.expect((c.get("Loadout", "PrimaryBuild") or "") ~= "", "the gun in the hand has nothing on it")
 		c.fire("LeaveMatch")
 		checks.menu(clients)
 	end,

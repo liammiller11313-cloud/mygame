@@ -64,6 +64,52 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	BoardSigns.arrow(sheet, w // 2, (h - sheet:px(3)) // 2, sheet:px(26), way, COLOR.TextPrimary, key.face)
  	if keyboard then
  		BoardSigns.keyCap(sheet, key.face, if way < 0 then "Q" else "E")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/FuseBoard.lua two/buttons/tree/src/client/UI/FuseBoard.lua
+--- ground2/src/client/UI/FuseBoard.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/buttons/tree/src/client/UI/FuseBoard.lua	2026-12-28 06:10:06.119023520 +0000
+@@ -108,7 +108,8 @@
+ local BEAD = 0.16
+ --[[ What lies on what: a tile, the wires' layers over all of them, the light along
+      them, the fuse and the lamp it runs between, a gamepad's focus, the sparks. ]]
+-local Z = table.freeze({ Plate = 1, Tile = 2, Wire = 2, Bead = 8, Ends = 9, Focus = 10, Spark = 11 })
++local Z =
++	table.freeze({ Plate = 1, Tile = 2, Wire = 2, Bead = 8, Ends = 9, Focus = 10, Spark = 11, Over = 12 })
+ 
+ local HOT = Color3.fromRGB(255, 250, 236)
+ local DEAD = table.freeze({
+@@ -697,6 +698,19 @@
+ 	self.trove:connect(button.MouseButton2Click, function()
+ 		self:turn(index, true)
+ 	end)
++	if self.touch then
++		--[[ The wires lie over the tiles, and a finger is given to what lies on top (docs/LOOK.md): so what it
++		     presses lies over the wires. The tile itself stays what a controller goes to. ]]
++		local over = Widgets.button(self.root, "Over" .. index)
++		over.Position = button.Position
++		over.Size = button.Size
++		over.ZIndex = Z.Over
++		over.Selectable = false
++		Widgets.round(over, radius)
++		self.trove:connect(over.Activated, function()
++			self:turn(index, false)
++		end)
++	end
+ 	if not self.touch then
+ 		self.trove:connect(button.MouseEnter, function()
+ 			tile.aimed = true
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/GeneratorController.lua two/buttons/tree/src/client/UI/GeneratorController.lua
+--- ground2/src/client/UI/GeneratorController.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/buttons/tree/src/client/UI/GeneratorController.lua	2026-12-28 06:07:24.069496739 +0000
+@@ -1538,7 +1538,8 @@
+ 		for index = 1, if state.challenge.open then count - 1 else count do
+ 			local column = columns[index]
+ 			local sign = Widgets.frame(sheet.frame, "Turns", COLOR.Panel, 1)
+-			sign.Size = UDim2.fromScale(1, 1)
++			-- No size of its own: a finger is given to what lies on top, and these lie over every dial (docs/LOOK.md).
++			sign.Size = UDim2.fromOffset(0, 0)
+ 			sign.ZIndex = 5
+ 			local size = sheet:px(20)
+ 			local x =
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Gunsmith/Clipboard.lua two/buttons/tree/src/client/UI/Gunsmith/Clipboard.lua
 --- ground2/src/client/UI/Gunsmith/Clipboard.lua	2026-12-28 04:15:40.000000000 +0000
 +++ two/buttons/tree/src/client/UI/Gunsmith/Clipboard.lua	2026-12-28 05:56:40.861496117 +0000
@@ -262,23 +308,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  function UiSound.destroy()
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Widgets.lua two/buttons/tree/src/client/UI/Widgets.lua
 --- ground2/src/client/UI/Widgets.lua	2026-12-28 04:15:40.000000000 +0000
-+++ two/buttons/tree/src/client/UI/Widgets.lua	2026-12-28 05:59:05.554984254 +0000
-@@ -86,13 +86,7 @@
- 	return rule
- end
- 
--function Widgets.label(
--	parent: Instance,
--	name: string,
--	font: Enum.Font,
--	size: number,
--	color: Color3
--): TextLabel
-+function Widgets.label(parent: Instance, name: string, font: Enum.Font, size: number, color: Color3): TextLabel
- 	local label = Instance.new("TextLabel")
- 	label.Name = name
- 	label.BackgroundTransparency = 1
-@@ -132,10 +126,14 @@
++++ two/buttons/tree/src/client/UI/Widgets.lua	2026-12-28 06:10:07.567023606 +0000
+@@ -132,10 +132,14 @@
  	return label
  end
  
@@ -294,7 +325,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  function Widgets.button(parent: Instance, name: string): TextButton
  	local button = Instance.new("TextButton")
  	button.Name = name
-@@ -145,6 +143,7 @@
+@@ -145,6 +149,7 @@
  	button.Text = ""
  	button.Parent = parent
  	GamepadFocus.style(button)
@@ -302,7 +333,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	return button
  end
  
-@@ -469,6 +468,187 @@
+@@ -469,6 +474,187 @@
  end
  
  --[[
@@ -490,59 +521,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	A full-screen click-eater.
  
  	Every modal in this game needs one: without it a click that misses the panel
-@@ -792,9 +972,7 @@
- 
- 	local light = rule:FindFirstChildWhichIsA("UIGradient")
- 	local roll = trove:add(TweenService:Create(shutter, ROLL_INFO, { Position = SHUTTER_UP }))
--	local run = if light
--		then trove:add(TweenService:Create(light, LIGHT_INFO, { Offset = Vector2.zero }))
--		else nil
-+	local run = if light then trove:add(TweenService:Create(light, LIGHT_INFO, { Offset = Vector2.zero })) else nil
- 
- 	local flash: RBXScriptConnection? = nil
- 	local flashFrames = 0
-@@ -865,14 +1043,7 @@
- --[[ Wires the rise (and the door, if asked for) to the ScreenGui `parent` is
-      drawn in. A panel built somewhere with no ScreenGui above it yet simply does
-      not rise: it is still a working panel, which is the part that matters. ]]
--local function riseWith(
--	parent: Instance,
--	trove: any,
--	scrim: TextButton,
--	frame: Frame,
--	rule: Frame,
--	opts: PanelOptions?
--)
-+local function riseWith(parent: Instance, trove: any, scrim: TextButton, frame: Frame, rule: Frame, opts: PanelOptions?)
- 	local screen = if parent:IsA("ScreenGui") then parent else parent:FindFirstAncestorWhichIsA("ScreenGui")
- 	if not screen then
- 		return
-@@ -885,8 +1056,7 @@
- 	rise.Parent = frame
- 
- 	local riseTween = trove:add(TweenService:Create(rise, RISE_INFO, { Scale = 1 }))
--	local scrimTween =
--		trove:add(TweenService:Create(scrim, SCRIM_INFO, { BackgroundTransparency = PANEL.Scrim }))
-+	local scrimTween = trove:add(TweenService:Create(scrim, SCRIM_INFO, { BackgroundTransparency = PANEL.Scrim }))
- 	local menuTween =
- 		trove:add(TweenService:Create(scrim, SCRIM_INFO, { BackgroundTransparency = PANEL.ScrimOverMenu }))
- 	local function stopTweens()
-@@ -956,13 +1126,7 @@
- -- The titles Widgets.fitTitle has fitted, and what fits each again where it has to start further in.
- local refits: { [TextLabel]: () -> () } = {}
- 
--function Widgets.panel(
--	parent: Instance,
--	trove: any,
--	titleText: string,
--	onClose: () -> (),
--	opts: PanelOptions?
--): Panel
-+function Widgets.panel(parent: Instance, trove: any, titleText: string, onClose: () -> (), opts: PanelOptions?): Panel
- 	local scrim = Widgets.scrim(parent, PANEL.Scrim)
- 	trove:connect(scrim.Activated, onClose)
- 
-@@ -1244,6 +1408,10 @@
+@@ -1244,6 +1430,10 @@
  	trove:connect(button.MouseLeave, function()
  		stroke.Color = COLOR.Border
  	end)
@@ -555,21 +534,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  		if pressed then
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Config/UITheme.lua two/buttons/tree/src/shared/Config/UITheme.lua
 --- ground2/src/shared/Config/UITheme.lua	2026-12-28 05:43:49.275116149 +0000
-+++ two/buttons/tree/src/shared/Config/UITheme.lua	2026-12-28 05:55:26.106971209 +0000
-@@ -541,11 +541,7 @@
- 	-- The kicker, headings, tags, subtitles, STARRING, dossier lines.
- 	Credit = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Regular),
- 	-- Map blurbs.
--	Quote = Font.new(
--		"rbxasset://fonts/families/RobotoCondensed.json",
--		Enum.FontWeight.Regular,
--		Enum.FontStyle.Italic
--	),
-+	Quote = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Regular, Enum.FontStyle.Italic),
- 	-- Stamps, card numbers, file-tab keycaps.
- 	Typed = Font.fromEnum(Enum.Font.SpecialElite),
- })
-@@ -734,6 +730,13 @@
++++ two/buttons/tree/src/shared/Config/UITheme.lua	2026-12-28 06:10:08.171023642 +0000
+@@ -734,6 +734,13 @@
  	     and seeing some of it is how a player knows the thing is a panel and that
  	     clicking outside will close it. ]]
  	HeightScale = 0.86,
@@ -585,8 +551,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  -- ── Crosshair ───────────────────────────────────────────────────────────────
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/buttons_every.luau two/buttons/tree/tests/rig/scenes/buttons_every.luau
 --- ground2/tests/rig/scenes/buttons_every.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/buttons/tree/tests/rig/scenes/buttons_every.luau	2026-12-28 06:01:53.130036089 +0000
-@@ -0,0 +1,606 @@
++++ two/buttons/tree/tests/rig/scenes/buttons_every.luau	2026-12-28 06:10:07.863023623 +0000
+@@ -0,0 +1,657 @@
 +--[[
 +	buttons_every — opens every page of the game and presses every button on it: each shows that it is held, gives up
 +	showing it when the finger slides off, and makes a sound when it is let go. What does not is a FAIL with its name.
@@ -622,7 +588,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +local UiSound = require(moduleAt("client/UI/UiSound"))
 +local KINDS = tonumber(X.kinds) or 3
 +
-+--[[ Buttons that answer in a way of their own, or are none. { what of the path, why }. ]]
++--[[ Buttons that answer in a way of their own, or are none. { what of the path, why, which of
++     the two ("both" otherwise), "touch" if only there }. ]]
 +local OWN = {
 +	{ "%.Scrim$", "the sheet behind a page, which closes it" },
 +	{ "%.Sink$", "keeps a press off what is under it" },
@@ -633,6 +600,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	{ "^FL_Touch", "the touch pad: every button of it does something at once" },
 +	{ "^FL_Prompt", "USE is held, and its bar fills" },
 +	{ "%.Knob$", "the dial: turns under the finger", "sound" },
++	{ "^FL_Generator%..*%.Left$", "turns the dial for as long as it is held", "sound" },
++	{ "^FL_Generator%..*%.Right$", "turns the dial for as long as it is held", "sound" },
++	{ "%.Cord$", "the starter's cord: is pulled, and the motor answers", "sound" },
++	{
++		"%.Fuse%.Tile%d+$",
++		"what a controller goes to; a finger presses the clear Over on top of it",
++		"both",
++		"touch",
++	},
 +}
 +
 +-- ── what is heard ───────────────────────────────────────────────────────────
@@ -868,7 +844,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		return "the row of a slider: its - and + are what is pressed", "both"
 +	end
 +	for _, each in OWN do
-+		if string.find(name, each[1]) then
++		if string.find(name, each[1]) and (each[4] ~= "touch" or DEVICE.touch) then
 +			return each[2], each[3] or "both"
 +		end
 +	end
@@ -935,7 +911,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		-- Where it belongs, and no hindrance to the finger that is on its way up.
 +		local box, whole = ui.layout.of[sheet], ui.layout.of[object]
 +		expect(
-+			box and box.w > 4 and box.h > 4 and (sheet.Rotation ~= 0 or box.x >= whole.x - 3 and box.y >= whole.y - 3 and box.x + box.w <= whole.x + whole.w + 3 and box.y + box.h <= whole.y + whole.h + 3),
++			box
++				and box.w > 4
++				and box.h > 4
++				and (
++					sheet.Rotation ~= 0
++					or box.x >= whole.x - 3
++						and box.y >= whole.y - 3
++						and box.x + box.w <= whole.x + whole.w + 3
++						and box.y + box.h <= whole.y + whole.h + 3
++				),
 +			"%s: the dark lies beside the button",
 +			name
 +		)
@@ -962,7 +947,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		end
 +		input.move(2, DEVICE.h * 0.5)
 +		if sheet then
-+			expect(object:FindFirstChild("PressSheet") == nil or DEVICE.touch, "%s: still dark with the pointer off it", name)
++			expect(
++				object:FindFirstChild("PressSheet") == nil or DEVICE.touch,
++				"%s: still dark with the pointer off it",
++				name
++			)
 +		end
 +		input.up()
 +		run(0.35)
@@ -1021,7 +1010,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	ui.settle()
 +	for _, gui in screens() do
 +		for _, object in gui:GetDescendants() do
-+			if object:IsA("GuiButton") and object.Active and shown(object) and (not DEVICE.pad or object.Selectable) then
++			if
++				object:IsA("GuiButton")
++				and object.Active
++				and shown(object)
++				and (not DEVICE.pad or object.Selectable)
++			then
 +				seen[gui.Name] = true
 +				local box = ui.layout.of[object]
 +				local name = nameOf(object)
@@ -1038,7 +1032,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +							turn = index + 1
 +						end
 +					end
-+					table.insert(out, { gui = gui, object = object, name = name, kind = kind, turn = turn, at = #out })
++					table.insert(
++						out,
++						{ gui = gui, object = object, name = name, kind = kind, turn = turn, at = #out }
++					)
 +				end
 +			end
 +		end
@@ -1062,13 +1059,25 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	if X.shots then
 +		SHOT(page.name)
 +	end
++	-- What has all been pressed already on a page before this one, over which it came up by itself.
++	local once = false
++	for _, gui in screens() do
++		if gui.Name ~= "FL_MainMenu" and gui.Name ~= "FL_PeopleButton" and gui.Name ~= "FL_PauseButton" then
++			for _, object in gui:GetDescendants() do
++				once = once or object:IsA("GuiButton") and shown(object) and done[nameOf(object)] == true
++			end
++		end
++	end
 +	local before = count
 +	local up, fresh, tries = whatIsUp(), true, 0
 +	while tries < 400 do
 +		tries += 1
 +		local pressed = false
 +		for _, each in candidates() do
-+			if (kinds[each.kind] or 0) >= (page.kinds or KINDS) or (page.leave and string.find(each.name, page.leave)) then
++			if
++				(kinds[each.kind] or 0) >= (page.kinds or KINDS)
++				or (page.leave and string.find(each.name, page.leave))
++			then
 +				done[each.name] = true
 +				continue
 +			end
@@ -1105,7 +1114,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	end
 +	expect(tries < 400, "%s never comes to an end", page.name)
 +	print(string.format("%s: %d buttons", page.name, count - before))
-+	if count == before and not page.none then
++	if count == before and not page.none and not once then
 +		expect(OFF, "%s has something to press", page.name)
 +	end
 +	away()
@@ -1171,6 +1180,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +for name, why in covered do
 +	if not done[name] then
 +		print(string.format("NEVER REACHED %s (%s)", name, why))
++		-- Nothing of another page: something of its own lies over it, and a finger never gets to it.
++		local screen = string.match(name, "^[%w_]+")
++		expect(
++			OFF or screen == "FL_MainMenu" or string.find(why, "under " .. screen, 1, true) == nil,
++			"%s cannot be pressed: %s",
++			name,
++			why
++		)
 +	end
 +end
 +if not X.only then
@@ -1195,8 +1212,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +print(string.format("%d buttons: %d not seen, %d not heard", count, missing.sight, missing.sound))
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/buttons_pages.luau two/buttons/tree/tests/rig/scenes/buttons_pages.luau
 --- ground2/tests/rig/scenes/buttons_pages.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/buttons/tree/tests/rig/scenes/buttons_pages.luau	2026-12-28 06:01:53.120345217 +0000
-@@ -0,0 +1,372 @@
++++ two/buttons/tree/tests/rig/scenes/buttons_pages.luau	2026-12-28 06:10:07.907023626 +0000
+@@ -0,0 +1,452 @@
 +--[[
 +	buttons_pages — the list of pages that buttons_every opens, one after the other. A new page is a line in `pages`:
 +
@@ -1215,7 +1232,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +
 +local book = { no = {}, pages = {} }
 +local Attributes = require(moduleAt("shared/Net/Attributes"))
-+local GA, TA = Attributes.Game, Attributes.Tower
++local GA, TA = Attributes.Game, Attributes.LightTower
 +local CollectionService = game:GetService("CollectionService")
 +
 +local find = Registry.find
@@ -1293,7 +1310,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	M()
 +	find("InventoryController"):open()
 +end, { wait = 2.5 })
-+for _, id in { "Weapons", "Cosmetics", "Cards", "Badges", "Records", "Kits" } do
++for _, id in { "Weapons", "Cosmetics", "Cards", "Badges", "Records" } do
 +	add("Inventory " .. id, {}, function()
 +		M()
 +		find("InventoryController"):open(id)
@@ -1322,7 +1339,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +add("Invitation", {}, function()
 +	M()
 +	company()
-+	hear("PartyState", { inParty = false, host = "", members = {}, ready = {}, invited = {}, mode = "", code = "" })
++	hear(
++		"PartyState",
++		{ inParty = false, host = "", members = {}, ready = {}, invited = {}, mode = "", code = "" }
++	)
 +	run(0.2)
 +	hear("PartyState", {
 +		inParty = false,
@@ -1336,7 +1356,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	})
 +end, {
 +	after = function()
-+		hear("PartyState", { inParty = false, host = "", members = {}, ready = {}, invited = {}, mode = "", code = "" })
++		hear(
++			"PartyState",
++			{ inParty = false, host = "", members = {}, ready = {}, invited = {}, mode = "", code = "" }
++		)
 +	end,
 +})
 +add("Party", {}, function()
@@ -1354,7 +1377,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	find("PlayController"):openAt("Create")
 +end, {
 +	after = function()
-+		hear("PartyState", { inParty = false, host = "", members = {}, ready = {}, invited = {}, mode = "", code = "" })
++		hear(
++			"PartyState",
++			{ inParty = false, host = "", members = {}, ready = {}, invited = {}, mode = "", code = "" }
++		)
 +	end,
 +})
 +add("Servers", {}, function()
@@ -1363,13 +1389,22 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	run(0.5)
 +	local list = {}
 +	for index = 1, 4 do
-+		list[index] = { jobId = "job" .. index, mode = "Classic", state = "InProgress", players = index, waveIndex = index * 2 }
++		list[index] = {
++			jobId = "job" .. index,
++			mode = "Classic",
++			state = "InProgress",
++			players = index,
++			waveIndex = index * 2,
++		}
 +	end
 +	hear("ServerListUpdated", { mode = "", servers = list })
 +end)
 +add("Quick match", { "QuickMatchController" }, function()
 +	M()
-+	hear("QuickMatchState", { state = "Looking", since = workspace:GetServerTimeNow(), players = 1, text = "Nobody yet." })
++	hear(
++		"QuickMatchState",
++		{ state = "Looking", since = workspace:GetServerTimeNow(), players = 1, text = "Nobody yet." }
++	)
 +end, {
 +	after = function()
 +		hear("QuickMatchState", { state = "Off", since = 0, players = 1, text = "" })
@@ -1392,7 +1427,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +end, {
 +	wait = 3,
 +	after = function()
-+		hear("DifficultyVoteState", { open = false, endsAt = 0, votes = {}, voters = 4, alone = false, winner = "Medium" })
++		hear(
++			"DifficultyVoteState",
++			{ open = false, endsAt = 0, votes = {}, voters = 4, alone = false, winner = "Medium" }
++		)
 +		run(8)
 +	end,
 +})
@@ -1402,8 +1440,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +end, {
 +	wait = 3,
 +	after = function()
-+		local ids = votes(1)
-+		hear("MapVoteEnded", { winner = ids[1], tally = {} })
++		hear("MapVoteResult", { winner = "Zombieville", tally = {} })
 +		run(10)
 +	end,
 +})
@@ -1469,7 +1506,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +add("Notes tile", {}, function()
 +	classic()
 +	hear("NotesKept", {
-+		notes = { { key = "a", headline = "A NOTE", text = "Seven.", font = "", by = me.UserId, name = me.Name } },
++		notes = {
++			{ key = "a", headline = "A NOTE", text = "Seven.", font = "", by = me.UserId, name = me.Name },
++		},
 +	})
 +end, {
 +	after = function()
@@ -1486,39 +1525,90 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	if not book.plate then
 +		local plate = P.part("Plate", V(2, 2, 0.5), V(0, 3, -4), workspace)
 +		plate:SetAttribute(TA.Index, 1)
-+		CollectionService:AddTag(plate, TA.PanelTag)
++		CollectionService:AddTag(plate, Attributes.TowerPanelTag)
 +		book.plate = plate
 +	end
 +	return book.plate
 +end
 +
-+--[[ The boards at a tower and at a generator, dealt by the server's own modules. ]]
++--[[ The boards at a tower and at a generator, dealt by the server's own modules, which only read what both sides
++     have. `script` and `require` are given to them here, because no server runs beside this client. ]]
++local dealt = {}
++local function server(path: string): any
++	if dealt[path] == nil then
++		local source = assert(readfile(CFG.tree .. "/src/server/" .. path .. ".lua"), path)
++		local function node(at: string): any
++			return setmetatable({ at = at }, {
++				__index = function(_, key: string)
++					if key == "Parent" then
++						return node(string.match(at, "^(.*)/[^/]+$") or "")
++					elseif key == "WaitForChild" or key == "FindFirstChild" then
++						return function(_, name: string)
++							return node(at .. "/" .. name)
++						end
++					end
++					return node(at .. "/" .. key)
++				end,
++			})
++		end
++		local chunk = assert(loadchunk("local script, require = ...\n" .. source, "=" .. path))
++		dealt[path] = chunk(node(path), function(what: any)
++			local at = if type(what) == "table" then rawget(what, "at") else nil
++			return if at then server(at) else require(what)
++		end)
++	end
++	return dealt[path]
++end
++
++local function board(name: string, kind: string, deal: any)
++	add("Board " .. name, { "GeneratorController" }, function()
++		classic()
++		find("GeneratorController"):openFor(
++			book.box(),
++			kind,
++			if kind == "TowerFuse" then deal else deal.challenge,
++			{
++				title = "TOWER 1",
++				instruction = "",
++				hint = "",
++				bonus = "",
++				fuse = "FUSE",
++				lamp = "LAMP",
++				done = "DONE",
++				submit = function() end,
++				leave = function() end,
++			}
++		)
++	end, { wait = 2.5, kinds = 2 })
++end
 +do
-+	local server = game:GetService("ServerScriptService")
-+	local pack = server:FindFirstChild("Pack", true)
-+	if not pack then
-+		print("no Pack in ServerScriptService: the boards are not opened")
-+	else
-+		local Pack = require(pack)
-+		local Boards = require(moduleAt("shared/Config/GeneratorConfig"))
-+		local done = {}
-+		for _, kind in Boards.Kind do
-+			if done[kind] then
-+				continue
-+			end
-+			done[kind] = true
++	local ok, message = pcall(function()
++		local Pack = server("Level/Generators/Pack")
++		local kinds = {}
++		for _, kind in require(moduleAt("shared/Config/GeneratorConfig")).Kind do
++			table.insert(kinds, kind)
++		end
++		table.sort(kinds)
++		for _, kind in kinds do
 +			local deal = Pack.deal(kind, Random.new(7), 2)
 +			if deal then
-+				add("Board " .. kind, { "GeneratorController" }, function()
-+					classic()
-+					find("GeneratorController"):openFor(book.box(), kind, deal.challenge, {
-+						title = "TOWER 1",
-+						submit = function() end,
-+						leave = function() end,
-+					})
-+				end)
++				board(kind, kind, deal)
 +			end
 +		end
++		local wires = server("Level/Puzzles/TowerFuse").deal(Random.new(7), {}, 2)
++		board("TowerFuse", "TowerFuse", {
++			columns = wires.columns,
++			rows = wires.rows,
++			entry = wires.entry,
++			exit = wires.exit,
++			tiles = wires.tiles,
++			turns = table.create(#wires.tiles, 0),
++			used = 0,
++			budget = wires.budget,
++		})
++	end)
++	if not ok then
++		print("THE BOARDS ARE NOT OPENED: " .. tostring(message))
 +	end
 +end
 +
@@ -1535,10 +1625,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +})
 +add("Late", { "SpectateController" }, function()
 +	classic()
++	-- Whoever comes in the middle of a round has no body yet.
++	book.body = book.body or me.Character
++	me.Character = nil
 +	me:SetAttribute(PA.State, "Spectating")
 +	hear("RoundInProgress", { wave = 4, mode = "Classic" })
 +end, {
 +	after = function()
++		me.Character = book.body
 +		me:SetAttribute(PA.State, "Healthy")
 +		run(1)
 +	end,
@@ -1560,12 +1654,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +-- ── its end ─────────────────────────────────────────────────────────────────
 +
 +add("Results", {}, function()
++	-- From the start each time: the poster goes by itself, some seconds after it is whole.
++	book.round = nil
 +	classic()
 +	workspace:SetAttribute(GA.WavePhase, "Over")
 +	workspace:SetAttribute(GA.RoundState, "Defeat")
-+	local mine = { state = "Dead", alive = false, incaps = 1, kills = 43, headshots = 11, revives = 2, damage = 900 }
++	local mine =
++		{ state = "Dead", alive = false, incaps = 1, kills = 43, headshots = 11, revives = 2, damage = 900 }
 +	hear("RoundPayout", { kills = 640, bonus = 0, waves = 3, victory = false, total = 640, balance = 13040 })
 +	hear("RoundEnded", { outcome = "Defeat", waveReached = 3, elapsed = 212, scores = { [me.Name] = mine } })
-+end, { wait = 9 })
++end, { wait = 3.2 })
 +
 +return book

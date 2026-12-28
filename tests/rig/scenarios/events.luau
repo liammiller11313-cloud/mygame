@@ -101,7 +101,14 @@ return {
 				S.wait(8)
 				local has, on = lamps()
 				if has == had then
-					S.expect(math.abs(on - lit) <= 2, "%s: %d of %d lamps were on, now %d", definition.id, lit, had, on)
+					S.expect(
+						math.abs(on - lit) <= 2,
+						"%s: %d of %d lamps were on, now %d",
+						definition.id,
+						lit,
+						had,
+						on
+					)
 				end
 			end
 			checks.switch("God:off")

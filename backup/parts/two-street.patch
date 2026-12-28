@@ -1,3 +1,14 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Covering.lua two/street/tree/src/client/UI/Covering.lua
+--- ground2/src/client/UI/Covering.lua	2026-12-28 05:43:49.327067206 +0000
++++ two/street/tree/src/client/UI/Covering.lua	2026-12-28 06:07:01.196913733 +0000
+@@ -72,6 +72,7 @@
+ 	"GeneratorController",
+ 	"LoadoutController",
+ 	"InventoryController",
++	"SeasonController",
+ 	"BriefController",
+ 	"GunsmithController",
+ 	"PlayerListController",
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Inventory/Cosmetics.lua two/street/tree/src/client/UI/Inventory/Cosmetics.lua
 --- ground2/src/client/UI/Inventory/Cosmetics.lua	2026-12-28 05:43:49.331126152 +0000
 +++ two/street/tree/src/client/UI/Inventory/Cosmetics.lua	2026-12-28 05:59:07.902525513 +0000
@@ -139,10 +150,388 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  
  -- ── a tile ──────────────────────────────────────────────────────────────────
  
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/MainMenuController.lua two/street/tree/src/client/UI/MainMenuController.lua
+--- ground2/src/client/UI/MainMenuController.lua	2026-12-28 05:43:49.336936106 +0000
++++ two/street/tree/src/client/UI/MainMenuController.lua	2026-12-28 06:07:01.233602398 +0000
+@@ -2690,7 +2690,21 @@
+ 		line = "GLOBAL  ALL-TIME  TOP 100",
+ 		controller = "LeaderboardController",
+ 	},
+-	{ id = "Codes", title = "CODES", line = "REDEEM  WHILE  THEY  LAST", controller = "CodesController" },
++	--[[ THE STREET has the place of CODES while a season is on (Shared/Config/SeasonConfig): a ninth word would make
++	     all of them too small on a phone. Codes are typed in from there and from SETTINGS then. ]]
++	if require(Shared.Config.SeasonConfig).isOn(Workspace:GetServerTimeNow())
++		then {
++			id = "Season",
++			title = "THE STREET",
++			line = "30  LAMPS  30  GIFTS",
++			controller = "SeasonController",
++		}
++		else {
++			id = "Codes",
++			title = "CODES",
++			line = "REDEEM  WHILE  THEY  LAST",
++			controller = "CodesController",
++		},
+ 	{
+ 		id = "Settings",
+ 		title = "SETTINGS",
+@@ -2831,7 +2845,7 @@
+ 		     Made before MenuFeel takes the cell over, so it rides the cell's
+ 		     face with the rest of what the cell draws. ]]
+ 		local pip, word = nil, 0
+-		if definition.id == "Career" or definition.id == "Inventory" then
++		if definition.id == "Career" or definition.id == "Inventory" or definition.id == "Season" then
+ 			pip = Widgets.frame(holder, "Pip", COLOR.Accent, 0)
+ 			local TextService = game:GetService("TextService")
+ 			local ok, bounds = pcall(
+@@ -2857,6 +2871,15 @@
+ 					mine.Visible = inventory:hasNews()
+ 				end))
+ 			end
++			-- THE STREET's: a gift hangs there. Its line says how many, or which lamp one is at.
++			local street = if definition.id == "Season" then Registry.find("SeasonController") else nil
++			if street then
++				local mine = pip
++				trove:add(street.changed:connect(function()
++					mine.Visible = street:hasNews()
++					line.Text = street:line()
++				end))
++			end
+ 		elseif definition.id == "Gunsmith" then
+ 			--[[ And GUNSMITH's: a gun has reached a level and something on the bench is
+ 			     there that was not before. Gone once it has been looked at there. ]]
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Season/GiftCard.lua two/street/tree/src/client/UI/Season/GiftCard.lua
+--- ground2/src/client/UI/Season/GiftCard.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/street/tree/src/client/UI/Season/GiftCard.lua	2026-12-28 06:07:01.395012539 +0000
+@@ -0,0 +1,323 @@
++--!nonstrict
++--[[
++	GiftCard — the gift one has pressed on THE STREET, large: what it is, what it is for, and the one thing that can be
++	done with it.
++
++	A sheet of paper taped up beside the street. The picture is UI/ThingPicture's, a charm the real one. There is never
++	more than one loud button: TAKE IT, or its price, or which lamp comes first, or what one does with what is one's own.
++	What a press does is told to whoever made the card (UI/SeasonController), and nothing is decided here.
++
++	It has three shapes: "wide" with the picture beside the words, "tall" with the picture over them, and "narrow", which
++	is wide with less of everything.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local UITheme = require(Shared.Config.UITheme)
++
++local Paper = require(script.Parent.Parent.Gunsmith.Paper)
++local ShopTag = require(script.Parent.Parent.ShopTag)
++local ThingPicture = require(script.Parent.Parent.ThingPicture)
++local Widgets = require(script.Parent.Parent.Widgets)
++
++local FONT = UITheme.Font
++local SMITH = UITheme.Gunsmith
++local MOUNT = Color3.fromRGB(44, 39, 33)
++
++-- What each is for, in one line. A thing of a kind that is not here says nothing rather than something wrong.
++local FOR = table.freeze({
++	Paint = "It fits every gun you own. Put it on at the GUNSMITH.",
++	Charm = "It hangs from any gun you own. Put it on at the GUNSMITH.",
++	Scrip = "For paint, charms, name cards and more.",
++	Card = "Your name stands on it wherever the others see it.",
++	Color = "Your name in this color, for everybody.",
++	Light = "Your flashlight shines like this. Everybody sees it.",
++	Callsign = "It stands by your name, for everybody.",
++})
++
++local GiftCard = {}
++GiftCard.__index = GiftCard
++
++export type Act = { word: string, line: string?, look: string, press: () -> () }
++
++function GiftCard.new(parent: GuiObject, trove: any)
++	local root = Widgets.frame(parent, "Card", SMITH.Paper, 1)
++	root.Active = true
++	local shadow = Paper.shadow(root, 0, 6)
++	Widgets.round(shadow, 4)
++	local sheet = Widgets.frame(root, "Sheet", SMITH.Paper, 0)
++	sheet.Size = UDim2.fromScale(1, 1)
++	Paper.aged(sheet, Color3.fromRGB(206, 196, 176))
++	Widgets.round(sheet, 4)
++	-- The line that is printed round it, as on every form of that time.
++	local print_ = Widgets.frame(sheet, "Print", SMITH.Paper, 1)
++	print_.Position = UDim2.fromOffset(7, 7)
++	print_.Size = UDim2.new(1, -14, 1, -14)
++	Widgets.stroke(print_, SMITH.Rule, 1.5)
++	-- A ring somebody's cup has left.
++	local ring = Widgets.frame(sheet, "Ring", SMITH.Paper, 1)
++	ring.AnchorPoint = Vector2.new(0.5, 0.5)
++	ring.Size = UDim2.fromOffset(74, 74)
++	Widgets.round(ring)
++	Widgets.stroke(ring, Color3.fromRGB(150, 112, 66), 4).Transparency = 0.8
++
++	local lamp = Widgets.label(sheet, "Lamp", FONT.Stencil, 20, SMITH.Label)
++	local kind = Widgets.label(sheet, "Kind", FONT.Body, 14, SMITH.InkSoft)
++	local name = Widgets.label(sheet, "Name", FONT.Stencil, 28, SMITH.Ink)
++	name.TextWrapped = true
++	local about = Widgets.label(sheet, "About", FONT.Body, 17, SMITH.InkSoft)
++	about.TextWrapped = true
++	about.TextYAlignment = Enum.TextYAlignment.Top
++
++	-- The picture is stuck in like a photograph: a white edge, and a strip of tape over its upper one.
++	local mounts = {}
++	for index = 1, 2 do
++		local mount = Widgets.frame(sheet, "Mount", Color3.fromRGB(238, 232, 214), 0)
++		mount.ClipsDescendants = false
++		Widgets.stroke(mount, SMITH.Rule, 1)
++		local under = Widgets.frame(mount, "Under", MOUNT, 0)
++		under.Position = UDim2.fromOffset(6, 6)
++		local picture = ThingPicture.new(under)
++		local tape = Widgets.frame(mount, "Tape", SMITH.Tape, 0.12)
++		tape.AnchorPoint = Vector2.new(0.5, 0.5)
++		tape.Position = UDim2.new(0.5, 0, 0, 0)
++		tape.Rotation = if index == 1 then -3 else 4
++		tape.ZIndex = 4
++		mounts[index] = { frame = mount, under = under, picture = picture, tape = tape }
++	end
++
++	local self = setmetatable({
++		root = root,
++		sheet = sheet,
++		ring = ring,
++		lamp = lamp,
++		kind = kind,
++		name = name,
++		about = about,
++		mounts = mounts,
++		acts = {} :: { any },
++		press = {} :: { any },
++		shape = "wide",
++		wide = 0,
++		tall = 0,
++		info = nil :: any,
++		note = nil :: string?,
++	}, GiftCard) :: any
++	for index = 1, 2 do
++		self.acts[index] = Paper.tape(
++			sheet,
++			"Act" .. index,
++			21,
++			if index == 1 then -0.8 else 0.9,
++			trove,
++			function()
++				local act = self.press[index]
++				if act then
++					act.press()
++				end
++			end
++		)
++		local scale = Instance.new("UIScale")
++		scale.Parent = self.acts[index].strip
++		Widgets.press(trove, self.acts[index].holder, function(down: boolean)
++			scale.Scale = if down then 0.96 else 1
++		end)
++	end
++	self.stamp = ShopTag.Stamp.new(sheet, 34, true)
++	self.stamp.label.ZIndex = 8
++	self.stamp.label.BackgroundColor3 = SMITH.Paper
++	self.stamp.label.BackgroundTransparency = 0.25
++	self.stamp:set("YOURS", true)
++	self.stamp.label.TextColor3 = SMITH.Label
++	self.stamp.edge.Color = SMITH.Label
++	self.stamp:show(false)
++	return self
++end
++
++-- ── the layout ──────────────────────────────────────────────────────────────
++
++local function fit(label: TextLabel, most: number, least: number, wide: number, tall: number): number
++	--[[ As large as it stands in its box, in one line or in two. ]]
++	local size = most
++	while size > least do
++		local ink = ShopTag.width(label.Text, size, label.Font)
++		local lines = math.ceil(ink / (wide * 0.94))
++		-- One word may not be wider than the box, or it would be broken.
++		local longest = 0
++		for _, word in string.split(label.Text, " ") do
++			longest = math.max(longest, ShopTag.width(word, size, label.Font))
++		end
++		if lines * size * 1.12 <= tall and longest <= wide then
++			break
++		end
++		size -= 1
++	end
++	label.TextSize = size
++	return size
++end
++
++local function placeMounts(self: any, x: number, y: number, w: number, h: number)
++	local two = self.info ~= nil and self.info.also ~= nil
++	for index, mount in self.mounts do
++		mount.frame.Visible = index == 1 or two
++		if mount.frame.Visible then
++			local across, high, left, top = w, h, x, y
++			if two then
++				-- The second is a name card: wide and low, under the first.
++				local low = math.min(h * 0.36, w / 4 + 12)
++				if index == 1 then
++					high = h - low - 10
++				else
++					top, high = y + h - low, low
++				end
++			end
++			mount.frame.Position = UDim2.fromOffset(left, top)
++			mount.frame.Size = UDim2.fromOffset(across, high)
++			mount.under.Size = UDim2.fromOffset(across - 12, high - 12)
++			mount.picture.resize(across - 12, high - 12)
++			mount.tape.Size = UDim2.fromOffset(math.min(across * 0.34, 84), 18)
++			mount.tape.Visible = index == 1
++		end
++	end
++	self.stamp.label.Position = UDim2.fromOffset(x + w * 0.5, y + h * (if two then 0.3 else 0.5))
++end
++
++local function draw(self: any)
++	local wide, tall, info = self.wide, self.tall, self.info
++	if wide <= 0 or not info then
++		return
++	end
++	local small = self.shape ~= "wide"
++	local pad = if small then 16 else 24
++	local count = #self.press
++	local tapeTall = if small then 56 else 58
++	local x, w, top
++	if self.shape == "tall" then
++		-- Words under the picture. The picture gets what they leave.
++		local head = 22
++		self.lamp.TextSize, self.kind.TextSize = 18, 13
++		self.lamp.Position = UDim2.fromOffset(pad, pad - 2)
++		self.lamp.Size = UDim2.fromOffset(wide * 0.4, head)
++		self.kind.Position = UDim2.fromOffset(wide * 0.36, pad - 2)
++		self.kind.Size = UDim2.fromOffset(wide * 0.64 - pad, head)
++		self.kind.TextXAlignment = Enum.TextXAlignment.Right
++		local foot = tall - pad + 4
++		if count > 0 then
++			foot -= tapeTall + 6
++		end
++		local aboutTall = 40
++		self.about.TextSize = 16
++		self.about.Position = UDim2.fromOffset(pad, foot - aboutTall)
++		self.about.Size = UDim2.fromOffset(wide - pad * 2, aboutTall)
++		local nameTall = 34
++		self.name.TextXAlignment = Enum.TextXAlignment.Left
++		self.name.Position = UDim2.fromOffset(pad, foot - aboutTall - nameTall)
++		self.name.Size = UDim2.fromOffset(wide - pad * 2, nameTall)
++		fit(self.name, 25, 13, wide - pad * 2, nameTall)
++		local up = pad + head + 6
++		placeMounts(self, pad, up, wide - pad * 2, foot - aboutTall - nameTall - up - 4)
++		x, w, top = pad, wide - pad * 2, tall - pad + 6 - tapeTall * 0.5
++	else
++		local across = math.floor(math.min(wide * (if small then 0.42 else 0.44), (tall - pad * 2) * 1.5))
++		placeMounts(self, pad, pad + 2, across, tall - pad * 2 - 2)
++		x = pad + across + (if small then 14 else 24)
++		w = wide - x - pad
++		self.lamp.TextSize = if small then 17 else 20
++		self.kind.TextSize = if small then 13 else 15
++		self.kind.TextXAlignment = Enum.TextXAlignment.Left
++		local y = pad - 1
++		self.lamp.Position = UDim2.fromOffset(x, y)
++		self.lamp.Size = UDim2.fromOffset(w, 22)
++		y += 23
++		self.kind.Position = UDim2.fromOffset(x, y)
++		self.kind.Size = UDim2.fromOffset(w, 17)
++		y += 19
++		top = tall - pad + (if small then 6 else 3) - tapeTall * 0.5
++		local foot = top - tapeTall * 0.5 - 6
++		if count == 0 then
++			foot = tall - pad
++		end
++		self.about.TextSize = if small then 15 else 17
++		local aboutTall = math.min(if small then 50 else 58, (foot - y) * 0.5)
++		self.name.TextXAlignment = Enum.TextXAlignment.Left
++		self.name.Position = UDim2.fromOffset(x, y)
++		self.name.Size = UDim2.fromOffset(w, foot - y - aboutTall)
++		fit(self.name, if small then 26 else 33, 13, w, foot - y - aboutTall)
++		self.about.Position = UDim2.fromOffset(x, foot - aboutTall)
++		self.about.Size = UDim2.fromOffset(w, aboutTall)
++	end
++	self.ring.Position =
++		UDim2.fromOffset(wide - pad - 22, tall * (if self.shape == "tall" then 0.86 else 0.3))
++	self.ring.Visible = not small
++
++	-- The loud one, and beside it the way to the next gift.
++	local gap = 10
++	for index, tape in self.acts do
++		local act = self.press[index]
++		tape:show(act ~= nil)
++		if act then
++			local each = if count == 1
++				then math.min(w, 250)
++				else (w - gap) * (if index == 1 then 0.56 else 0.44)
++			tape.size = if small then 18 else 21
++			tape:set(act.word, act.line, act.look, tapeTall - 4, each - 6)
++			local left = if index == 1 then x else x + (w - gap) * 0.56 + gap
++			tape.holder.Position = UDim2.fromOffset(left + each * 0.5, top)
++		end
++	end
++end
++
++function GiftCard.layout(
++	self: any,
++	x: number,
++	y: number,
++	wide: number,
++	tall: number,
++	shape: "wide" | "tall" | "narrow"
++)
++	self.root.Position = UDim2.fromOffset(x, y)
++	self.root.Size = UDim2.fromOffset(wide, tall)
++	self.wide, self.tall, self.shape = wide, tall, shape
++	draw(self)
++end
++
++-- ── what is on it ───────────────────────────────────────────────────────────
++
++--[[ `info`: { lamp, gift, also, yours: boolean, dim: boolean, note: string?, acts: { Act } }. `note` stands where the
++     line about the thing does: what the server had to say, or what is missing. ]]
++function GiftCard.show(self: any, info: any)
++	self.info = info
++	local gift = info.gift
++	local name, kind = ThingPicture.words(gift.kind, gift.id, gift.amount)
++	if info.also then
++		local other = ThingPicture.words(info.also.kind, info.also.id, info.also.amount)
++		-- The last lamp has two, and they are often called alike.
++		name = name .. " AND " .. other
++		kind = "TWO GIFTS: PAINT AND A NAME CARD"
++	end
++	self.lamp.Text = "LAMP " .. info.lamp
++	self.kind.Text = kind
++	self.name.Text = name
++	self.about.Text = info.note or FOR[info.what or gift.kind] or ""
++	self.about.TextColor3 = if info.loud then SMITH.Label else SMITH.InkSoft
++	self.mounts[1].picture.set(gift.kind, gift.id or gift.amount)
++	if info.also then
++		self.mounts[2].picture.set(info.also.kind, info.also.id or info.also.amount)
++	end
++	self.stamp:show(info.yours == true)
++	self.press = info.acts
++	draw(self)
++end
++
++-- The stamp comes down on it: it has just been taken.
++function GiftCard.land(self: any)
++	self.stamp:land()
++end
++
++function GiftCard.button(self: any, index: number?): GuiButton?
++	local at = index or 1
++	return if self.press[at] then self.acts[at].holder else nil
++end
++
++return GiftCard
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Season/Lamp.lua two/street/tree/src/client/UI/Season/Lamp.lua
 --- ground2/src/client/UI/Season/Lamp.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/street/tree/src/client/UI/Season/Lamp.lua	2026-12-28 06:00:58.922901997 +0000
-@@ -0,0 +1,613 @@
++++ two/street/tree/src/client/UI/Season/Lamp.lua	2026-12-28 06:08:18.997447642 +0000
+@@ -0,0 +1,663 @@
 +--!nonstrict
 +--[[
 +	Lamp — one street lamp of THE LONG NIGHT with everything that is about it: the house behind it, the post, the light it
@@ -281,7 +670,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local roof = math.floor(chance(index, 4) * 5)
 +	if roof == 0 then
 +		for _, at in { 0.18, 0.66 } do
-+			box(body, "Chimney", color:Lerp(BLACK, 0.25), wide * at, -storey * 0.34, wide * 0.13, storey * 0.5)
++			box(
++				body,
++				"Chimney",
++				color:Lerp(BLACK, 0.25),
++				wide * at,
++				-storey * 0.34,
++				wide * 0.13,
++				storey * 0.5
++			)
 +			box(body, "Cap", color:Lerp(BLACK, 0.45), wide * at - 2, -storey * 0.36, wide * 0.13 + 4, 4)
 +		end
 +	elseif roof == 1 then
@@ -302,7 +699,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	elseif roof == 3 then
 +		-- A gable: a square on its corner, the lower half of it behind the wall.
 +		local side = wide * 0.62
-+		local gable = box(body, "Gable", color:Lerp(BLACK, 0.12), wide * 0.5 - side * 0.5, -side * 0.5, side, side)
++		local gable =
++			box(body, "Gable", color:Lerp(BLACK, 0.12), wide * 0.5 - side * 0.5, -side * 0.5, side, side)
 +		gable.Rotation = 45
 +	end
 +
@@ -333,7 +731,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +			local left = wide * (column + 0.5) / columns - paneWide * 0.5
 +			local up = storey * (floor + 0.42)
 +			local pane = box(wall, "Window", PANE, left, up, paneWide, paneTall, 1)
-+			local sill = box(wall, "Sill", color:Lerp(WHITE, 0.09), left - 3, up + paneTall, paneWide + 6, 2.5)
++			local sill =
++				box(wall, "Sill", color:Lerp(WHITE, 0.09), left - 3, up + paneTall, paneWide + 6, 2.5)
 +			local cross = color:Lerp(BLACK, 0.35)
 +			if on[at] then
 +				local warm = PANE_LIT:Lerp(rgb(255, 214, 150), chance(index, at + 20) * 0.7)
@@ -382,7 +781,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +				end
 +			else
 +				-- What is left of the sky in the glass.
-+				box(pane, "Sky", rgb(66, 76, 94), 1, 1, paneWide - 2, paneTall * 0.3).BackgroundTransparency = 0.72
++				box(pane, "Sky", rgb(66, 76, 94), 1, 1, paneWide - 2, paneTall * 0.3).BackgroundTransparency =
++					0.72
 +			end
 +			box(wall, "Cross", cross, left + paneWide * 0.5 - 0.75, up, 1.5, paneTall)
 +			box(wall, "Cross", cross, left, up + paneTall * 0.46, paneWide, 1.5)
@@ -393,16 +793,33 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local low = storey * 0.94
 +	local dark = color:Lerp(BLACK, 0.5)
 +	if chance(index, 7) > 0.5 then
-+		local shutter = box(wall, "Shutter", rgb(48, 50, 54), wide * 0.1, tall - low * 0.82, wide * 0.56, low * 0.68)
++		local shutter =
++			box(wall, "Shutter", rgb(48, 50, 54), wide * 0.1, tall - low * 0.82, wide * 0.56, low * 0.68)
 +		for slat = 1, 5 do
 +			box(shutter, "Slat", rgb(30, 32, 36), 0, low * 0.68 * slat / 6, wide * 0.56, 1.5)
 +		end
-+		local awning = box(wall, "Awning", color:Lerp(rgb(110, 40, 30), 0.35), wide * 0.06, tall - low, wide * 0.64, low * 0.16)
++		local awning = box(
++			wall,
++			"Awning",
++			color:Lerp(rgb(110, 40, 30), 0.35),
++			wide * 0.06,
++			tall - low,
++			wide * 0.64,
++			low * 0.16
++		)
 +		shade(awning, 90, WHITE, rgb(150, 146, 146))
 +		box(wall, "Door", dark, wide * 0.76, tall - low * 0.8, wide * 0.17, low * 0.8)
 +	else
 +		local left = if chance(index, 8) > 0.5 then 0.14 else 0.6
-+		box(wall, "Frame", color:Lerp(WHITE, 0.07), wide * left - 4, tall - low * 0.9, wide * 0.24 + 8, low * 0.9)
++		box(
++			wall,
++			"Frame",
++			color:Lerp(WHITE, 0.07),
++			wide * left - 4,
++			tall - low * 0.9,
++			wide * 0.24 + 8,
++			low * 0.9
++		)
 +		local door = box(wall, "Door", dark, wide * left, tall - low * 0.82, wide * 0.24, low * 0.82)
 +		box(door, "Light", PANE, wide * 0.05, low * 0.1, wide * 0.14, low * 0.2)
 +		box(door, "Knob", SHOP.Plate, wide * 0.18, low * 0.46, 3, 3, 2)
@@ -487,7 +904,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +-- ── the lamp ────────────────────────────────────────────────────────────────
 +
 +--[[ `layers` has `houses`, `lamps` and `papers`. ]]
-+function Lamp.new(layers: any, index: number, definition: any, spec: Spec, onPress: (index: number, more: boolean) -> ())
++function Lamp.new(
++	layers: any,
++	index: number,
++	definition: any,
++	spec: Spec,
++	onPress: (index: number, more: boolean) -> ()
++)
 +	local cell, snap = spec.cell, spec.snap
 +	local x = spec.lead + (index - 1) * cell
 +	local self = setmetatable({
@@ -514,7 +937,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local bulbX = cell * 0.57
 +	local head = spec.head
 +	local bulbY = snap(head + (if spec.compact then 15 else 20))
-+	local fall = spec.ground - bulbY
 +	self.bulbX = bulbX
 +
 +	local beam = Widgets.frame(place, "Beam", BLACK, 1)
@@ -565,7 +987,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local postX = cell * 0.1
 +	local iron = Widgets.frame(place, "Post", BLACK, 1)
 +	iron.Size = UDim2.fromScale(1, 1)
-+	local function part(name: string, px: number, py: number, w: number, h: number, round: number?, lighter: number?)
++	local function part(
++		name: string,
++		px: number,
++		py: number,
++		w: number,
++		h: number,
++		round: number?,
++		lighter: number?
++	)
 +		local off, on = IRON_OFF, if lighter then IRON_LIT:Lerp(LIGHT, lighter) else IRON
 +		local frame = box(iron, name, off, px, py, w, h, round)
 +		table.insert(self.lit, { frame, off, on })
@@ -588,7 +1018,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	part("Neck", bulbX - 4, head, 8, bulbY - head - 5, 2)
 +	part("ShadeTop", bulbX - shadeWide * 0.3, bulbY - 11, shadeWide * 0.6, 8, 4)
 +	part("Shade", bulbX - shadeWide * 0.5, bulbY - 6, shadeWide, 7, 3)
-+	local bulb = box(iron, "Bulb", GLASS_OFF, bulbX - shadeWide * 0.36, bulbY, shadeWide * 0.72, if spec.compact then 5 else 7, 4)
++	local bulb = box(
++		iron,
++		"Bulb",
++		GLASS_OFF,
++		bulbX - shadeWide * 0.36,
++		bulbY,
++		shadeWide * 0.72,
++		if spec.compact then 5 else 7,
++		4
++	)
 +	table.insert(self.lit, { bulb, GLASS_OFF, GLASS })
 +	self.bulb = bulb
 +
@@ -720,7 +1159,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	return if more then self.more else self.gift
 +end
 +
-+function Lamp.pick(self: any, tag: any, on: boolean)
++function Lamp.pick(_self: any, tag: any, on: boolean)
 +	if tag then
 +		tag.edge.Enabled = on
 +	end
@@ -756,10 +1195,285 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +end
 +
 +return Lamp
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Season/Meter.lua two/street/tree/src/client/UI/Season/Meter.lua
+--- ground2/src/client/UI/Season/Meter.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/street/tree/src/client/UI/Season/Meter.lua	2026-12-28 06:07:01.295012533 +0000
+@@ -0,0 +1,271 @@
++--!nonstrict
++--[[
++	Meter — how far the street has got: LAMP 9 OF 30, and how much of the next one there is.
++
++	With room it is an electricity meter as it hung in every hallway: number wheels behind a window, a tube that fills, and
++	a row of small bulbs, one for every lamp. Without, it is one strip of painted tin on the road. The words on both are
++	the same.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local SeasonConfig = require(Shared.Config.SeasonConfig)
++local UITheme = require(Shared.Config.UITheme)
++
++local ShopTag = require(script.Parent.Parent.ShopTag)
++local Widgets = require(script.Parent.Parent.Widgets)
++
++local FONT = UITheme.Font
++local SMITH = UITheme.Gunsmith
++
++local rgb = Color3.fromRGB
++local WHITE = Color3.new(1, 1, 1)
++local TIN, TIN_EDGE = rgb(62, 70, 66), rgb(116, 122, 112)
++local WINDOW, WHEEL, FIGURE = rgb(14, 14, 14), rgb(34, 33, 31), rgb(236, 230, 212)
++local GLOW, GLOW_DEEP, TUBE = rgb(255, 206, 122), rgb(236, 142, 44), rgb(24, 22, 20)
++local OFF = rgb(40, 42, 42)
++local INK = rgb(226, 220, 200)
++local SOFT = rgb(172, 172, 156)
++
++local COUNT = #SeasonConfig.Lamps
++local WHEELS = 4
++local MONTHS = {
++	"JANUARY",
++	"FEBRUARY",
++	"MARCH",
++	"APRIL",
++	"MAY",
++	"JUNE",
++	"JULY",
++	"AUGUST",
++	"SEPTEMBER",
++	"OCTOBER",
++	"NOVEMBER",
++	"DECEMBER",
++}
++
++local Meter = {}
++Meter.__index = Meter
++
++-- When it is over, as one says it: a day, and near the end how long there is.
++function Meter.ends(endsAt: number): string
++	if endsAt <= 0 then
++		return ""
++	end
++	local left = endsAt - Workspace:GetServerTimeNow()
++	if left <= 0 then
++		return "IT IS OVER"
++	elseif left < 3600 * 2 then
++		return "ENDS WITHIN THE HOUR"
++	elseif left < 86400 * 2 then
++		return string.format("ENDS IN %d HOURS", math.floor(left / 3600))
++	elseif left < 86400 * 8 then
++		return string.format("ENDS IN %d DAYS", math.floor(left / 86400))
++	end
++	local date = os.date("!*t", endsAt)
++	return string.format("ENDS %s %d", MONTHS[date.month], date.day)
++end
++
++local function centred(label: TextLabel)
++	label.TextXAlignment = Enum.TextXAlignment.Center
++end
++
++function Meter.new(parent: GuiObject)
++	local root = Widgets.frame(parent, "Meter", TIN, 0)
++	root.Active = true
++	Widgets.edge(root, 8, TIN_EDGE, 2)
++	local gradient = Instance.new("UIGradient")
++	gradient.Rotation = 90
++	gradient.Color = ColorSequence.new(WHITE, rgb(156, 156, 156))
++	gradient.Parent = root
++	local screws = {}
++	for index = 1, 4 do
++		local screw = Widgets.frame(root, "Screw", rgb(148, 150, 144), 0)
++		screw.AnchorPoint = Vector2.new(0.5, 0.5)
++		screw.Size = UDim2.fromOffset(9, 9)
++		Widgets.round(screw)
++		local slot = Widgets.frame(screw, "Slot", rgb(40, 42, 40), 0)
++		slot.AnchorPoint = Vector2.new(0.5, 0.5)
++		slot.Position = UDim2.fromScale(0.5, 0.5)
++		slot.Size = UDim2.fromOffset(7, 1.5)
++		slot.Rotation = index * 41
++		screws[index] = screw
++	end
++	local lamp = Widgets.label(root, "Lamp", FONT.Stencil, 24, INK)
++	local window = Widgets.frame(root, "Window", WINDOW, 0)
++	Widgets.edge(window, 5, rgb(20, 22, 20), 2)
++	local wheels = {}
++	for index = 1, WHEELS do
++		local wheel = Widgets.frame(window, "Wheel", WHITE, 0)
++		Widgets.round(wheel, 3)
++		local round = Instance.new("UIGradient")
++		round.Rotation = 90
++		round.Color = ColorSequence.new({
++			ColorSequenceKeypoint.new(0, WINDOW),
++			ColorSequenceKeypoint.new(0.5, WHEEL:Lerp(WHITE, 0.08)),
++			ColorSequenceKeypoint.new(1, WINDOW),
++		})
++		round.Parent = wheel
++		local figure = Widgets.label(wheel, "Figure", FONT.Heading, 34, FIGURE)
++		figure.Size = UDim2.fromScale(1, 1)
++		centred(figure)
++		wheels[index] = { frame = wheel, figure = figure }
++	end
++	local unit = Widgets.label(root, "Unit", FONT.Stencil, 17, SOFT)
++	unit.Text = "WATTS"
++	local tube = Widgets.frame(root, "Tube", TUBE, 0)
++	Widgets.edge(tube, 99, rgb(18, 18, 16), 2)
++	local fill = Widgets.frame(tube, "Fill", WHITE, 0)
++	Widgets.round(fill)
++	local burn = Instance.new("UIGradient")
++	burn.Rotation = 90
++	burn.Color = ColorSequence.new({
++		ColorSequenceKeypoint.new(0, GLOW_DEEP),
++		ColorSequenceKeypoint.new(0.4, GLOW),
++		ColorSequenceKeypoint.new(1, GLOW_DEEP),
++	})
++	burn.Parent = fill
++	local shine = Widgets.frame(tube, "Shine", WHITE, 0.82)
++	Widgets.round(shine)
++	local have = Widgets.label(root, "Have", FONT.Body, 16, INK)
++	local ends = Widgets.label(root, "Ends", FONT.Body, 15, SOFT)
++	local bulbs = {}
++	for index = 1, COUNT do
++		local bulb = Widgets.frame(root, "Bulb", OFF, 0)
++		Widgets.round(bulb)
++		bulbs[index] = bulb
++	end
++	return setmetatable({
++		root = root,
++		screws = screws,
++		lamp = lamp,
++		window = window,
++		wheels = wheels,
++		unit = unit,
++		tube = tube,
++		fill = fill,
++		shine = shine,
++		have = have,
++		ends = ends,
++		bulbs = bulbs,
++		share = 0,
++		tubeWide = 0,
++		tubeTall = 0,
++		big = true,
++	}, Meter)
++end
++
++local function place(object: GuiObject, x: number, y: number, w: number, h: number)
++	object.Position = UDim2.fromOffset(x, y)
++	object.Size = UDim2.fromOffset(w, h)
++end
++
++function Meter.layout(self: any, x: number, y: number, wide: number, tall: number)
++	local big = tall > 120
++	self.big = big
++	self.wide = wide
++	place(self.root, x, y, wide, tall)
++	for index, screw in self.screws do
++		screw.Position =
++			UDim2.fromOffset(if index % 2 == 1 then 13 else wide - 13, if index <= 2 then 13 else tall - 13)
++		screw.Visible = big
++	end
++	self.window.Visible, self.unit.Visible = big, big
++	for _, bulb in self.bulbs do
++		bulb.Visible = big
++	end
++	if big then
++		local pad = 24
++		self.lamp.TextSize = 25
++		centred(self.lamp)
++		place(self.lamp, pad, 16, wide - pad * 2, 30)
++		-- The wheels, and beside them what they count.
++		local wheelTall = 52
++		local wheelWide = 34
++		local windowWide = WHEELS * (wheelWide + 4) + 8
++		local unitWide = 64
++		local left = (wide - windowWide - unitWide - 8) * 0.5
++		place(self.window, left, 54, windowWide, wheelTall + 8)
++		for index, wheel in self.wheels do
++			place(wheel.frame, 6 + (index - 1) * (wheelWide + 4), 4, wheelWide, wheelTall)
++		end
++		place(self.unit, left + windowWide + 12, 54, unitWide, wheelTall + 8)
++		self.tubeWide, self.tubeTall = wide - pad * 2, 18
++		place(self.tube, pad, 130, self.tubeWide, self.tubeTall)
++		centred(self.have)
++		self.have.TextSize = 17
++		place(self.have, pad, 152, wide - pad * 2, 22)
++		local across = 15
++		local step = (wide - pad * 2 + 4) / across
++		local size = math.min(math.floor(step - 6), 13)
++		for index, bulb in self.bulbs do
++			local column, row = (index - 1) % across, (index - 1) // across
++			place(bulb, pad - 2 + column * step + (step - size) * 0.5, 184 + row * (size + 7), size, size)
++		end
++		centred(self.ends)
++		self.ends.TextSize = 16
++		place(self.ends, pad, tall - 40, wide - pad * 2, 22)
++		return
++	end
++	-- One strip: the lamp and the watts over the tube, and when it ends under it.
++	local pad = 14
++	self.lamp.TextXAlignment = Enum.TextXAlignment.Left
++	self.lamp.TextSize = 18
++	place(self.lamp, pad, 6, wide * 0.5, 20)
++	self.have.TextXAlignment = Enum.TextXAlignment.Right
++	self.have.TextSize = 15
++	place(self.have, wide * 0.4, 6, wide * 0.6 - pad, 19)
++	self.tubeWide, self.tubeTall = wide - pad * 2, 10
++	place(self.tube, pad, 28, self.tubeWide, self.tubeTall)
++	self.ends.TextXAlignment = Enum.TextXAlignment.Left
++	self.ends.TextSize = 13
++	place(self.ends, pad, 41, wide - pad * 2, 16)
++end
++
++--[[ `season` is what the server has written down, or nil before it has said so. ]]
++function Meter.set(self: any, season: any, endsAt: number)
++	local watts = if season then season.watts else 0
++	local lit = if season then SeasonConfig.litBy(watts) else 0
++	local nextLamp, have, need = SeasonConfig.into(watts)
++	local all = lit >= COUNT
++	self.lamp.Text = if not season
++		then "ONE MOMENT"
++		elseif all then "ALL 30 LAMPS ARE LIT"
++		else string.format("LAMP %d OF %d", lit, COUNT)
++	local text = string.format("%04d", math.clamp(watts, 0, 9999))
++	for index, wheel in self.wheels do
++		wheel.figure.Text = string.sub(text, index, index)
++	end
++	self.share = if all then 1 else math.clamp(have / math.max(need, 1), 0, 1)
++	self.have.Text = if not season
++		then ""
++		elseif all then "THE WHOLE STREET IS LIT"
++		elseif self.big then string.format("%d OF %d WATTS TO LAMP %d", have, need, nextLamp)
++		else string.format("%d OF %d WATTS", have, need)
++	local ends = Meter.ends(endsAt)
++	if self.big then
++		self.ends.Text = ends
++	else
++		local long = if ends ~= "" then ends .. "  ·  WHAT YOU MISS COMES BACK ONE DAY, FOR SCRIP" else ""
++		self.ends.Text = if ShopTag.width(long, 13, FONT.Body) <= self.wide - 28 then long else ends
++	end
++	-- (Never narrower than it is high: a round end that is not is a sliver.)
++	local across = if self.share <= 0
++		then 0
++		else math.max((self.tubeWide - 4) * self.share, self.tubeTall - 4)
++	self.fill.Position = UDim2.fromOffset(2, 2)
++	self.fill.Size = UDim2.fromOffset(across, self.tubeTall - 4)
++	self.fill.Visible = across > 0
++	self.shine.Position = UDim2.fromOffset(6, 3)
++	self.shine.Size = UDim2.fromOffset(self.tubeWide - 12, math.max(self.tubeTall * 0.16, 1.5))
++	for index, bulb in self.bulbs do
++		local on = index <= lit
++		local waits = on and season ~= nil and not SeasonConfig.has(season.taken, index)
++		-- One with a gift still under it is the brighter one.
++		bulb.BackgroundColor3 = if waits then GLOW elseif on then GLOW_DEEP:Lerp(SMITH.InkSoft, 0.35) else OFF
++	end
++end
++
++return Meter
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Season/Street.lua two/street/tree/src/client/UI/Season/Street.lua
 --- ground2/src/client/UI/Season/Street.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/street/tree/src/client/UI/Season/Street.lua	2026-12-28 06:02:23.166822824 +0000
-@@ -0,0 +1,642 @@
++++ two/street/tree/src/client/UI/Season/Street.lua	2026-12-28 06:07:01.499012545 +0000
+@@ -0,0 +1,691 @@
 +--!nonstrict
 +--[[
 +	Street — THE STREET: thirty lamps in the rain, from left to right, and what hangs from them.
@@ -824,7 +1538,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +local Street = {}
 +Street.__index = Street
 +
-+local function box(parent: Instance, name: string, color: Color3, x: number, y: number, w: number, h: number): Frame
++local function box(
++	parent: Instance,
++	name: string,
++	color: Color3,
++	x: number,
++	y: number,
++	w: number,
++	h: number
++): Frame
 +	local frame = Widgets.frame(parent, name, color, 0)
 +	frame.Position = UDim2.fromOffset(x, y)
 +	frame.Size = UDim2.fromOffset(w, h)
@@ -901,7 +1623,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	end)
 +	-- A finger on the street takes it out of the hands of whatever was moving it.
 +	list.InputBegan:Connect(function(input: InputObject)
-+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseWheel then
++		if
++			input.UserInputType == Enum.UserInputType.Touch
++			or input.UserInputType == Enum.UserInputType.MouseWheel
++		then
 +			self:halt()
 +		end
 +	end)
@@ -921,7 +1646,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local moonX, moonY = wide * 0.78, spec.head * 0.62
 +	for ring = 1, 9 do
 +		local size = spec.head * 2.3 * (1 - ring * 0.095)
-+		local each = box(self.sky, "Moon", rgb(148, 164, 200), moonX - size * 0.5, moonY - size * 0.5, size, size)
++		local each =
++			box(self.sky, "Moon", rgb(148, 164, 200), moonX - size * 0.5, moonY - size * 0.5, size, size)
 +		each.BackgroundTransparency = 0.972
 +		Widgets.round(each)
 +	end
@@ -950,7 +1676,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	while x < wide + travel do
 +		local across = spec.cell * (0.45 + chance(index, 5) * 0.7)
 +		local high = (foot - spec.head) * (0.62 + chance(index, 6) * 0.52)
-+		local tower = box(far, "Block", FAR:Lerp(rgb(38, 32, 36), chance(index, 7) * 0.5), x, foot - high, across, high)
++		local tower =
++			box(far, "Block", FAR:Lerp(rgb(38, 32, 36), chance(index, 7) * 0.5), x, foot - high, across, high)
 +		if chance(index, 8) > 0.6 then
 +			box(far, "Spike", FAR, x + across * 0.4, foot - high - 26, 2, 26)
 +			-- The one light that is always there: so that nothing flies into it.
@@ -974,7 +1701,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		x += across + spec.cell * chance(index, 9) * 0.12
 +		index += 1
 +	end
-+	local haze = box(self.sky, "Haze", SKY_LOW:Lerp(rgb(120, 86, 58), 0.3), 0, foot - spec.head * 1.9, wide, spec.head * 1.9)
++	local haze = box(
++		self.sky,
++		"Haze",
++		SKY_LOW:Lerp(rgb(120, 86, 58), 0.3),
++		0,
++		foot - spec.head * 1.9,
++		wide,
++		spec.head * 1.9
++	)
 +	fade(haze, 90, { { 0, 1 }, { 1, 0.45 } })
 +
 +	-- The pavement, and the road down to the foot of the glass.
@@ -996,14 +1731,22 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	while x < across do
 +		-- The line down the middle, as far as anybody has kept it up.
 +		local long = spec.cell * (0.42 + chance(index, 31) * 0.14)
-+		local dash = box(layer, "Dash", rgb(150, 142, 118), x, spec.kerb + deep * 0.4, long, math.max(deep * 0.022, 3))
++		local dash =
++			box(layer, "Dash", rgb(150, 142, 118), x, spec.kerb + deep * 0.4, long, math.max(deep * 0.022, 3))
 +		dash.BackgroundTransparency = 0.72 + chance(index, 32) * 0.16
 +		-- Water that stands in the holes of it.
 +		if chance(index, 33) > 0.35 then
 +			local size = spec.cell * (0.4 + chance(index, 34) * 0.7)
 +			local high = math.max(deep * (0.035 + chance(index, 35) * 0.035), 5)
-+			local puddle =
-+				box(layer, "Puddle", rgb(70, 82, 106), x + long, spec.kerb + deep * (0.14 + chance(index, 36) * 0.62), size, high)
++			local puddle = box(
++				layer,
++				"Puddle",
++				rgb(70, 82, 106),
++				x + long,
++				spec.kerb + deep * (0.14 + chance(index, 36) * 0.62),
++				size,
++				high
++			)
 +			puddle.BackgroundTransparency = 0.5
 +			Widgets.round(puddle)
 +			fade(puddle, 90, { { 0, 0.75 }, { 0.5, 0.35 }, { 1, 0.8 } })
@@ -1051,7 +1794,23 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +     the glass), `tail` (after the last lamp). ]]
 +function Street.layout(self: any, spec: any)
 +	local look = {}
-+	for _, key in { "glass", "wide", "tail", "cell", "tall", "head", "ground", "kerb", "tagWide", "tagTall", "moreTall", "lead", "gap" } do
++	for _, key in
++		{
++			"glass",
++			"wide",
++			"tail",
++			"cell",
++			"tall",
++			"head",
++			"ground",
++			"kerb",
++			"tagWide",
++			"tagTall",
++			"moreTall",
++			"lead",
++			"gap",
++		}
++	do
 +		table.insert(look, string.format("%.1f", spec[key]))
 +	end
 +	table.insert(look, string.format("%.3f", ScaleLayer.getFactor()))
@@ -1138,8 +1897,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local before, after = self.lamps[index - 1], self.lamps[index + 1]
 +	for _, tag in { lamp.gift, lamp.more } do
 +		local button = tag.button
-+		button.NextSelectionLeft = if before then (before:tag(tag.more) or before.gift).button else self.outLeft
-+		button.NextSelectionRight = if after then (after:tag(tag.more) or after.gift).button else self.outRight
++		button.NextSelectionLeft = if before
++			then (before:tag(tag.more) or before.gift).button
++			else self.outLeft
++		button.NextSelectionRight = if after
++			then (after:tag(tag.more) or after.gift).button
++			else self.outRight
 +	end
 +	lamp.gift.button.NextSelectionUp = self.outUp
 +	lamp.gift.button.NextSelectionDown = if lamp.more then lamp.more.button else self.outDown
@@ -1402,10 +2165,1371 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +end
 +
 +return Street
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Season/Ways.lua two/street/tree/src/client/UI/Season/Ways.lua
+--- ground2/src/client/UI/Season/Ways.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/street/tree/src/client/UI/Season/Ways.lua	2026-12-28 06:07:01.395012539 +0000
+@@ -0,0 +1,152 @@
++--!nonstrict
++--[[
++	Ways — HOW THE LAMPS GO ON: a slip of paper beside the gift on THE STREET, for screens that have the room.
++
++	What lights the most tonight, first, and only what this player can still do: an order that is done today is not a way
++	any more. The watts are SeasonConfig's own, so the slip cannot promise what the round does not pay.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Registry = require(Shared.Util.Registry)
++local SeasonConfig = require(Shared.Config.SeasonConfig)
++local SheetConfig = require(Shared.Config.SheetConfig)
++local UITheme = require(Shared.Config.UITheme)
++
++local Paper = require(script.Parent.Parent.Gunsmith.Paper)
++local ShopTag = require(script.Parent.Parent.ShopTag)
++local Widgets = require(script.Parent.Parent.Widgets)
++
++local FONT = UITheme.Font
++local SMITH = UITheme.Gunsmith
++local LINES = 4
++
++local Ways = {}
++Ways.__index = Ways
++
++local function openOf(method: string): number
++	local mirror = Registry.find("ProgressionController")
++	local ok, view = pcall(function()
++		return mirror[method](mirror)
++	end)
++	local open = 0
++	for _, each in if ok and typeof(view) == "table" then view else {} do
++		open += if each.complete then 0 else 1
++	end
++	return open
++end
++
++local function stampsOpen(): number
++	local mirror = Registry.find("ProgressionController")
++	local sheets = if mirror then mirror:getSheets() else {}
++	local open = 0
++	for _, map in SheetConfig.Maps do
++		for _, stamp in SheetConfig.Stamps do
++			open += if sheets[map] and sheets[map][stamp.id] then 0 else 1
++		end
++	end
++	return open
++end
++
++--[[ { { what, how many watts, "EACH" or "" } }, the best first. `sheets`: whether there are mission sheets. ]]
++function Ways.list(sheets: boolean): { { any } }
++	local W = SeasonConfig.Watts
++	local out = { { "THE FIRST ROUND OF A DAY", W.FirstRound, "" } }
++	local daily, weekly = openOf("questView"), openOf("weeklyView")
++	if weekly > 0 then
++		table.insert(out, { string.format("THIS WEEK'S ORDERS  ·  %d OPEN", weekly), W.Week, "EACH" })
++	end
++	if sheets then
++		local stamps = stampsOpen()
++		if stamps > 0 then
++			table.insert(out, { string.format("MISSION STAMPS  ·  %d OPEN", stamps), W.Stamp, "EACH" })
++		end
++	end
++	if daily > 0 then
++		table.insert(out, { string.format("TODAY'S ORDERS  ·  %d OPEN", daily), W.Order, "EACH" })
++	end
++	table.insert(out, { "WIN A ROUND, ON MEDIUM", W.Win, "" })
++	table.insert(out, { "EVERY WAVE YOU REACH", W.Wave, "" })
++	return out
++end
++
++function Ways.new(parent: GuiObject)
++	local root = Widgets.frame(parent, "Ways", SMITH.Paper, 1)
++	root.Active = true
++	Widgets.round(Paper.shadow(root, 0, 6), 4)
++	local sheet = Widgets.frame(root, "Sheet", SMITH.Paper, 0)
++	sheet.Size = UDim2.fromScale(1, 1)
++	Paper.aged(sheet, Color3.fromRGB(206, 196, 176))
++	Widgets.round(sheet, 4)
++	-- Out of a ruled block: the red line down its margin.
++	local margin = Widgets.frame(sheet, "Margin", SMITH.Label, 0.7)
++	margin.Position = UDim2.fromOffset(20, 0)
++	margin.Size = UDim2.new(0, 1.5, 1, 0)
++	local tape = Widgets.frame(sheet, "Tape", SMITH.Tape, 0.1)
++	tape.AnchorPoint = Vector2.new(0.5, 0.5)
++	tape.Position = UDim2.new(0.5, 0, 0, 0)
++	tape.Size = UDim2.fromOffset(96, 22)
++	tape.Rotation = -2
++	local title = Widgets.label(sheet, "Title", FONT.Stencil, 22, SMITH.Ink)
++	title.Text = "HOW THE LAMPS GO ON"
++	local lines = {}
++	for index = 1, LINES do
++		local what = Widgets.label(sheet, "What", FONT.Body, 17, SMITH.Ink)
++		local watts = Widgets.label(sheet, "Watts", FONT.Stencil, 20, SMITH.Better)
++		watts.TextXAlignment = Enum.TextXAlignment.Right
++		local rule = Widgets.frame(sheet, "Rule", SMITH.Rule, 0)
++		lines[index] = { what = what, watts = watts, rule = rule }
++	end
++	local foot = Widgets.label(sheet, "Foot", FONT.Body, 14, SMITH.InkSoft)
++	foot.TextWrapped = true
++	foot.Text = "WHAT YOU MISS COMES BACK ONE DAY, FOR SCRIP."
++	return setmetatable(
++		{ root = root, title = title, lines = lines, foot = foot, wide = 0, tall = 0, sheets = false },
++		Ways
++	)
++end
++
++function Ways.refresh(self: any)
++	local list = Ways.list(self.sheets)
++	local wide, tall = self.wide, self.tall
++	if wide <= 0 then
++		return
++	end
++	local left, right = 34, wide - 20
++	local ink = ShopTag.width(self.title.Text, 24, FONT.Stencil)
++	self.title.TextSize = math.min(24, math.floor(24 * (right - left) / ink))
++	self.title.Position = UDim2.fromOffset(left, 20)
++	self.title.Size = UDim2.fromOffset(right - left, 30)
++	local top, step = 58, math.min((tall - 58 - 44) / LINES, 46)
++	for index, line in self.lines do
++		local entry = list[index]
++		line.what.Visible, line.watts.Visible, line.rule.Visible = entry ~= nil, entry ~= nil, entry ~= nil
++		if entry then
++			local y = top + (index - 1) * step
++			line.watts.Text = "+" .. entry[2] .. (if entry[3] ~= "" then " " .. entry[3] else "")
++			local beside = ShopTag.width(line.watts.Text, 20, FONT.Stencil) + 6
++			line.watts.Position = UDim2.fromOffset(right - beside, y + 2)
++			line.watts.Size = UDim2.fromOffset(beside, step - 2)
++			line.what.Text = entry[1]
++			local room = right - left - beside - 8
++			local words = ShopTag.width(entry[1], 17, FONT.Body)
++			line.what.TextSize = math.max(math.min(17, math.floor(17 * room / words)), 11)
++			line.what.Position = UDim2.fromOffset(left, y)
++			line.what.Size = UDim2.fromOffset(room, step - 2)
++			line.rule.Position = UDim2.fromOffset(left, y + step - 2)
++			line.rule.Size = UDim2.fromOffset(right - left, 1)
++		end
++	end
++	self.foot.Position = UDim2.fromOffset(left, tall - 40)
++	self.foot.Size = UDim2.fromOffset(right - left, 32)
++end
++
++function Ways.layout(self: any, x: number, y: number, wide: number, tall: number)
++	self.root.Position = UDim2.fromOffset(x, y)
++	self.root.Size = UDim2.fromOffset(wide, tall)
++	self.wide, self.tall = wide, tall
++	self:refresh()
++end
++
++return Ways
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/SeasonController.lua two/street/tree/src/client/UI/SeasonController.lua
+--- ground2/src/client/UI/SeasonController.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/street/tree/src/client/UI/SeasonController.lua	2026-12-28 06:07:01.647012554 +0000
+@@ -0,0 +1,1176 @@
++--!nonstrict
++--[[
++	SeasonController — THE STREET, the page of THE LONG NIGHT (Shared/Config/SeasonConfig): a dark street in the rain
++	whose lamps go on as one plays, a gift hanging from each.
++
++	What it is made of has files of its own, in UI/Season:
++
++	  Street, Lamp   the night, the road, and the thirty lamps with what hangs from them
++	  GiftCard       the gift that is picked, large, and the one button there is for it
++	  Meter          LAMP 9 OF 30, and how much of the next one there is
++	  Ways           what lights the most tonight, where there is room to say it
++	  Sheets         MISSIONS, the second tab. Somebody else's: there is no tab while it is not there
++
++	── THE SERVER DECIDES ──────────────────────────────────────────────────────
++	A press says which lamp, and nothing else is ever sent. Whether it is lit, what it costs and what is under it are the
++	server's (Economy/SeasonService). Its answer is GiftTaken; what is true after it comes with the next
++	ProgressionSynced, as it does after every round. An answer that never comes lets go of the button after six seconds,
++	and whatever happened meanwhile the next sync says.
++
++	── WHEN IT IS THERE ────────────────────────────────────────────────────────
++	Only while a season is on. The menu's row then has THE STREET where CODES is otherwise, and codes are typed in from
++	GOT A CODE? on this page or in SETTINGS. With no season nothing of this is shown and the row is what it was.
++
++	── LIKE THE SHOP AND INVENTORY ─────────────────────────────────────────────
++	It fills the screen, eats every stray press, holds the cursor and the input, goes when a round begins for this
++	player, and is left with BACK, with B and with BACKSPACE. The papers lie on the street as pieces of their own: there
++	is no clear sheet over the lamps, because on an iPad such a sheet eats every press on what is under it.
++]]
++
++local GuiService = game:GetService("GuiService")
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local AudioConfig = require(Shared.Config.AudioConfig)
++local Enums = require(Shared.Enums)
++local LookConfig = require(Shared.Config.LookConfig)
++local ProgressionConfig = require(Shared.Config.ProgressionConfig)
++local Registry = require(Shared.Util.Registry)
++local Remotes = require(Shared.Net.Remotes)
++local SeasonConfig = require(Shared.Config.SeasonConfig)
++local SheetConfig = require(Shared.Config.SheetConfig)
++local Signal = require(Shared.Util.Signal)
++local Trove = require(Shared.Util.Trove)
++local UITheme = require(Shared.Config.UITheme)
++
++local FreeCursor = require(script.Parent.FreeCursor)
++local GamepadFocus = require(script.Parent.GamepadFocus)
++local Paper = require(script.Parent.Gunsmith.Paper)
++local SafeArea = require(script.Parent.SafeArea)
++local ScaleLayer = require(script.Parent.ScaleLayer)
++local ShopTag = require(script.Parent.ShopTag)
++local TabKeys = require(script.Parent.TabKeys)
++local UiSound = require(script.Parent.UiSound)
++local WayBack = require(script.Parent.WayBack)
++local Widgets = require(script.Parent.Widgets)
++
++local Folder = script.Parent.Season
++local GiftCard = require(Folder.GiftCard)
++local Meter = require(Folder.Meter)
++local Street = require(Folder.Street)
++local Ways = require(Folder.Ways)
++
++local COLOR = UITheme.Color
++local FONT = UITheme.Font
++local SMITH = UITheme.Gunsmith
++local PA = Attributes.Player
++local SIGN = ProgressionConfig.CurrencySymbol
++local COUNT = #SeasonConfig.Lamps
++
++local player = Players.LocalPlayer
++
++-- Under this height it is a phone lying down, and under this width a screen standing up.
++local COMPACT, NARROW = 620, 760
++-- How long a press waits for its answer.
++local ANSWER = 6
++-- How long something that has just been put on counts as worn before the server has said so.
++local STANDS = 4
++
++local TABS = table.freeze({ "Street", "Sheets" })
++
++-- Where the server says what of each kind is worn.
++local WORN = table.freeze({
++	Card = PA.WornCard,
++	Color = PA.WornColor,
++	Light = PA.WornLight,
++	Callsign = PA.Callsign,
++})
++
++local SeasonController = {}
++
++-- () after anything on the street has changed: for the menu's row.
++SeasonController.changed = Signal.new()
++
++local trove = Trove.new()
++local gui: ScreenGui
++local ui: any = {}
++local street: any
++local card: any
++local meter: any
++local ways: any
++local sheets: any = nil
++local sheetsShape = ""
++
++local state = {
++	open = false,
++	suppressed = false,
++	tab = "Street",
++	picked = 1,
++	more = false,
++	-- What has been pressed and not answered: { lamp, more, at }
++	waits = nil :: { lamp: number, more: boolean, at: number }?,
++	-- What stands on the card in place of what the thing is for, until another one is picked.
++	note = nil :: string?,
++	-- What the server has given since it last told us everything: bits as in the season itself.
++	taken = 0,
++	bought = 0,
++	-- The lamps that were lit when the page was last looked at. Nil: not yet since they came.
++	seen = nil :: number?,
++	put = {} :: { [string]: { id: string, at: number } },
++}
++
++-- ── small helpers ───────────────────────────────────────────────────────────
++
++local function ask(name: string, method: string, ...: any): any
++	local controller: any = Registry.find(name)
++	if not controller or typeof(controller[method]) ~= "function" then
++		return nil
++	end
++	local ok, answer = pcall(controller[method], controller, ...)
++	return if ok then answer else nil
++end
++
++local function menuIsOpen(): boolean
++	return ask("MainMenuController", "isOpen") == true
++end
++
++local function now(): number
++	return Workspace:GetServerTimeNow()
++end
++
++local restore = {
++	cameraMode = nil :: any,
++	cameraZoom = nil :: any,
++	cameraMinZoom = nil :: any,
++	mouseIcon = nil :: any,
++}
++
++local function setSuppressed(value: boolean)
++	if state.suppressed == value then
++		return
++	end
++	state.suppressed = value
++	ask("InputController", "setEnabled", not value)
++	ask("CrosshairController", "setVisible", not value)
++	ask("PromptController", "setEnabled", not value)
++	ask("TouchController", "setVisible", not value)
++end
++
++local function scrip(): number
++	return tonumber(ask("ProgressionController", "getScrip")) or 0
++end
++
++--[[ The season as it is now: what the server has written down, and what it has given since. Nil before it has said
++     anything, and when it speaks of another season than this one. ]]
++local function season(): any
++	local kept = ask("ProgressionController", "getSeason")
++	if typeof(kept) ~= "table" or kept.id ~= SeasonConfig.Id then
++		return nil
++	end
++	return {
++		watts = kept.watts,
++		lit = SeasonConfig.litBy(kept.watts),
++		taken = bit32.bor(kept.taken, state.taken),
++		bought = bit32.bor(kept.bought, state.bought),
++		endsAt = kept.endsAt,
++	}
++end
++
++local function endsAt(): number
++	local kept = season()
++	return if kept and kept.endsAt > 0 then kept.endsAt else SeasonConfig.endsAt()
++end
++
++-- The gifts of the first row that are lit and still hang there, the first one of them, and the last.
++local function waiting(kept: any): (number, number?, number?)
++	local count, first, last = 0, nil, nil
++	if kept then
++		for index = 1, kept.lit do
++			if not SeasonConfig.has(kept.taken, index) then
++				count += 1
++				first = first or index
++				last = index
++			end
++		end
++	end
++	return count, first, last
++end
++
++-- MISSIONS, when that file is there and the sheets are switched on.
++local function sheetsModule(): any
++	if not SheetConfig.Enabled then
++		return nil
++	end
++	local module = Folder:FindFirstChild("Sheets")
++	if not module or not module:IsA("ModuleScript") then
++		return nil
++	end
++	local ok, made = pcall(require, module)
++	return if ok and typeof(made) == "table" and typeof(made.new) == "function" then made else nil
++end
++
++local function wornNow(kind: string): string
++	local put = state.put[kind]
++	if put and os.clock() - put.at < STANDS then
++		return put.id
++	end
++	local at = WORN[kind]
++	local value = if at then player:GetAttribute(at) else nil
++	return if typeof(value) == "string" then value else ""
++end
++
++-- ── what can be done with a gift ────────────────────────────────────────────
++
++local refresh: () -> ()
++local pick: (lamp: number, more: boolean, how: string?) -> ()
++
++local function say(note: string?)
++	state.note = note
++	refresh()
++end
++
++-- Watts that are missing until a lamp is lit.
++local function missing(lamp: number, watts: number): number
++	local sum = 0
++	for index = 1, lamp do
++		sum += SeasonConfig.Lamps[index].cost
++	end
++	return math.max(sum - watts, 0)
++end
++
++local function take(lamp: number, more: boolean)
++	if state.waits then
++		return
++	end
++	local mine = { lamp = lamp, more = more, at = os.clock() }
++	state.waits = mine
++	state.note = nil
++	UiSound.play(AudioConfig.UI.MenuConfirm)
++	if more then
++		Remotes.Event.BuyGift:FireServer(lamp)
++	else
++		Remotes.Event.TakeGift:FireServer(lamp)
++	end
++	refresh()
++	task.delay(ANSWER, function()
++		if state.waits == mine then
++			state.waits = nil
++			ask("ProgressionController", "ask")
++			say("No answer. Try again.")
++		end
++	end)
++end
++
++local function wear(kind: string, id: string)
++	local wanted = if wornNow(kind) == id then "" else id
++	local mine = { id = wanted, at = os.clock() }
++	state.put[kind] = mine
++	UiSound.play(if wanted == "" then AudioConfig.UI.MenuBack else AudioConfig.UI.MenuConfirm)
++	if kind == "Callsign" then
++		ask("ProgressionController", "setWorn", kind, wanted)
++	else
++		Remotes.Event.WearLook:FireServer(kind, wanted)
++	end
++	refresh()
++	task.delay(STANDS + 0.1, function()
++		if state.put[kind] == mine then
++			state.put[kind] = nil
++			refresh()
++		end
++	end)
++end
++
++-- To the workbench, which is not to be had in the middle of a vote or away from the menu.
++local function bench()
++	if
++		not menuIsOpen()
++		or ask("MapVoteController", "isOpen") == true
++		or ask("DifficultyPage", "isOpen") == true
++	then
++		say("Not right now. Try again in the menu.")
++		return
++	end
++	SeasonController:close()
++	ask("GunsmithController", "open", nil, "menu")
++end
++
++-- What one does with a thing that is one's own.
++local function useOf(gift: any): any
++	if gift.kind == "Paint" or gift.kind == "Charm" then
++		return {
++			word = "GUNSMITH",
++			line = if gift.kind == "Paint" then "put it on" else "hang it on",
++			look = "open",
++			press = bench,
++		}
++	elseif gift.kind == "Look" then
++		local look = LookConfig.get(gift.id)
++		if look and WORN[look.kind] then
++			local on = wornNow(look.kind) == look.id
++			return {
++				word = if on then "WORN" else "WEAR IT",
++				line = if on then "press to take off" else nil,
++				look = if on then "plain" else "open",
++				press = function()
++					wear(look.kind, look.id)
++				end,
++			}
++		end
++	end
++	return nil
++end
++
++--[[ The card for the lamp that is picked: which one it is, what the line under it says and which buttons it has. ]]
++local function cardFor(kept: any): any
++	local lamp, more = state.picked, state.more
++	local entry = SeasonConfig.Lamps[lamp]
++	local gift = if more and entry.more then entry.more else entry.gift
++	more = gift == entry.more
++	local look = if gift.kind == "Look" then LookConfig.get(gift.id) else nil
++	local over = not SeasonConfig.isOn(now())
++	local lit = kept ~= nil and lamp <= kept.lit
++	local yours = kept ~= nil and SeasonConfig.has(if more then kept.bought else kept.taken, lamp)
++	local waits = state.waits
++	local acts = {}
++	local info = {
++		lamp = lamp,
++		gift = gift,
++		also = if more then nil else entry.also,
++		what = if look then look.kind else gift.kind,
++		yours = yours,
++		note = state.note,
++		loud = state.note ~= nil,
++		acts = acts,
++	}
++	if waits and waits.lamp == lamp and waits.more == more then
++		table.insert(acts, { word = "ONE MOMENT", look = "far", press = function() end })
++	elseif yours then
++		local use = useOf(gift)
++		if use then
++			table.insert(acts, use)
++		end
++	elseif not kept then
++		table.insert(acts, { word = "ONE MOMENT", look = "far", press = function() end })
++	elseif over then
++		info.note = "The night is over. Whatever you lit was given to you."
++	elseif not lit then
++		local left = missing(lamp, kept.watts)
++		table.insert(acts, {
++			word = string.format("LAMP %d FIRST", lamp),
++			line = string.format("%d watts to go", left),
++			look = "far",
++			press = function()
++				UiSound.play(AudioConfig.UI.MenuBack)
++				say(string.format("Every round you play gives watts. %d more and it is lit.", left))
++			end,
++		})
++	elseif more then
++		local price = gift.price or 0
++		local have = scrip()
++		table.insert(acts, {
++			word = string.format("%s %d", SIGN, price),
++			line = if have >= price then "buy it" else string.format("you have %d", have),
++			look = if have >= price then "open" else "far",
++			press = function()
++				if scrip() < price then
++					UiSound.play(AudioConfig.UI.MenuBack)
++					say(
++						string.format(
++							"%d %s short. Orders and levels pay some.",
++							price - scrip(),
++							string.lower(ProgressionConfig.CurrencyName)
++						)
++					)
++				else
++					take(lamp, true)
++				end
++			end,
++		})
++	else
++		table.insert(acts, {
++			word = "TAKE IT",
++			look = "open",
++			press = function()
++				take(lamp, false)
++			end,
++		})
++	end
++	-- And on to the next one that hangs there, once this one has nothing more to give.
++	local count, first = waiting(kept)
++	if count > 0 and not over and (yours or not lit) and not waits then
++		for index = lamp + 1, kept.lit do
++			if not SeasonConfig.has(kept.taken, index) then
++				first = index
++				break
++			end
++		end
++		table.insert(acts, {
++			word = "NEXT GIFT",
++			line = if count == 1 then "1 waiting" else count .. " waiting",
++			look = if #acts == 0 then "open" else "plain",
++			press = function()
++				UiSound.play(AudioConfig.UI.MenuHover)
++				pick(first :: number, false, "go")
++			end,
++		})
++	end
++	return info
++end
++
++-- ── what the page says ──────────────────────────────────────────────────────
++
++local function drawBack()
++	-- As the shop's: a vote that waits behind a screen that hides it.
++	local vote: any = Registry.find("MapVoteController")
++	local page: any = Registry.find("DifficultyPage")
++	local waits = vote ~= nil
++		and vote:isOpen()
++		and (vote:getDecided() == nil or (page ~= nil and page:isOpen()))
++	ui.back:set(
++		if waits then "VOTE NOW" else "< BACK",
++		nil,
++		if waits then "open" else "plain",
++		ui.headTall,
++		ui.backWide
++	)
++end
++
++local function drawPurse()
++	ui.scrip:set(SIGN .. " " .. scrip(), nil, "plain", ui.headTall, nil, 84)
++	ui.scrip.holder.Position =
++		UDim2.fromOffset(ui.right - ui.scrip.wide * 0.5, ui.headTop + ui.headTall * 0.5)
++end
++
++local function drawTabs()
++	local one = ui.oneTab == true
++	for _, id in TABS do
++		local tape = ui.tabs[id]
++		tape:show(ui.hasSheets and (not one or state.tab ~= id))
++		if ui.hasSheets then
++			local on = state.tab == id
++			local line = nil
++			if id == "Street" and not on then
++				local count = waiting(season())
++				line = if count > 0
++					then (if count == 1 then "1 gift waiting" else count .. " gifts waiting")
++					else nil
++			end
++			tape:set(
++				if id == "Street" then "THE STREET" else "MISSIONS",
++				line,
++				if on then "open" else "plain",
++				ui.tabTall,
++				ui.tabWide
++			)
++			local ok, news = pcall(function()
++				return id == "Sheets" and not on and sheets ~= nil and sheets.news()
++			end)
++			tape:news(ok and news == true)
++		end
++	end
++end
++
++function refresh()
++	if not state.open then
++		return
++	end
++	local kept = season()
++	drawPurse()
++	drawTabs()
++	meter:set(kept, endsAt())
++	street:refresh({
++		lit = if kept then kept.lit else 0,
++		taken = if kept then kept.taken else 0,
++		bought = if kept then kept.bought else 0,
++		scrip = scrip(),
++	})
++	street:pick(state.picked, state.more)
++	card:show(cardFor(kept))
++	if ui.ways then
++		ways.sheets = ui.hasSheets
++		ways:refresh()
++	end
++	street:outs(
++		ui.back.holder,
++		if ui.low then ui.back.holder else card:button() or ui.back.holder,
++		nil,
++		if ui.low then card:button() else nil
++	)
++	for index = 1, 2 do
++		local button = card:button(index)
++		if button then
++			local paper = street:button(state.picked, state.more)
++			button.NextSelectionUp = if ui.low then ui.code.holder else paper
++			button.NextSelectionLeft = if index == 2 then card:button(1) elseif ui.low then paper else nil
++			button.NextSelectionRight = if index == 1 then card:button(2) else nil
++		end
++	end
++end
++
++-- ── the layout ──────────────────────────────────────────────────────────────
++
++local function layoutSheets()
++	local module = if ui.hasSheets then sheetsModule() else nil
++	local shape = string.format("%s %d %d", ui.shape, ui.sheetWide, ui.sheetTall)
++	if not module or (sheets and shape == sheetsShape) then
++		return
++	end
++	if sheets then
++		pcall(sheets.destroy)
++		sheets = nil
++	end
++	sheetsShape = shape
++	local ok, made = pcall(module.new, ui.sheetHost, ui.shape)
++	if ok and typeof(made) == "table" then
++		sheets = made
++	else
++		warn("[SeasonController] MISSIONS could not be drawn: " .. tostring(made))
++		ui.hasSheets = false
++		state.tab = "Street"
++	end
++end
++
++local function layout()
++	local wide, tall = SafeArea.usable(gui)
++	if wide <= 0 or tall <= 0 then
++		return
++	end
++	local insets, edges = SafeArea.read(), SafeArea.edges()
++	local low = tall < COMPACT
++	local narrow = not low and wide < NARROW
++	ui.low, ui.shape = low, if low then "low" elseif narrow then "narrow" else "wide"
++	local side =
++		math.max(if low then 10 elseif narrow then 12 else math.clamp(wide * 0.02, 18, 34), insets.titleSafeX)
++	local foot = tall - math.max(if low then 8 elseif narrow then 10 else 20, insets.titleSafeY)
++	ui.right = wide - side
++	ui.hasSheets = sheetsModule() ~= nil
++
++	-- ── the top: clear of Roblox's own buttons, and of the lobby's clock in the middle ──
++	local bar, buttons = insets.top - edges.top, insets.left - edges.left
++	ui.headTall = if low or narrow then 46 else 52
++	ui.headTop = math.max(insets.titleSafeY, if narrow then bar + 4 else 8)
++	local mid = ui.headTop + ui.headTall * 0.5
++	local head = ui.headTop + ui.headTall + (if low then 6 else 12)
++	local from = if narrow or bar <= 0 then side else math.max(side, buttons + 14)
++	ui.backWide = if low or narrow then 104 else 118
++	ui.back.holder.Position = UDim2.fromOffset(from + ui.backWide * 0.5, mid)
++	drawBack()
++	drawPurse()
++	local clockLeft, clockRight =
++		wide * 0.5 - SMITH.ClockWide * 0.5 - 8, wide * 0.5 + SMITH.ClockWide * 0.5 + 8
++	-- From the right: the purse, the codes, and on a phone the way to the other page.
++	local x = ui.right - math.max(ui.scrip.wide, 84) - 12
++	local small = low and wide < 940
++	local codeWide = if small then 98 elseif low or narrow then 140 else 168
++	ui.code.size = if low or narrow then 17 else 20
++	ui.code:set(if small then "CODES" else "GOT A CODE?", nil, "plain", ui.headTall, codeWide)
++	ui.code.holder.Position = UDim2.fromOffset(x - codeWide * 0.5, mid)
++	x -= codeWide + 12
++	ui.oneTab = low
++	ui.tabTall = if low then ui.headTall else 50
++	ui.tabWide = if low
++		then math.min(x - clockRight, 132)
++		elseif narrow then (wide - side * 2 - 12) / 2
++		else 172
++	for index, id in TABS do
++		local tape = ui.tabs[id]
++		tape.size = if low then 17 else 19
++		if low then
++			tape.holder.Position = UDim2.fromOffset(x - ui.tabWide * 0.5, mid)
++		else
++			tape.holder.Position = UDim2.fromOffset(
++				side + (index - 0.5) * ui.tabWide + (index - 1) * 12,
++				head + ui.tabTall * 0.5
++			)
++		end
++	end
++	local pad = ask("InputController", "getScheme") == "Gamepad"
++	ui.keyPlace.Visible = pad and ui.hasSheets and not narrow
++	if low then
++		-- The two bumpers under the one tab.
++		ui.keyPlace.Position = UDim2.fromOffset(x - ui.tabWide, head)
++		ui.keyPlace.Size = UDim2.fromOffset(ui.tabWide, 22)
++	else
++		ui.keyPlace.Position = UDim2.fromOffset(side + ui.tabWide * 2 + 24, head + ui.tabTall * 0.5 - 11)
++		ui.keyPlace.Size = UDim2.fromOffset(96, 22)
++	end
++	local title = if wide >= 1500 then "THE LONG NIGHT" else nil
++	ui.name:show(title ~= nil)
++	if title then
++		local after = from + ui.backWide + 14
++		local nameWide = math.min(ShopTag.width(title, 27, FONT.Stencil) + 34, clockLeft - after)
++		ui.name:set(title, nil, "plain", ui.headTall, nameWide)
++		ui.name.holder.Position = UDim2.fromOffset(after + nameWide * 0.5, mid)
++	end
++	if ui.hasSheets and not low then
++		head += ui.tabTall + 10
++	end
++
++	-- ── the papers at the foot, or on a phone the one at the side ──
++	local streetRight = wide + edges.right
++	local ground
++	ui.ways = false
++	if low then
++		local across = math.floor(math.clamp(wide * 0.38, 326, 420))
++		local left = wide - side - across
++		card:layout(left, head + 2, across, foot - head - 2, "tall")
++		streetRight = left - 12
++		local strip = 60
++		meter:layout(side, foot - strip, streetRight - side, strip)
++		ground = foot - strip - 52
++	elseif narrow then
++		local high = math.clamp(math.floor(tall * 0.31), 226, 290)
++		card:layout(side, foot - high, wide - side * 2, high, "narrow")
++		local strip = 60
++		meter:layout(side, foot - high - 12 - strip, wide - side * 2, strip)
++		ground = foot - high - strip - 12 - 48
++	else
++		local high = math.clamp(math.floor(tall * 0.315), 262, 300)
++		local gap = if wide >= 1500 then 26 else 16
++		local room = wide - side * 2 - gap * 2
++		local meterWide = math.clamp(room * 0.24, 268, 350)
++		local waysWide = math.clamp(room * 0.29, 292, 430)
++		local cardWide = room - meterWide - waysWide
++		card:layout(side, foot - high, cardWide, high, "wide")
++		meter:layout(side + cardWide + gap, foot - high, meterWide, high)
++		ways:layout(side + cardWide + meterWide + gap * 2, foot - high, waysWide, high)
++		ui.ways = true
++		ground = foot - high - 62
++	end
++
++	-- ── the street behind them, to the edges of the glass ──
++	local dx, dy = edges.left, edges.top
++	local glass, high = dx + wide + edges.right, dy + tall + edges.bottom
++	ui.front.Position = UDim2.fromOffset(-dx, -dy)
++	ui.front.Size = UDim2.fromOffset(glass, high)
++	local factor = ScaleLayer.getFactor()
++	local function snap(value: number): number
++		return math.floor(value * factor + 0.5) / factor
++	end
++	local listWide = dx + streetRight
++	local cell = if low
++		then math.clamp((streetRight - side) / 5.2, 108, 124)
++		elseif narrow then math.clamp(wide / 4, 116, 140)
++		else math.clamp(wide / 10.4, 124, 158)
++	-- The arm is clear of the header, and the papers between it and the pavement.
++	local arm = dy + head + (if low then 4 elseif narrow then 12 else 20)
++	local string_ = if low then 14 else 24
++	local below = arm + (if low then 19 else 24) + string_
++	local gap = if low then 9 else 13
++	local free = dy + ground - below - (if low then 34 else 46) - gap
++	local tagTall = math.floor(math.clamp(free * 0.54, 66, 116))
++	local moreTall = math.floor(math.clamp(free * 0.46, 60, 100))
++	street:layout({
++		glass = glass,
++		wide = listWide,
++		tall = high,
++		cell = snap(cell),
++		head = arm,
++		ground = dy + ground,
++		kerb = dy + ground + (if low then 11 else 15),
++		tagWide = math.floor(cell * 0.77),
++		tagTall = tagTall,
++		moreTall = moreTall,
++		string = string_,
++		gap = gap,
++		compact = low or narrow,
++		snap = snap,
++		lead = dx + side,
++		tail = if low then 24 else side + edges.right,
++	})
++	-- Five lamps on or back, for whoever has no finger to push the street with.
++	local touch = ask("InputController", "isTouchScheme") == true
++	for step, tape in ui.steps do
++		tape:show(not touch and not pad and state.tab == "Street")
++		tape:set(if step < 0 then "<" else ">", nil, "plain", 58, 46)
++		tape.holder.Position = UDim2.fromOffset(
++			if step < 0 then side + 14 else (if low then streetRight - 34 else wide - side - 14),
++			ground - (if low then 20 else 34)
++		)
++	end
++
++	-- ── MISSIONS, in all the room under the header ──
++	ui.sheetWide, ui.sheetTall = wide - side * 2, foot - head
++	ui.sheetHost.Position = UDim2.fromOffset(side, head)
++	ui.sheetHost.Size = UDim2.fromOffset(ui.sheetWide, ui.sheetTall)
++	if state.tab == "Sheets" then
++		layoutSheets()
++	end
++end
++
++-- ── turning to a tab, and to a lamp ─────────────────────────────────────────
++
++local function landing(): GuiObject?
++	if state.tab == "Sheets" and sheets then
++		local ok, button = pcall(sheets.focus)
++		return if ok and button then button else ui.back.holder
++	end
++	return street:button(state.picked, state.more) or card:button() or ui.back.holder
++end
++
++local function turnTo(tab: string)
++	if tab == "Sheets" and sheetsModule() == nil then
++		tab = "Street"
++	end
++	state.tab = tab
++	layout()
++	tab = state.tab
++	local on = tab == "Street"
++	street:show(on)
++	card.root.Visible = on
++	meter.root.Visible = on
++	ways.root.Visible = on and ui.ways
++	ui.sheetHost.Visible = not on
++	ui.veil.BackgroundTransparency = if on then 1 else 0.42
++	if not on and sheets then
++		pcall(sheets.refresh)
++	end
++	refresh()
++end
++
++--[[ `how`: "go" brings the lamp into the middle, "reach" no further than it takes to see it, nil leaves the street. ]]
++function pick(lamp: number, more: boolean, how: string?)
++	local entry = SeasonConfig.Lamps[lamp]
++	if not entry then
++		return
++	end
++	state.picked, state.more = lamp, more and entry.more ~= nil
++	state.note = nil
++	refresh()
++	if how == "go" then
++		street:goTo(lamp)
++		GamepadFocus.capture(card:button())
++	elseif how then
++		street:goTo(lamp, false, true)
++	end
++end
++
++-- ── build ───────────────────────────────────────────────────────────────────
++
++--[[ Codes are typed in over this page. When that goes, a controller is back on the word it went there with. ]]
++local function openCodes()
++	UiSound.play(AudioConfig.UI.MenuHover)
++	ask("CodesController", "open")
++	local codes = player:WaitForChild("PlayerGui"):FindFirstChild("FL_Codes_Panel")
++	if codes and codes:IsA("ScreenGui") and codes.Enabled then
++		local heard: RBXScriptConnection
++		heard = codes:GetPropertyChangedSignal("Enabled"):Connect(function()
++			if not codes.Enabled then
++				heard:Disconnect()
++				if state.open then
++					setSuppressed(false)
++					setSuppressed(true)
++					GamepadFocus.capture(ui.code.holder)
++				end
++			end
++		end)
++	end
++end
++
++local function build()
++	gui = Instance.new("ScreenGui")
++	gui.Name = "FL_Season"
++	gui.ResetOnSpawn = false
++	gui.IgnoreGuiInset = true
++	gui.DisplayOrder = UITheme.DisplayOrder.Settings
++	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
++	gui.Enabled = false
++	gui.Parent = player:WaitForChild("PlayerGui")
++	trove:add(gui)
++
++	local layer = ScaleLayer.new(gui, "Scaled")
++	-- The night is drawn on it. It eats a stray press and reaches past the safe area to the glass.
++	local scrim = Widgets.scrim(layer, 0)
++	-- The list with the lamps, from the corner of the glass as well. Nothing of it is there to be pressed but the papers.
++	ui.front = Widgets.frame(layer, "Front", COLOR.Background, 1)
++	street = Street.new(scrim, ui.front, function(lamp: number, more: boolean)
++		UiSound.play(AudioConfig.UI.MenuHover)
++		pick(lamp, more, "reach")
++		-- A controller that has chosen one wants to do something with it.
++		GamepadFocus.capture(card:button())
++	end)
++	street.onReach = function(lamp: number, more: boolean)
++		if state.open and (state.picked ~= lamp or state.more ~= more) then
++			pick(lamp, more, "reach")
++		end
++	end
++	trove:add(function()
++		street:destroy()
++	end)
++	-- Over the night and under the papers, for MISSIONS. It is on the scrim, which no press has to get through.
++	ui.veil = Widgets.frame(scrim, "Veil", COLOR.Background, 1)
++	ui.veil.Size = UDim2.fromScale(1, 1)
++	ui.veil.ZIndex = 5
++
++	card = GiftCard.new(layer, trove)
++	meter = Meter.new(layer)
++	ways = Ways.new(layer)
++	ui.sheetHost = Widgets.frame(layer, "Sheets", COLOR.Background, 1)
++	ui.sheetHost.Visible = false
++
++	ui.headTall, ui.headTop, ui.right, ui.backWide = 50, 8, 0, 118
++	ui.back = Paper.tape(layer, "Back", 21, -0.8, trove, function()
++		SeasonController:close()
++	end)
++	ui.name = Paper.tape(layer, "Name", 27, 0.5)
++	ui.scrip = Paper.tape(layer, "Scrip", 20, -0.6)
++	ui.code = Paper.tape(layer, "Code", 20, 0.7, trove, openCodes)
++	ui.tabs = {}
++	for index, id in TABS do
++		ui.tabs[id] = Paper.tape(layer, id .. "Tab", 19, if index == 1 then -0.7 else 0.8, trove, function()
++			if state.tab ~= id then
++				UiSound.play(AudioConfig.UI.MenuPage)
++				turnTo(id)
++				GamepadFocus.capture(landing())
++			end
++		end)
++	end
++	ui.steps = {}
++	for _, step in { -5, 5 } do
++		ui.steps[step] = Paper.tape(layer, if step < 0 then "Before" else "After", 26, 0, trove, function()
++			UiSound.play(AudioConfig.UI.MenuHover)
++			street:step(step)
++		end)
++		ui.steps[step].holder.Selectable = false
++	end
++	ui.keyPlace = Widgets.frame(layer, "KeyPlace", COLOR.Background, 1)
++	ui.keys = Widgets.frame(ui.keyPlace, "Keys", COLOR.Background, 1)
++	ui.keys.Size = UDim2.fromScale(1, 1)
++end
++
++-- ── what arrives ────────────────────────────────────────────────────────────
++
++-- The server's own words when it has sent some, in the voice of this page.
++local function wordsFor(reason: any): string
++	if typeof(reason) == "string" and #reason < 120 and string.find(reason, " ") then
++		local text = string.lower(reason)
++		return string.upper(string.sub(text, 1, 1)) .. string.sub(text, 2)
++	end
++	return "That did not work. Try again in a moment."
++end
++
++local function onGift(payload: any)
++	if typeof(payload) ~= "table" then
++		return
++	end
++	local lamp, more = payload.lamp, payload.more == true
++	if typeof(lamp) ~= "number" or not SeasonConfig.Lamps[lamp] then
++		return
++	end
++	local waits = state.waits
++	if waits and waits.lamp == lamp and waits.more == more then
++		state.waits = nil
++	end
++	local shown = state.open and state.tab == "Street" and state.picked == lamp and state.more == more
++	if payload.ok ~= true then
++		if shown then
++			UiSound.play(AudioConfig.UI.MenuBack)
++			say(wordsFor(payload.reason))
++		end
++		-- What it says no to may have been true here: the whole of it again.
++		ask("ProgressionController", "ask")
++		return
++	end
++	if more then
++		state.bought = SeasonConfig.with(state.bought, lamp)
++	else
++		state.taken = SeasonConfig.with(state.taken, lamp)
++	end
++	SeasonController.changed:fire()
++	if not state.open then
++		return
++	end
++	local entry = SeasonConfig.Lamps[lamp]
++	local given = payload.gift
++	local instead = typeof(given) == "table"
++		and given.kind == "Scrip"
++		and typeof(given.amount) == "number"
++		and (if more then entry.more else entry.gift).kind ~= "Scrip"
++	if shown then
++		state.note = if instead
++			then string.format("You had it already. %s %d instead.", SIGN, given.amount)
++			else nil
++	end
++	refresh()
++	if shown then
++		card:land()
++		UiSound.play(AudioConfig.UI.WaveCleared)
++		GamepadFocus.capture(card:button())
++	end
++end
++
++-- ── public API ──────────────────────────────────────────────────────────────
++
++function SeasonController:isOpen(): boolean
++	return state.open
++end
++
++-- Whether there is a season for this page to show.
++function SeasonController:isOn(): boolean
++	return SeasonConfig.isOn(now())
++end
++
++-- Whether a gift waits to be taken: the orange square at the menu's word.
++function SeasonController:hasNews(): boolean
++	return SeasonConfig.isOn(now()) and (waiting(season())) > 0
++end
++
++-- What the menu's row says under THE STREET.
++function SeasonController:line(): string
++	local kept = season()
++	if not kept or not SeasonConfig.isOn(now()) then
++		return "30  LAMPS  30  GIFTS"
++	end
++	local count = waiting(kept)
++	if count > 0 then
++		return if count == 1 then "GIFT  WAITING" else count .. "  GIFTS  WAITING"
++	end
++	return if kept.lit >= COUNT
++		then "ALL  30  LAMPS  LIT"
++		else string.format("LAMP  %d  OF  %d", kept.lit, COUNT)
++end
++
++-- Which lamp a thing of the season lies under, in either row. Nil for what is not of it.
++function SeasonController:lampOf(kind: string, id: string): number?
++	for index, lamp in SeasonConfig.Lamps do
++		for _, gift in { lamp.gift, lamp.also or lamp.gift, lamp.more or lamp.gift } do
++			if gift.kind == kind and gift.id ~= nil and gift.id == id then
++				return index
++			end
++		end
++	end
++	return nil
++end
++
++-- Where to begin: the newest gift that waits, else the lamp that is next.
++local function begin(kept: any): (number, number)
++	if not kept then
++		return 1, 1
++	end
++	local _, first, last = waiting(kept)
++	local newest = math.max(kept.lit, 1)
++	if last == newest then
++		return newest, newest
++	elseif first then
++		return first :: number, first :: number
++	end
++	return math.min(kept.lit + 1, COUNT), newest
++end
++
++local function come(tab: string, lamp: number?)
++	if not SeasonConfig.Enabled or SeasonConfig.StartsAt <= 0 or not gui then
++		return
++	end
++	local kept = season()
++	local asked = if typeof(lamp) == "number" and SeasonConfig.Lamps[lamp] then lamp else nil
++	if state.open then
++		if state.tab ~= tab then
++			turnTo(tab)
++		end
++		if asked and tab == "Street" then
++			pick(asked, false, "go")
++		else
++			GamepadFocus.capture(landing())
++		end
++		return
++	end
++	state.open = true
++	state.note = nil
++	ask("ProgressionController", "ask")
++	gui.Enabled = true
++	setSuppressed(true)
++	FreeCursor.take(restore)
++	local target, middle = begin(kept)
++	state.picked, state.more = asked or target, false
++	turnTo(tab)
++	street:goTo(asked or middle, true)
++	-- What has been lit since the last look goes on while they watch: for the first look, what still waits there.
++	if kept then
++		local from = state.seen
++		if not from then
++			from = kept.lit
++			while from > 0 and not SeasonConfig.has(kept.taken, from) do
++				from -= 1
++			end
++		end
++		if tab == "Street" and from < kept.lit then
++			street:strike(from + 1, kept.lit)
++			refresh()
++		end
++		state.seen = kept.lit
++	end
++	street:wake()
++	GamepadFocus.capture(landing())
++	UiSound.play(AudioConfig.UI.PullChain)
++end
++
++--[[ `lamp` for a certain one, as when somebody comes from a thing in INVENTORY that lies under it. ]]
++function SeasonController:open(lamp: number?)
++	come("Street", lamp)
++end
++
++function SeasonController:openSheets()
++	come("Sheets")
++end
++
++function SeasonController:close()
++	if not state.open then
++		return
++	end
++	state.open = false
++	local selected = GuiService.SelectedObject
++	street:rest()
++	gui.Enabled = false
++	if selected and selected:IsDescendantOf(gui) then
++		GamepadFocus.release(selected)
++	end
++	FreeCursor.giveBack(restore)
++	setSuppressed(false)
++	if menuIsOpen() then
++		ask("MainMenuController", "reassertSuppression")
++	end
++	UiSound.play(AudioConfig.UI.MenuBack)
++	SeasonController.changed:fire()
++end
++
++function SeasonController:toggle()
++	if state.open then
++		self:close()
++	else
++		self:open()
++	end
++end
++
++-- For UI/TourController: what to light of it by name, and the button a controller goes to.
++function SeasonController:spot(name: string): ({ GuiObject }, GuiButton?)
++	if not gui then
++		return {}, nil
++	elseif name == "Close" then
++		return { ui.back.holder }, ui.back.holder
++	elseif name == "Take" then
++		local button = card:button()
++		return { button }, button
++	elseif name == "Lamp" then
++		local button = street:button(state.picked, state.more)
++		return { button }, button
++	elseif name == "Codes" then
++		return { ui.code.holder }, ui.code.holder
++	end
++	return {}, nil
++end
++
++-- ── lifecycle ───────────────────────────────────────────────────────────────
++
++function SeasonController:init()
++	-- No season is announced, so there is nothing to build: a day that is set is set before the server starts.
++	if SeasonConfig.Enabled and SeasonConfig.StartsAt > 0 then
++		build()
++	end
++end
++
++function SeasonController:start()
++	if not gui then
++		return
++	end
++	trove:connect(Remotes.Event.GiftTaken.OnClientEvent, onGift)
++	local mirror: any = Registry.find("ProgressionController")
++	if mirror then
++		trove:add(mirror.changed:connect(function()
++			-- The server has said all of it now: what we had added is in there, or it was never so.
++			if not state.waits then
++				local kept = mirror:getSeason()
++				if kept then
++					state.taken = bit32.band(state.taken, bit32.bnot(kept.taken))
++					state.bought = bit32.band(state.bought, bit32.bnot(kept.bought))
++				end
++			end
++			local kept = season()
++			if state.open and kept and state.tab == "Street" then
++				-- Lit while they stand here: it goes on in front of them.
++				local seen = state.seen
++				if seen and kept.lit > seen then
++					street:strike(seen + 1, kept.lit)
++				end
++				state.seen = kept.lit
++			end
++			if state.open and state.tab == "Sheets" and sheets then
++				pcall(sheets.refresh)
++			end
++			refresh()
++			SeasonController.changed:fire()
++		end))
++	end
++	for _, at in WORN do
++		if at then
++			trove:connect(player:GetAttributeChangedSignal(at), refresh)
++		end
++	end
++	trove:connect(player:GetAttributeChangedSignal(PA.Scrip), refresh)
++
++	-- A round that begins for this player takes it down, as it does the shop.
++	trove:connect(Workspace:GetAttributeChangedSignal(Attributes.Game.RoundState), function()
++		local round = Workspace:GetAttribute(Attributes.Game.RoundState)
++		local watching = Enums.SurvivorState.Spectating
++		if
++			state.open
++			and (round == Enums.RoundState.Starting or round == Enums.RoundState.InProgress)
++			and player:GetAttribute(PA.LeftMatch) ~= true
++			and Attributes.get(player, PA.State, watching) ~= watching
++		then
++			SeasonController:close()
++		end
++	end)
++	-- (Deferred, so that the vote has heard of it first.)
++	for _, news in
++		{ Remotes.Event.MapVoteStarted, Remotes.Event.MapVoteResult, Remotes.Event.DifficultyVoteState }
++	do
++		trove:connect(news.OnClientEvent, function()
++			task.defer(function()
++				if state.open then
++					drawBack()
++				end
++			end)
++		end)
++	end
++
++	trove:add(SafeArea.changed:connect(function()
++		if state.open then
++			turnTo(state.tab)
++		end
++	end))
++	local input: any = Registry.find("InputController")
++	if input and input.schemeChanged then
++		trove:add(input.schemeChanged:connect(function()
++			if state.open then
++				turnTo(state.tab)
++				GamepadFocus.capture(landing())
++			end
++		end))
++	end
++	trove:add(WayBack.on(gui, function()
++		SeasonController:close()
++	end))
++	trove:add(TabKeys.on(gui, ui.keys, function(step: number)
++		if not ui.hasSheets then
++			return false
++		end
++		UiSound.play(AudioConfig.UI.MenuPage)
++		turnTo(TabKeys.beside(TABS :: { string }, state.tab, step))
++		return landing()
++	end))
++end
++
++function SeasonController:destroy()
++	if sheets then
++		pcall(sheets.destroy)
++		sheets = nil
++	end
++	trove:destroy()
++end
++
++Registry.register("SeasonController", SeasonController)
++
++return SeasonController
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/SettingsController.lua two/street/tree/src/client/UI/SettingsController.lua
+--- ground2/src/client/UI/SettingsController.lua	2026-12-28 05:43:49.345252607 +0000
++++ two/street/tree/src/client/UI/SettingsController.lua	2026-12-28 06:07:01.201526586 +0000
+@@ -669,6 +669,7 @@
+ 	"ShopController",
+ 	"LoadoutController",
+ 	"InventoryController",
++	"SeasonController",
+ 	"GunsmithController",
+ 	"CareerController",
+ 	"PlayController",
+@@ -1420,6 +1421,13 @@
+ 		--[[ HOW TO PLAY comes up in front of this screen, which is still there after it. TAKE THE
+ 		     TOUR needs the menu, so this goes, or in a round the row says when it will come. ]]
+ 		rowTrove:connect(holder.Activated, function()
++			--[[ GOT A CODE? stands here while THE STREET has its place in the menu's row. This screen goes first:
++			     the codes' panel hands the round's input back when it closes, and that has to be the last word. ]]
++			if definition.key == "enterCode" then
++				SettingsController:close()
++				callController("CodesController", "open")
++				return
++			end
+ 			if definition.key ~= "takeTour" then
+ 				callController("BriefController", "openHowTo")
+ 				return
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/ThingPicture.lua two/street/tree/src/client/UI/ThingPicture.lua
 --- ground2/src/client/UI/ThingPicture.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/street/tree/src/client/UI/ThingPicture.lua	2026-12-28 06:00:58.901471645 +0000
-@@ -0,0 +1,813 @@
++++ two/street/tree/src/client/UI/ThingPicture.lua	2026-12-28 06:07:01.663012555 +0000
+@@ -0,0 +1,847 @@
 +--!nonstrict
 +--[[
 +	ThingPicture — the picture of anything somebody can own in this game that is not a gun: a coat of paint, a charm,
@@ -1515,7 +3639,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +end
 +
 +-- A straight line from one point to another, as thick as said.
-+local function line(parent: Instance, color: Color3, x1: number, y1: number, x2: number, y2: number, thick: number)
++local function line(
++	parent: Instance,
++	color: Color3,
++	x1: number,
++	y1: number,
++	x2: number,
++	y2: number,
++	thick: number
++)
 +	local dx, dy = x2 - x1, y2 - y1
 +	local long = math.sqrt(dx * dx + dy * dy)
 +	local frame = Widgets.frame(parent, "Line", color, 0)
@@ -1535,7 +3667,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +-- ── paint ───────────────────────────────────────────────────────────────────
 +
 +--[[ What only this season's have. Each is drawn on a board that is there already, in its `first` and its `second`. ]]
-+local PATTERNS: { [string]: (board: Frame, first: Color3, second: Color3, wide: number, tall: number) -> () } = {}
++local PATTERNS: { [string]: (board: Frame, first: Color3, second: Color3, wide: number, tall: number) -> () } =
++	{}
 +
 +function PATTERNS.Rain(board, first, second, wide, tall)
 +	board.BackgroundColor3 = second
@@ -1575,7 +3708,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		local count = 0
 +		-- (A color sequence may have twenty keys and no more: nine steps of two each.)
 +		while at < 1 and count < 9 do
-+			local to = if count == 8 then 1 else math.min(at + 0.05 + chance(row * 13 + count * 3.3) * 0.15, 1)
++			local to = if count == 8
++				then 1
++				else math.min(at + 0.05 + chance(row * 13 + count * 3.3) * 0.15, 1)
 +			local color = second:Lerp(first, math.floor(chance(row * 7.7 + count * 5.9) * 3.99) / 3)
 +			table.insert(keys, ColorSequenceKeypoint.new(at, color))
 +			table.insert(keys, ColorSequenceKeypoint.new(if to >= 1 then 1 else to - 0.002, color))
@@ -1633,7 +3768,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		local left = wide * 0.05 + column * across
 +		local picture = column == 1
 +		if picture then
-+			box(board, "Photo", second, left, tall * 0.35, across * 0.9, tall * 0.28).BackgroundTransparency = 0.35
++			box(board, "Photo", second, left, tall * 0.35, across * 0.9, tall * 0.28).BackgroundTransparency =
++				0.35
 +			box(board, "Moon", first, left + across * 0.55, tall * 0.39, tall * 0.08, tall * 0.08, 99)
 +		end
 +		local y = tall * (if picture then 0.69 else 0.37)
@@ -1658,7 +3794,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		across = math.min(across, wide * 0.98 - x)
 +		local drip = box(board, "Drip", first, x, tall * 0.2, across, long, 99)
 +		shade(drip, 90, WHITE, rgb(240, 226, 206))
-+		local gleam = box(drip, "Gleam", WHITE, across * 0.2, long * 0.35, math.max(across * 0.16, 1), long * 0.45, 99)
++		local gleam =
++			box(drip, "Gleam", WHITE, across * 0.2, long * 0.35, math.max(across * 0.16, 1), long * 0.45, 99)
 +		gleam.BackgroundTransparency = 0.45
 +		x += across + tall * (0.03 + chance(index * 4.9) * 0.13)
 +		index += 1
@@ -1672,7 +3809,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local each = (1 - most) ^ (1 / rings)
 +	for ring = 1, rings do
 +		local share = 1 - (ring - 1) / (rings + 0.4)
-+		local round = box(parent, "Pool", color, x - w * share * 0.5, y - h * share * 0.5, w * share, h * share, 999)
++		local round =
++			box(parent, "Pool", color, x - w * share * 0.5, y - h * share * 0.5, w * share, h * share, 999)
 +		round.BackgroundTransparency = each
 +	end
 +end
@@ -1692,7 +3830,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		local thick = math.max(tall * 0.022, 1)
 +		local head = tall * (if low then 0.2 else 0.1)
 +		box(board, "Post", first:Lerp(second, 0.45), x - thick * 0.5, head, thick, foot - head)
-+		box(board, "Head", WHITE:Lerp(first, 0.35), x - tall * 0.05, head - tall * 0.02, tall * 0.1, tall * 0.055, 99)
++		box(
++			board,
++			"Head",
++			WHITE:Lerp(first, 0.35),
++			x - tall * 0.05,
++			head - tall * 0.02,
++			tall * 0.1,
++			tall * 0.055,
++			99
++		)
 +	end
 +end
 +
@@ -1916,7 +4063,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	-- The cord it hangs from.
 +	box(square, "Cord", rgb(74, 62, 48), 49 * s, 0, math.max(2 * s, 1), 26 * s)
 +	DRAWN[id](function(color, x, y, w, h, round)
-+		return box(square, "Part", color, x * s, y * s, w * s, h * s, if round then math.max(round * s, 1) else nil)
++		return box(
++			square,
++			"Part",
++			color,
++			x * s,
++			y * s,
++			w * s,
++			h * s,
++			if round then math.max(round * s, 1) else nil
++		)
 +	end, square, s)
 +end
 +
@@ -2036,7 +4192,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +
 +function LOOKS.Card(parent, look, wide, tall)
 +	local across = math.floor(math.min(wide, tall * 4 * 0.94))
-+	local place = box(parent, "Place", DARK, (wide - across) * 0.5, (tall - across / 4) * 0.5, across, across / 4)
++	local place =
++		box(parent, "Place", DARK, (wide - across) * 0.5, (tall - across / 4) * 0.5, across, across / 4)
 +	place.BackgroundTransparency = 1
 +	if across > 200 then
 +		local under = box(place, "Under", BLACK, 4, 6, across, across / 4, 6)
@@ -2206,7 +4363,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +
 +function ThingPicture.words(kind: string, id: string?, amount: number?): (string, string)
 +	if kind == "Scrip" then
-+		return string.format("%s %d", ProgressionConfig.CurrencySymbol, amount or 0), string.upper(ProgressionConfig.CurrencyName)
++		return string.format("%s %d", ProgressionConfig.CurrencySymbol, amount or 0),
++			string.upper(ProgressionConfig.CurrencyName)
 +	elseif kind == "Paint" then
 +		local paint = GunsmithConfig.Paints[id or ""]
 +		return if paint then paint.name else "", "PAINT FOR ALL YOUR GUNS"
@@ -2219,6 +4377,276 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +end
 +
 +return ThingPicture
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/init.client.lua two/street/tree/src/client/init.client.lua
+--- ground2/src/client/init.client.lua	2026-12-28 05:43:49.346929792 +0000
++++ two/street/tree/src/client/init.client.lua	2026-12-28 06:07:01.196629812 +0000
+@@ -212,6 +212,9 @@
+ 	--[[ Before ShopController, which reads it to draw the PASSES tab. Holds no
+ 	     profile state: Robux ownership is Roblox's record, not ours. ]]
+ 	"UI/PassController",
++	--[[ THE STREET, while a season is on. Before CodesController, whose panel is opened from it and has to be
++	     drawn in front of it: two screens on one layer lie in the order they were made in. ]]
++	"UI/SeasonController",
+ 	--[[ Its own panel off the menu's nav row. Decides nothing — CodeService owns
+ 	     the window and the one-per-account rule. ]]
+ 	"UI/CodesController",
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Config/SettingsConfig.lua two/street/tree/src/shared/Config/SettingsConfig.lua
+--- ground2/src/shared/Config/SettingsConfig.lua	2026-12-28 05:43:49.184291187 +0000
++++ two/street/tree/src/shared/Config/SettingsConfig.lua	2026-12-28 06:07:01.216493323 +0000
+@@ -29,6 +29,7 @@
+ local HardnessConfig = require(script.Parent.HardnessConfig)
+ local LessonConfig = require(script.Parent.LessonConfig)
+ local PlayerListConfig = require(script.Parent.PlayerListConfig)
++local SeasonConfig = require(script.Parent.SeasonConfig)
+ 
+ local SettingsConfig = {}
+ 
+@@ -721,6 +722,15 @@
+ 		default = nil,
+ 		blurb = "Wally shows you the shop, your guns and the modes.",
+ 	},
++	-- UI/CodesController's, which has a word of its own in the menu's row whenever no season is on (shownFor).
++	{
++		key = "enterCode",
++		label = "GOT A CODE?",
++		category = "GAMEPLAY",
++		kind = "action",
++		default = nil,
++		blurb = "Type it in and see what is in it.",
++	},
+ 	--[[ What this player has been taught: every tip they have done or read, and the
+ 	     page at the ready gate. Not a choice, and on no tab. It is here because this
+ 	     is what comes back to a player on every device they have. ]]
+@@ -756,6 +766,10 @@
+ 	if definition.action == "PlayerList" and not PlayerListConfig.Enabled then
+ 		return false
+ 	end
++	-- Only while THE STREET stands where the menu's row says CODES otherwise.
++	if definition.key == "enterCode" and not SeasonConfig.isOn(os.time()) then
++		return false
++	end
+ 	return not (definition.kind == "keybind" and scheme == "Touch")
+ end
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/street_base.luau two/street/tree/tests/rig/scenes/street_base.luau
+--- ground2/tests/rig/scenes/street_base.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/street/tree/tests/rig/scenes/street_base.luau	2026-12-28 06:09:25.805474980 +0000
+@@ -0,0 +1,172 @@
++--[[
++	street_base — what the scenes of THE STREET begin with: a season that began three days ago, the client in the menu,
++	and a server that answers what the page asks for.
++
++		local B = loadchunk(readfile(CFG.here .. "/street_base.luau"), "=street_base")()
++		boot()
++		Registry, PA = require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
++		B.begin()
++
++	The scene has to be run with boot=0: the day of the season is set before the game starts, as it is for real. The
++	two names are what the engine gives a scene when it has started the game itself.
++
++	watts=215     how far one is        scrip=385   what is in the purse
++	taken=3       the first three gifts are taken; taken=all what is lit; bought=2,4 those of the second row
++	season=0      no season             sheets=1    a stand-in for MISSIONS, when the tree has no file of its own
++]]
++local X = CFG.extra
++local B = {}
++local Season = require(moduleAt("shared/Config/SeasonConfig"))
++local Sheet = require(moduleAt("shared/Config/SheetConfig"))
++B.Season = Season
++if X.season ~= "0" then
++	Season.StartsAt = os.time() - 3 * 86400
++end
++if X.sheets == "0" then
++	Sheet.Enabled = false
++end
++
++B.watts = tonumber(X.watts) or 215
++B.scrip = tonumber(X.scrip) or 385
++B.taken, B.bought = 0, 0
++local lit = Season.litBy(B.watts)
++for lamp = 1, if X.taken == "all" then lit else tonumber(X.taken) or 0 do
++	B.taken = Season.with(B.taken, lamp)
++end
++for lamp in string.gmatch(X.bought or "", "%d+") do
++	B.bought = Season.with(B.bought, tonumber(lamp))
++end
++B.log = {}
++B.deaf = false
++
++function B.sync()
++	me:SetAttribute(PA.Scrip, B.scrip)
++	hear("ProgressionSynced", {
++		xp = 48210,
++		level = 24,
++		into = 900,
++		cost = 1750,
++		scrip = B.scrip,
++		passTier = 7,
++		degraded = false,
++		quests = {},
++		weekly = {},
++		login = { day = 3, streak = 3, pending = false, dollars = 300, scrip = 15 },
++		day = 20000,
++		week = 2850,
++		lifetime = { rounds = 12, kills = 2568, victories = 3 },
++		season = if X.season ~= "0"
++			then { id = Season.Id, watts = B.watts, taken = B.taken, bought = B.bought, endsAt = Season.endsAt() }
++			else nil,
++		sheets = {},
++	})
++end
++
++--[[ The server's answer to a press on a gift, as Economy/SeasonService gives it. ]]
++function B.answer(name: string, lamp: number)
++	local more = name == "BuyGift"
++	local entry = Season.Lamps[lamp]
++	local gift = if more then entry.more else entry.gift
++	local bits = if more then B.bought else B.taken
++	local function no(reason: string)
++		hear("GiftTaken", { lamp = lamp, more = more, ok = false, reason = reason })
++	end
++	if lamp > Season.litBy(B.watts) then
++		return no("THAT LAMP IS NOT LIT YET")
++	elseif Season.has(bits, lamp) then
++		return no("YOU HAVE THAT ALREADY")
++	elseif more and B.scrip < gift.price then
++		return no("NOT ENOUGH SCRIP")
++	end
++	if more then
++		B.scrip -= gift.price
++		B.bought = Season.with(bits, lamp)
++	else
++		B.scrip += gift.amount or 0
++		B.taken = Season.with(bits, lamp)
++	end
++	hear("GiftTaken", { lamp = lamp, more = more, ok = true, gift = B.instead or gift })
++	B.sync()
++end
++
++P.onSend = function(name, ...)
++	table.insert(B.log, { name = name, ... })
++	if B.deaf then
++		return
++	end
++	if name == "TakeGift" or name == "BuyGift" then
++		local lamp = ...
++		task.delay(0.15, B.answer, name, lamp)
++	end
++end
++function B.sentOf(name: string): (number, any)
++	local count, last = 0, nil
++	for _, each in B.log do
++		if each.name == name then
++			count += 1
++			last = each
++		end
++	end
++	return count, last
++end
++
++-- Once the game is up: into the menu, with the season as the server has it.
++function B.begin()
++	B.menu = menu({ scrip = B.scrip })
++	B.sync()
++	run(0.3)
++	B.page = Registry.find("SeasonController")
++end
++
++function B.gui()
++	return playerGui:FindFirstChild("FL_Season")
++end
++function B.find(name: string, under: any?): any
++	return (under or B.gui()):FindFirstChild(name, true)
++end
++function B.press(button)
++	tap(button)
++	run(0.35)
++end
++--[[ A tape's own words: the sheet has them on its strip. ]]
++function B.word(tape): string
++	return tape.Strip.Word.Text
++end
++function B.acts(): { any }
++	local out = {}
++	for index = 1, 2 do
++		local tape = B.find("Act" .. index)
++		if tape and tape.Visible then
++			table.insert(out, tape)
++		end
++	end
++	return out
++end
++-- The paper of a lamp, by its number: the lamps are drawn in the order they came near.
++function B.paper(lamp: number, more: boolean?): any
++	local left
++	for _, place in B.find("lamps"):GetChildren() do
++		if place.Name == "Lamp" and place.Post.Number.Digits.Text == tostring(lamp) then
++			left = place.Position.X.Offset
++		end
++	end
++	if not left then
++		return nil
++	end
++	for _, hanging in B.find("papers"):GetChildren() do
++		if hanging.Name == "Hanging" and hanging.Position.X.Offset > left and hanging.Position.X.Offset < left + B.cell() then
++			return hanging:FindFirstChild(if more then "More" else "Gift")
++		end
++	end
++	return nil
++end
++function B.cell(): number
++	local at = {}
++	for _, place in B.find("lamps"):GetChildren() do
++		if place.Name == "Lamp" then
++			return place.Size.X.Offset
++		end
++	end
++	return at[1] or 0
++end
++return B
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/street_look.luau two/street/tree/tests/rig/scenes/street_look.luau
+--- ground2/tests/rig/scenes/street_look.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/street/tree/tests/rig/scenes/street_look.luau	2026-12-28 06:09:25.809462314 +0000
+@@ -0,0 +1,39 @@
++--[[
++	street_look — pictures of THE STREET as somebody finds it, after its lamps have gone on (run with boot=0 draw=1).
++
++	watts, scrip, taken and bought as in street_base. at=9 opens it at a lamp, more=1 at the second paper of it, menu=1
++	takes a picture of the menu's row as well, early=0.9 one in the middle of the lamps going on.
++	Looked at on the way: that everything stands on the glass, can be pressed with a finger, and no word runs out of
++	its box.
++]]
++local X = CFG.extra
++local B = loadchunk(readfile(CFG.here .. "/street_base.luau"), "=street_base")()
++boot()
++Registry, PA = require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
++B.begin()
++local tag = string.format("%d", B.watts)
++if X.menu then
++	SHOT("menu_" .. tag)
++end
++B.press(B.menu:spot("Season")[1])
++expect(B.page:isOpen(), "THE STREET opens from the row")
++if X.early then
++	run(tonumber(X.early) or 0.9)
++	SHOT("early_" .. tag)
++end
++run(5)
++if X.at then
++	B.page:open(tonumber(X.at))
++	run(1)
++	if X.more then
++		B.press(B.paper(tonumber(X.at), true))
++		run(0.6)
++	end
++end
++SHOT(tag .. (X.name or ""))
++local gui = B.gui()
++checkGlass(gui, "street " .. tag)
++checkFingers(gui, "street " .. tag)
++for _, each in spills(gui) do
++	expect(false, "a word runs out: %s", tostring(each.text or each))
++end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/street_things.luau two/street/tree/tests/rig/scenes/street_things.luau
 --- ground2/tests/rig/scenes/street_things.luau	1970-01-01 00:00:00.000000000 +0000
 +++ two/street/tree/tests/rig/scenes/street_things.luau	2026-12-28 05:59:20.682448130 +0000

@@ -42,7 +42,12 @@ return {
 		bots.stop(out.team)
 		checks.menu(out.clients)
 		for _, c in out.clients do
-			S.expect(c.count.ReturnToMenu == 1, "%s was sent to the menu %d times", c.name, c.count.ReturnToMenu or 0)
+			S.expect(
+				c.count.ReturnToMenu == 1,
+				"%s was sent to the menu %d times",
+				c.name,
+				c.count.ReturnToMenu or 0
+			)
 		end
 	end,
 }

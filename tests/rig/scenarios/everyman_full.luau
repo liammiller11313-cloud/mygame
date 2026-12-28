@@ -41,7 +41,12 @@ return {
 		local taken = {}
 		for _, c in out.clients do
 			local place = c.get("Player", "Place") or places[c.name]
-			S.expect(place and place >= 1 and place <= #out.clients, "%s has the place %s", c.name, tostring(place))
+			S.expect(
+				place and place >= 1 and place <= #out.clients,
+				"%s has the place %s",
+				c.name,
+				tostring(place)
+			)
 			S.expect(place == nil or not taken[place], "two have the place %s", tostring(place))
 			if place then
 				taken[place] = true

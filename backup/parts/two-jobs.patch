@@ -1,0 +1,1178 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Events/Events/BonusObjective.lua two/jobs/tree/src/server/Events/Events/BonusObjective.lua
+--- ground3/src/server/Events/Events/BonusObjective.lua	2026-12-28 05:43:49.035803592 +0000
++++ two/jobs/tree/src/server/Events/Events/BonusObjective.lua	2026-12-28 06:08:07.557443998 +0000
+@@ -40,7 +40,6 @@
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local Attributes = require(Shared.Net.Attributes)
+-local Enums = require(Shared.Enums)
+ local EventConfig = require(Shared.Config.EventConfig)
+ local GameModeConfig = require(Shared.Config.GameModeConfig)
+ local HardnessConfig = require(Shared.Config.HardnessConfig)
+@@ -48,6 +47,8 @@
+ local Registry = require(Shared.Util.Registry)
+ local Remotes = require(Shared.Net.Remotes)
+ 
++local Support = require(script.Parent.Parent.Support)
++
+ local GA = Attributes.Game
+ local BONUS = EventConfig.Bonus
+ 
+@@ -100,27 +101,6 @@
+ 	return math.max(math.floor(goal.full * GameModeConfig.headcountRow(team).population * hard + 0.5), 1)
+ end
+ 
+---[[ Whether this player is one of the people doing it: in the round, whatever
+-     state it has left them in. The dead wait for a breather and are paid with
+-     everybody else, and so is somebody whose connection dropped, who is back and
+-     waiting for theirs: what they did before it is in the count. Somebody who
+-     walked out to the menu is not, and neither is somebody who has only been
+-     watching. ]]
+-local function isTakingPart(player: Player): boolean
+-	if player:GetAttribute(Attributes.Player.LeftMatch) == true then
+-		return false
+-	end
+-	local survivors = Registry.find("SurvivorService")
+-	if not survivors or typeof(survivors.getState) ~= "function" then
+-		return false
+-	end
+-	if survivors:getState(player) ~= Enums.SurvivorState.Spectating then
+-		return true
+-	end
+-	local round = Registry.find("RoundService")
+-	return round ~= nil and typeof(round.isComingBack) == "function" and round:isComingBack(player)
+-end
+-
+ --[[ Brings `state.added` up to date with what everybody has done since it began,
+      and returns the team's total. It never goes down: what somebody did before
+      they left stays in it, because the team still did it. A player who has come
+@@ -162,7 +142,7 @@
+ 	local text = if xp > 0 then string.format("BONUS DONE · +%d XP AT ROUND END", xp) else "BONUS DONE"
+ 	local paid = 0
+ 	for _, player in Players:GetPlayers() do
+-		if isTakingPart(player) then
++		if Support.isTakingPart(player) then
+ 			paid += 1
+ 			stats:credit(player, "bonus", 1)
+ 			Remotes.Event.Notice:FireClient(player, { text = text, tone = "Good" })
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Events/JobPlaces.lua two/jobs/tree/src/server/Events/JobPlaces.lua
+--- ground3/src/server/Events/JobPlaces.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/jobs/tree/src/server/Events/JobPlaces.lua	2026-12-28 06:09:38.679021889 +0000
+@@ -0,0 +1,188 @@
++--!nonstrict
++--[[
++	JobPlaces — somewhere for one of the radio's jobs (Events/JobService), on a map nobody has marked anything on.
++
++	Under the sky it is OpenGround's: flat, clear, dry, and a path has got there. Under a roof, or where there is no open
++	ground in reach, it is the floor under one of the map's item pads that nobody has claimed, when there is room round it
++	to all sides and a path gets there. With neither there is no place, and the caller does without.
++
++	What it keeps off: the workbench, a shut loot room, boards somebody has nailed up, the generator of THE POWER, and
++	Last Light's flare.
++
++	`find` yields: it asks the engine for a path or a few of them, never more than TRIES. Rays are cast for at most LOOKS
++	pads, once each.
++]]
++
++local CollectionService = game:GetService("CollectionService")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local RaycastUtil = require(Shared.Util.RaycastUtil)
++local Registry = require(Shared.Util.Registry)
++
++local OpenGround = require(script.Parent.OpenGround)
++local ShutRoom = require(script.Parent.Parent.Level.ShutRoom)
++local Support = require(script.Parent.Support)
++
++local ITEM_SPAWN_TAG = "FL_ItemSpawn"
++
++local LOOKS = 8 -- pads looked at with rays
++local TRIES = 3 -- and paths asked for, of those with room
++local WAYS = 8 -- to so many sides
++local CHEST = 2.5
++local HEAD = 7 -- clear over the floor: a survivor and a bit
++local EVEN = 0.8 -- the floor round it is no more than this higher or lower
++local FROM_BENCH = 16
++local FROM_BOARDS = 16
++local FROM_STATION = 24
++local FROM_FLARE = 30
++
++local random = Random.new()
++
++local JobPlaces = {}
++
++-- Whether something else has this ground already.
++local function isTaken(at: Vector3): boolean
++	local bench = Registry.find("GunBench")
++	if bench and bench:isNear(at, FROM_BENCH) then
++		return true
++	end
++	local boards = Registry.find("BoardService")
++	if boards and typeof(boards.near) == "function" and boards:near(at, FROM_BOARDS) then
++		return true
++	end
++	for _, station in CollectionService:GetTagged(Attributes.JobStationTag) do
++		if
++			station:IsA("PVInstance")
++			and station:IsDescendantOf(Workspace)
++			and (station:GetPivot().Position - at).Magnitude < FROM_STATION
++		then
++			return true
++		end
++	end
++	local flare = Workspace:FindFirstChild("FL_Extraction")
++	local circle = flare and flare:FindFirstChild("Circle")
++	return circle ~= nil and circle:IsA("BasePart") and (circle.Position - at).Magnitude < FROM_FLARE
++end
++
++-- People, the horde and what lies about: none of it is a wall or a floor.
++local function loose(): { Instance }
++	local out: { Instance } = CollectionService:GetTagged(Attributes.PickupTag)
++	for _, name in { "Infected", "FL_Gore" } do
++		local folder = Workspace:FindFirstChild(name)
++		if folder then
++			table.insert(out, folder)
++		end
++	end
++	local survivors = Registry.find("SurvivorService")
++	for _, character in if survivors then survivors:getSurvivorCharacters() else {} do
++		table.insert(out, character)
++	end
++	return out
++end
++
++--[[ The floor under `pad` when there is `room` studs of it to all sides, as even as a floor is, with nothing standing on
++     it at the height of a chest and nothing over it. Nil otherwise: a shelf, a corridor, a corner. ]]
++local function floorUnder(pad: BasePart, room: number, ignore: { Instance }): Vector3?
++	local floor = RaycastUtil.groundAt(pad.Position, 5, ignore, 1)
++	if not floor then
++		return nil
++	end
++	local params = RaycastUtil.excluding(ignore)
++	params.RespectCanCollide = true
++	local chest = floor + Vector3.yAxis * CHEST
++	if Workspace:Raycast(chest, Vector3.yAxis * (HEAD - CHEST), params) then
++		return nil
++	end
++	for way = 1, WAYS do
++		local turn = way / WAYS * math.pi * 2
++		local out = Vector3.new(math.cos(turn), 0, math.sin(turn)) * room
++		if Workspace:Raycast(chest, out, params) then
++			return nil
++		end
++		if way % 2 == 0 then
++			local ground = Workspace:Raycast(chest + out * 0.8, Vector3.yAxis * -(CHEST + EVEN), params)
++			if not ground or math.abs(ground.Position.Y - floor.Y) > EVEN then
++				return nil
++			end
++		end
++	end
++	return floor
++end
++
++-- The map's own pads in reach, in no order.
++local function padsNear(centre: Vector3, near: number, far: number): { BasePart }
++	local out = {}
++	local root = Support.mapRoot()
++	local placer = Registry.find("ItemPlacer")
++	if not root or not placer then
++		return out
++	end
++	for _, pad in CollectionService:GetTagged(ITEM_SPAWN_TAG) do
++		if pad:IsA("BasePart") and pad:IsDescendantOf(root) then
++			local away = (pad.Position - centre).Magnitude
++			if away >= near and away <= far and placer:isPadFree(pad) then
++				table.insert(out, pad)
++			end
++		end
++	end
++	for index = #out, 2, -1 do
++		local swap = random:NextInteger(1, index)
++		out[index], out[swap] = out[swap], out[index]
++	end
++	return out
++end
++
++--[[ One place `near` to `far` studs from the team with `room` studs round it, on the floor, and the pad it lies on when
++     it is one of the map's: whoever takes the place reserves that (ItemPlacer:reservePad). Or nil. Yields. ]]
++function JobPlaces.find(near: number, far: number, room: number): (Vector3?, BasePart?)
++	local root = Support.mapRoot()
++	local centre = Support.teamCentre()
++	if not root or not centre then
++		return nil, nil
++	end
++	-- Those a path has reached already cost nothing.
++	local known = {}
++	for _, at in OpenGround.reached(near, far) do
++		if not isTaken(at) then
++			table.insert(known, at)
++		end
++	end
++	if #known > 0 then
++		return known[random:NextInteger(1, #known)], nil
++	end
++	if OpenGround.count() > 0 then
++		local at = OpenGround.find(near, far)
++		if Support.mapRoot() ~= root then
++			return nil, nil
++		end
++		if at and not isTaken(at) then
++			return at, nil
++		end
++	end
++	local ignore = loose()
++	local looked, tried = 0, 0
++	for _, pad in padsNear(centre, near, far) do
++		if looked >= LOOKS or tried >= TRIES then
++			break
++		end
++		looked += 1
++		local floor = floorUnder(pad, room, ignore)
++		if floor and not isTaken(floor) and not ShutRoom.holds(floor + Vector3.yAxis) then
++			tried += 1
++			local length = OpenGround.walk(floor)
++			if Support.mapRoot() ~= root then
++				return nil, nil
++			end
++			local placer = Registry.find("ItemPlacer")
++			if length and placer and placer:isPadFree(pad) then
++				return floor, pad
++			end
++		end
++	end
++	return nil, nil
++end
++
++return JobPlaces
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Events/JobService.lua two/jobs/tree/src/server/Events/JobService.lua
+--- ground3/src/server/Events/JobService.lua	2026-12-28 05:54:32.467954106 +0000
++++ two/jobs/tree/src/server/Events/JobService.lua	2026-12-28 06:10:01.867023267 +0000
+@@ -1,17 +1,758 @@
+---!strict
++--!nonstrict
+ --[[
+ 	JobService — what the radio asks for in a Classic round.
+ 
+-	(Its place in the boot list. What it does is in Config/ClassicConfig and comes with it.)
++	Three times a round, in the break after waves 2, 5 and 8 (ClassicConfig.Jobs), which begin the long quiet stretches
++	between two bosses, a voice asks for something: stand in a circle, start a generator, clear out a nest. Doing it pays
++	everybody in the round. Not doing it costs nothing, and nothing waits for it: the waves run on their own clock.
++
++	── WHEN THERE IS NONE ──────────────────────────────────────────────────────
++	Every job is over BEFORE seconds before the next boss. One that is due waits while the last boss still stands, while
++	half the team is down, or while a random event is on that would be a second thing to do, and it is let go when there
++	is less than LEAST seconds left for it. Where the map has no place for any of them the kill goal
++	(Events/BonusObjective) comes with the next wave, unless the round has had it. The random events that ask something of
++	the team wait for the job as well (EventConfig's besideJob, asked through `refuses`); the others go on.
++
++	Classic alone, and only with ClassicConfig.Jobs on.
++
++	══ A JOB, FOR WHOEVER WRITES ONE ══════════════════════════════════════════
++	A file Events/Jobs/<Id>.lua gives back a table. ClassicConfig.Jobs.<Id>.Enabled is asked by this service.
++
++	  id: string
++	  supported(context) -> boolean
++	       Whether there is a place for it now. Asked right before `start`. May yield (paths).
++	  prep(context)                 optional
++	       At the prep of every Classic round, a few seconds in, in a thread of its own: for what stands on the map from
++	       the start. May yield. Look at `context.over` after a yield: the round may have ended meanwhile.
++	  start(context) -> boolean?
++	       The job begins. Puts up what is needed, says it on the radio (context.say) and says what is counted
++	       (context.show). May yield. `return false`: it found nothing to do after all, and the next job is asked. Then
++	       it has to have cleaned up after itself; `stop` is not called.
++	  update(context, dt) -> "going" | "done" | "lost"
++	       Ten times a second while the job is on, never while the game is paused. Must not yield. "done" pays
++	       everybody. When the time runs out the service ends it as "lost" without asking.
++	  stop(context, why: "done" | "lost" | "over")
++	       The job is over; called once for each start. "over": the round ended, or the map went. Must not yield.
++	  rest(context, dt) -> boolean?       optional
++	       Asked ten times a second after `prep` and after `stop`, whenever this job is not on, never while paused, for as
++	       long as it answers true. For what goes on without the job: a drop that lies there for a minute, a generator that
++	       stays dark. (`prep` itself has to have returned first.)
++	  clear(context)                optional
++	       The round is over: everything that is left goes. After `stop(context, "over")` if the job was on. Always the
++	       last call, and it may come twice. Whatever is parented into context.folder is destroyed right after it in any case.
++	  held(context, light) -> boolean?    optional
++	       For a job that switches the map's lamps: what this light was before (true or false), or nil when it has not
++	       touched it. A lamp shot out in the dark is then put back lit next round (RandomEventDirector:heldLight).
++
++	The context is one table for each job and round, the same in every call:
++	  context.id, context.state       `state` is the module's own table, for the whole round
++	  context.folder                  a Folder straight under Workspace, for everything the job puts into the world
++	  context.root                    the map
++	  context.team                    how many the round is for, as the job begins (at least 1)
++	  context.left                    seconds left, while it is on
++	  context.over                    true once the round is over
++	  context.dark                    set it to true while the job has the map's lamps out, and to false when they are
++	                                  back: no blackout and no walking lamps are drawn meanwhile, and none was on when it
++	                                  began (a job with `dark = true` in its MODULE is not begun during one)
++	  context.show(name, noun, target)     what the counter reads: "SIGNAL 0 / 20 SECONDS". Call it in `start`.
++	  context.count(number)           how far it is. Whole numbers; cheap to call with the same one again.
++	  context.goal(instance?)         the thing the sign stands over (a part or a model in Workspace), nil for none.
++	                                  Taken off by itself when the job ends.
++	  context.say(text, seconds?)     a line from the RADIO, with the click of its key
++	  context.place(near, far, room?) somewhere on the floor that far from the team, reached by a path, with `room` studs
++	                                  (6) round it. Nil when there is none. Yields. An item pad it stands on is claimed
++	                                  until the round is over.
++	  context.play(category, key, where)   a sound out of AudioConfig at a point or on a part
++	  context.players()               everybody on their feet: { { player, root } }
++
++	The counter, the sign, the pay, the notice and the end of the round are this service's. Everything is called guarded:
++	a job that throws is over, and costs the round nothing.
+ ]]
+ 
++local CollectionService = game:GetService("CollectionService")
++local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local AudioConfig = require(Shared.Config.AudioConfig)
++local ClassicConfig = require(Shared.Config.ClassicConfig)
++local Enums = require(Shared.Enums)
++local EventConfig = require(Shared.Config.EventConfig)
++local GameModeConfig = require(Shared.Config.GameModeConfig)
++local ProgressionConfig = require(Shared.Config.ProgressionConfig)
++local Registry = require(Shared.Util.Registry)
++local Remotes = require(Shared.Net.Remotes)
++local RigUtil = require(Shared.Util.RigUtil)
++local Trove = require(Shared.Util.Trove)
+ 
+-local Registry = require(ReplicatedStorage:WaitForChild("Shared").Util.Registry)
++local JobPlaces = require(script.Parent.JobPlaces)
++local OpenGround = require(script.Parent.OpenGround)
++local Support = require(script.Parent.Support)
++
++local GA = Attributes.Game
++local JOBS = ClassicConfig.Jobs
++local ID = EventConfig.Id
++
++-- The ones there may be, asked for by name: one that is not there is not drawn.
++local NAMES = { "Signal", "Power", "Nest" }
++
++local TICK = 0.1
++local AFTER = 3 -- seconds into the break
++local AGAIN = 0.5 -- between two looks at whether it may begin
++local LEAST = 45 -- seconds a job is worth beginning with
++local DONE_HOLD = 2 -- how long the finished count stays up, as the bonus's does
++local PREP_AFTER = 5 -- into the prep: the open ground has been looked for by then (ExtractionService)
++local BONUS_AFTER = 6 -- into the wave, when its card is off the screen
++local BONUS_TRIES = 5
++
++-- The events that switch the map's lamps.
++local LAMPS: { [string]: boolean } = { [ID.LightsWalk] = true }
++for id in EventConfig.DarkEvents do
++	LAMPS[id] = true
++end
++
++-- Up and able: the hurt walk as well.
++local UPRIGHT: { [string]: boolean } = {
++	[Enums.SurvivorState.Healthy] = true,
++	[Enums.SurvivorState.Hurt] = true,
++}
+ 
+ local JobService = {}
+ 
+-function JobService:start() end
++local serviceTrove = Trove.new()
++local random = Random.new()
++
++local modules: { [string]: any } = {}
++
++-- One round of it. Nil outside of Classic, between rounds, and with the switch off.
++local night: any = nil
++local accumulator = 0
++
++local told: { [string]: boolean } = {}
++local function guarded(module: any, what: string, ...: any): (boolean, any)
++	if typeof(module[what]) ~= "function" then
++		return true, nil
++	end
++	local ok, answer = pcall(module[what], ...)
++	if not ok then
++		local key = module.id .. what
++		if not told[key] then
++			told[key] = true
++			warn(string.format("[JobService] %s.%s: %s", module.id, what, tostring(answer)))
++		end
++		return false, nil
++	end
++	return true, answer
++end
++
++local function serverNow(): number
++	return Workspace:GetServerTimeNow()
++end
++
++local function isPaused(): boolean
++	return Workspace:GetAttribute(GA.Paused) == true
++end
++
++local function enabled(id: string): boolean
++	local row = (JOBS :: any)[id]
++	return modules[id] ~= nil and (typeof(row) ~= "table" or row.Enabled == true)
++end
++
++-- ── what the screens read ───────────────────────────────────────────────────
++
++local function publish(context: any?)
++	local shown = context and context.shown
++	if not shown then
++		Workspace:SetAttribute(GA.JobId, "")
++		return
++	end
++	-- The numbers first, so that whoever hears of the job by its id has them.
++	Workspace:SetAttribute(GA.JobName, shown.name)
++	Workspace:SetAttribute(GA.JobNoun, shown.noun)
++	Workspace:SetAttribute(GA.JobTarget, shown.target)
++	Workspace:SetAttribute(GA.JobCount, shown.count)
++	Workspace:SetAttribute(GA.JobEndsAt, serverNow() + context.left)
++	Workspace:SetAttribute(GA.JobId, context.id)
++end
++
++local function setGoal(goal: Instance?)
++	for _, old in CollectionService:GetTagged(Attributes.JobGoalTag) do
++		if old ~= goal then
++			CollectionService:RemoveTag(old, Attributes.JobGoalTag)
++		end
++	end
++	if goal then
++		CollectionService:AddTag(goal, Attributes.JobGoalTag)
++	end
++end
++
++local function click()
++	local audio = Registry.find("AudioService")
++	if audio then
++		for _, player in Players:GetPlayers() do
++			audio:playForPlayer(player, AudioConfig.UI.Callout)
++		end
++	end
++end
++
++-- ── the context ─────────────────────────────────────────────────────────────
++
++local function contextFor(id: string): any
++	local context: any = {
++		id = id,
++		state = {},
++		folder = night.folder,
++		root = Support.mapRoot(),
++		team = 1,
++		left = 0,
++		over = false,
++		dark = false,
++	}
++	function context.show(name: string, noun: string, target: number)
++		context.shown = { name = name, noun = noun, target = target, count = 0 }
++	end
++	function context.count(count: number)
++		local shown = context.shown
++		if shown then
++			shown.count = math.clamp(math.floor(count), 0, shown.target)
++			if night and night.on == context then
++				Workspace:SetAttribute(GA.JobCount, shown.count)
++			end
++		end
++	end
++	function context.goal(goal: Instance?)
++		if not context.over then
++			setGoal(goal)
++		end
++	end
++	function context.say(text: string, seconds: number?)
++		if not context.over then
++			click()
++			Support.say("RADIO", text, seconds)
++		end
++	end
++	function context.place(near: number, far: number, room: number?): Vector3?
++		local at, pad = JobPlaces.find(near, far, room or 6)
++		if context.over then
++			return nil
++		end
++		local placer = Registry.find("ItemPlacer")
++		if pad and placer then
++			placer:reservePad(pad)
++			table.insert(context.pads, pad)
++		end
++		return at
++	end
++	function context.play(category: string, key: string, where: any): any
++		local audio = Registry.find("AudioService")
++		return if audio then audio:play(category, key, where) else nil
++	end
++	function context.players(): { { player: Player, root: BasePart } }
++		local out = {}
++		local survivors = Registry.find("SurvivorService")
++		for _, player in if survivors then survivors:getAliveSurvivors() else {} do
++			local root = player.Character and RigUtil.getRoot(player.Character)
++			if root and UPRIGHT[survivors:getState(player)] then
++				table.insert(out, { player = player, root = root })
++			end
++		end
++		return out
++	end
++	context.pads = {}
++	return context
++end
++
++-- ── a round ─────────────────────────────────────────────────────────────────
++
++local function finishRound()
++	local ended = night
++	if not ended then
++		return
++	end
++	night = nil
++	for _, context in ended.contexts do
++		context.over = true
++	end
++	if ended.on then
++		guarded(modules[ended.on.id], "stop", ended.on, "over")
++	end
++	local placer = Registry.find("ItemPlacer")
++	for id, context in ended.contexts do
++		guarded(modules[id], "clear", context)
++		for _, pad in if placer then context.pads else {} do
++			placer:releasePad(pad)
++		end
++	end
++	setGoal(nil)
++	publish(nil)
++	ended.folder:Destroy()
++end
++
++local function beginRound()
++	finishRound()
++	if not ClassicConfig.isOn("Jobs") then
++		return
++	end
++	local folder = Instance.new("Folder")
++	folder.Name = "FL_Jobs"
++	folder.Parent = Workspace
++	night = {
++		folder = folder,
++		contexts = {},
++		order = {}, -- which is asked first; one that has been on goes to the end
++		used = {},
++		done = 0,
++		asked = 0,
++		on = nil, -- the context of the job that is on
++		hold = 0, -- seconds the finished count is still up
++		due = nil, -- { slot, wait, look, looking }
++		bonusIn = nil, -- seconds until the kill goal that stands in for a job
++		bonusTries = 0,
++	}
++	local mine = night
++	for _, id in NAMES do
++		if enabled(id) then
++			table.insert(night.order, random:NextInteger(1, #night.order + 1), id)
++			night.contexts[id] = contextFor(id)
++		end
++	end
++	task.delay(PREP_AFTER, function()
++		OpenGround.warm()
++		mine.root = Support.mapRoot()
++		for _, id in table.clone(mine.order) do
++			if night ~= mine then
++				return
++			end
++			local context = mine.contexts[id]
++			context.root = Support.mapRoot()
++			local ok = guarded(modules[id], "prep", context)
++			context.resting = ok
++		end
++	end)
++end
++
++--[[ Why no job may begin just now, or nil. ]]
++local function refusal(): string?
++	local round, survivors = Registry.find("RoundService"), Registry.find("SurvivorService")
++	if not round or not survivors or Workspace:GetAttribute(GA.RoundState) ~= Enums.RoundState.InProgress then
++		return "no round is in progress"
++	end
++	local wave = round:getWave()
++	if not round:isBreather() and (#wave.bosses > 0 or wave.breather <= 0) then
++		return "it is a boss's wave, or the last"
++	end
++	if Workspace:GetAttribute(GA.TankActive) == true then
++		return "a boss is still up"
++	end
++	-- The dead do not count: they come back with the break, or not at all.
++	local alive = survivors:getAliveSurvivors()
++	local down = 0
++	for _, player in alive do
++		if not UPRIGHT[survivors:getState(player)] then
++			down += 1
++		end
++	end
++	if down * 2 >= #alive then
++		return "half of them are down"
++	end
++	local director = Registry.find("RandomEventDirector")
++	local running = if director then EventConfig.get(director:getActiveId()) else nil
++	if running and not running.besideJob then
++		return running.id .. " is on"
++	end
++	return nil
++end
++
++--[[ How long there is for a job that begins now: `most`, and never into the next boss. ]]
++local function timeFor(most: number): number
++	local round = Registry.find("RoundService")
++	if not round then
++		return 0
++	end
++	local first = round:getWaveIndex() + (if round:isBreather() then 1 else 0)
++	local boss = GameModeConfig.getWaveCount()
++	for index = first, boss do
++		if #GameModeConfig.getWave(index).bosses > 0 then
++			boss = index
++			break
++		end
++	end
++	return math.min(most, GameModeConfig.getWaveStartTime(boss) - round:getElapsed() - JOBS.Before)
++end
++
++-- Whether the lamps are somebody else's already, for a job that wants to put them out.
++local function lampsTaken(): boolean
++	local director = Registry.find("RandomEventDirector")
++	return director ~= nil and LAMPS[director:getActiveId()] == true
++end
++
++--[[ Asks each job in turn whether it has a place, and begins the first that has. Yields: in a thread of its own. Says
++     whether one is on. ]]
++local function begin(mine: any, slot: number, most: number, only: string?): (boolean, string)
++	local order = if only then { only } else table.clone(mine.order)
++	for _, id in order do
++		local module, context = modules[id], mine.contexts[id]
++		if not module or not context or (module.dark and lampsTaken()) then
++			continue
++		end
++		local survivors = Registry.find("SurvivorService")
++		context.team = math.max(if survivors then survivors:getRosterCount() else 1, 1)
++		context.root = Support.mapRoot()
++		context.slot = slot
++		context.shown = nil
++		local ok, has = guarded(module, "supported", context)
++		if night ~= mine then
++			return false, "the round is over"
++		end
++		if not ok or has ~= true then
++			continue
++		end
++		-- The search may have taken a while, and what was in order then need not be now.
++		local why = refusal()
++		context.left = timeFor(most)
++		if why or context.left < LEAST or (module.dark and lampsTaken()) then
++			return false, why or "there is no time for it before the next boss"
++		end
++		context.resting = false
++		local began, answer = guarded(module, "start", context)
++		if night ~= mine then
++			-- The round went while it began: what it has put up since is still its own to take away.
++			guarded(module, "stop", context, "over")
++			guarded(module, "clear", context)
++			return false, "the round is over"
++		end
++		context.resting = true
++		if began and answer ~= false and context.shown then
++			table.remove(mine.order, table.find(mine.order, id) or 1)
++			table.insert(mine.order, id)
++			mine.asked += 1
++			mine.on = context
++			mine.hold = 0
++			publish(context)
++			print(
++				string.format(
++					"[JobService] %s, for %ds at %ds into the round",
++					id,
++					math.floor(context.left),
++					math.floor(Registry.get("RoundService"):getElapsed())
++				)
++			)
++			return true, id
++		end
++		if not began then
++			guarded(module, "stop", context, "lost")
++		end
++		setGoal(nil)
++	end
++	return false, "none"
++end
++
++local function pay(context: any)
++	local stats, economy = Registry.find("StatsService"), Registry.find("EconomyService")
++	local xp = tonumber((ProgressionConfig.Xp :: any).Bonus) or 0
++	local text = string.format("%s DONE · +$%d · +%d XP", context.shown.name, JOBS.Dollars, xp)
++	for _, player in Players:GetPlayers() do
++		if Support.isTakingPart(player) then
++			if economy then
++				economy:award(player, JOBS.Dollars)
++			end
++			if stats then
++				-- What one bonus goal is worth, banked with the round, on the counter the bonus uses.
++				stats:credit(player, "bonus", 1)
++			end
++			Remotes.Event.Notice:FireClient(player, { text = text, tone = "Good" })
++		end
++	end
++	if stats and typeof(stats.broadcast) == "function" then
++		stats:broadcast()
++	end
++end
++
++local function finishJob(why: string)
++	local context = night.on
++	night.on = nil
++	setGoal(nil)
++	if why == "done" then
++		night.done += 1
++		context.shown.count = context.shown.target
++		Workspace:SetAttribute(GA.JobCount, context.shown.target)
++		night.hold = DONE_HOLD
++		pay(context)
++	else
++		publish(nil)
++	end
++	guarded(modules[context.id], "stop", context, why)
++	print(string.format("[JobService] %s %s at %d of %d", context.id, why, context.shown.count, context.shown.target))
++end
++
++-- ── ten times a second ──────────────────────────────────────────────────────
++
++local function stepDue(dt: number)
++	local due = night.due
++	due.wait += dt
++	due.look -= dt
++	if due.looking or due.look > 0 or due.wait < AFTER then
++		return
++	end
++	due.look = AGAIN
++	if timeFor(due.most) < LEAST then
++		print("[JobService] no job this time: " .. tostring(due.why))
++		night.due = nil
++		return
++	end
++	due.why = refusal()
++	if due.why then
++		return
++	end
++	due.looking = true
++	local mine = night
++	task.spawn(function()
++		local ok, began, why = pcall(begin, mine, due.slot, due.most)
++		if night ~= mine or mine.due ~= due then
++			return
++		end
++		due.looking = false
++		if not ok then
++			warn("[JobService] " .. tostring(began))
++			mine.due = nil
++		elseif began then
++			mine.due = nil
++		elseif why == "none" then
++			-- Nowhere for any of them. The kill goal needs no place.
++			print("[JobService] this map has no place for a job now")
++			mine.due = nil
++			mine.bonusIn, mine.bonusTries = BONUS_AFTER, BONUS_TRIES
++		else
++			due.why = why
++		end
++	end)
++end
++
++local function stepBonus(dt: number)
++	if Workspace:GetAttribute(GA.WavePhase) ~= "Active" then
++		return
++	end
++	night.bonusIn -= dt
++	if night.bonusIn > 0 then
++		return
++	end
++	local director = Registry.find("RandomEventDirector")
++	night.bonusTries -= 1
++	if
++		not director
++		or not EventConfig.Enabled
++		or director:hasRun(ID.BonusObjective)
++		or night.bonusTries <= 0
++		or timeFor(math.huge) < LEAST
++		or director:forceEvent(ID.BonusObjective)
++	then
++		night.bonusIn = nil
++	else
++		night.bonusIn = BONUS_AFTER
++	end
++end
++
++local function step(dt: number)
++	local mine = night
++	for id, context in mine.contexts do
++		if context.resting and context ~= mine.on then
++			local ok, more = guarded(modules[id], "rest", context, dt)
++			context.resting = ok and more == true
++		end
++	end
++	if mine.on then
++		local context = mine.on
++		context.left -= dt
++		-- A pause has moved the end, which is server time.
++		local ends = serverNow() + context.left
++		if math.abs(ends - (Workspace:GetAttribute(GA.JobEndsAt) or 0)) > 0.5 then
++			Workspace:SetAttribute(GA.JobEndsAt, ends)
++		end
++		local ok, answer = guarded(modules[context.id], "update", context, dt)
++		if night ~= mine then
++			return
++		elseif not ok then
++			finishJob("lost")
++		elseif answer == "done" or answer == "lost" then
++			finishJob(answer)
++		elseif context.left <= 0 then
++			finishJob("lost")
++		end
++	elseif mine.hold > 0 then
++		mine.hold -= dt
++		if mine.hold <= 0 then
++			publish(nil)
++		end
++	elseif mine.due then
++		stepDue(dt)
++	elseif mine.bonusIn then
++		stepBonus(dt)
++	end
++end
++
++-- ── public ──────────────────────────────────────────────────────────────────
++
++-- Whether a job is on.
++function JobService:isOn(): boolean
++	return night ~= nil and night.on ~= nil
++end
++
++function JobService:current(): string?
++	return if night and night.on then night.on.id else nil
++end
++
++-- How many were asked for this round, and how many of them the team did.
++function JobService:tally(): { done: number, asked: number }
++	return { done = if night then night.done else 0, asked = if night then night.asked else 0 }
++end
++
++--[[ Whether a random event has to wait because of a job (RandomEventDirector's eligible): one that would be a second
++     thing to do, from the moment a job is due, and anything with lamps while a job has them. ]]
++function JobService:refuses(definition: any): boolean
++	if not night then
++		return false
++	end
++	if LAMPS[definition.id] then
++		for id, context in night.contexts do
++			if context.dark or (context == night.on and modules[id].dark) then
++				return true
++			end
++		end
++		if night.due and night.due.looking then
++			return true
++		end
++	end
++	return (night.on ~= nil or night.due ~= nil or night.bonusIn ~= nil) and definition.besideJob ~= true
++end
++
++-- What a light was before a job switched it, or nil.
++function JobService:heldLight(light: Instance): boolean?
++	for id, context in if night then night.contexts else {} do
++		local ok, was = guarded(modules[id], "held", context, light)
++		if ok and typeof(was) == "boolean" then
++			return was
++		end
++	end
++	return nil
++end
++
++function JobService:add(module: any)
++	assert(typeof(module) == "table" and typeof(module.id) == "string", "a job has an id")
++	modules[module.id] = module
++	if not table.find(NAMES, module.id) then
++		table.insert(NAMES, module.id)
++	end
++end
++
++--[[ FL_DebugTest "Job:<id>" (Round/TestSwitches): that job now, whatever the wave and whatever has been. It asks for a
++     place as in a round, so that what it says about a map is true. ]]
++function JobService:test(_key: string, argument: string?): (string, string)
++	if not night then
++		return "refused", "jobs belong to a Classic round, and need ClassicConfig.Jobs"
++	end
++	local wanted: string? = nil
++	for _, id in NAMES do
++		if string.lower(id) == string.lower(argument or "") and night.contexts[id] then
++			wanted = id
++		end
++	end
++	if not wanted then
++		return "refused", "it is Job:<id>, of " .. table.concat(night.order, ", ")
++	end
++	if night.on or night.hold > 0 or (night.due and night.due.looking) then
++		return "refused", "another job is on"
++	end
++	local why = refusal()
++	if why then
++		return "refused", why
++	end
++	night.due = { slot = 0, wait = 0, look = 0, looking = true }
++	local mine = night
++	local ok, began, reason = pcall(begin, mine, 0, JOBS.Most[1], wanted)
++	if night == mine then
++		mine.due = nil
++	end
++	if ok and began then
++		return "done", "the radio asks for " .. wanted
++	end
++	return "refused",
++		if not ok
++			then tostring(began)
++			elseif reason == "none" then "there is no place for " .. wanted .. " here now"
++			else tostring(reason)
++end
++
++-- ── lifecycle ───────────────────────────────────────────────────────────────
++
++function JobService:init()
++	Workspace:SetAttribute(GA.JobId, "")
++	local folder = script.Parent:FindFirstChild("Jobs")
++	for _, name in table.clone(NAMES) do
++		local child = folder and folder:FindFirstChild(name)
++		if child and child:IsA("ModuleScript") then
++			local ok, module = pcall(require, child)
++			if ok and typeof(module) == "table" then
++				modules[name] = module
++			else
++				warn(string.format("[JobService] %s failed to load: %s", name, tostring(module)))
++			end
++		end
++	end
++end
++
++function JobService:start()
++	local round = Registry.find("RoundService")
++	if not round then
++		warn("[JobService] no RoundService; the radio asks for nothing")
++		return
++	end
++	serviceTrove:connect(Workspace:GetAttributeChangedSignal(GA.RoundState), function()
++		local now = Workspace:GetAttribute(GA.RoundState)
++		if now == Enums.RoundState.Starting then
++			beginRound()
++		elseif now ~= Enums.RoundState.InProgress then
++			finishRound()
++		end
++	end)
++	serviceTrove:add(round.roundEnded:connect(finishRound))
++	local maps = Registry.find("MapService")
++	if maps and maps.mapChanged then
++		serviceTrove:add(maps.mapChanged:connect(function()
++			if night and night.root and night.root ~= Support.mapRoot() then
++				finishRound()
++			end
++		end))
++	end
++	serviceTrove:add(round.phaseChanged:connect(function(breather: boolean, index: number)
++		if not night then
++			return
++		end
++		night.root = night.root or Support.mapRoot()
++		local slot = if breather then table.find(JOBS.After, index) else nil
++		if slot and ClassicConfig.isOn("Jobs") and #night.order > 0 and not night.on then
++			night.due = { slot = slot, most = JOBS.Most[slot], wait = 0, look = 0, looking = false }
++		end
++	end))
++	serviceTrove:connect(RunService.Heartbeat, function(dt: number)
++		if not night or isPaused() then
++			return
++		end
++		accumulator += dt
++		if accumulator >= TICK then
++			local passed = accumulator
++			accumulator = 0
++			step(passed)
++		end
++	end)
++end
++
++function JobService:destroy()
++	serviceTrove:destroy()
++	finishRound()
++end
+ 
+ Registry.register("JobService", JobService)
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Events/OpenGround.lua two/jobs/tree/src/server/Events/OpenGround.lua
+--- ground3/src/server/Events/OpenGround.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/jobs/tree/src/server/Events/OpenGround.lua	2026-12-28 06:08:07.545581668 +0000
+@@ -199,6 +199,14 @@
+ 	return if (last - to).Magnitude <= ARRIVED then length else nil
+ end
+ 
++-- How far it is on foot to `to` from where the team is, or nil when there is no way, or none of WALK studs. Yields.
++function OpenGround.walk(to: Vector3): number?
++	local centre = Support.teamCentre()
++	local from = centre and whoWalks(centre)
++	local length = if from then walk(from, to) else nil
++	return if length and length <= WALK then length else nil
++end
++
+ --[[ Those between `near` and `far` studs of `centre` and not within `clear` studs of anything in
+      `keepOff`, in a random order, the ones no path has reached yet after the rest. ]]
+ local function within(
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Events/RandomEventDirector.lua two/jobs/tree/src/server/Events/RandomEventDirector.lua
+--- ground3/src/server/Events/RandomEventDirector.lua	2026-12-28 05:43:49.036127401 +0000
++++ two/jobs/tree/src/server/Events/RandomEventDirector.lua	2026-12-28 06:08:07.561479334 +0000
+@@ -236,6 +236,11 @@
+ 	if active then
+ 		return false
+ 	end
++	-- What the radio asks for in Classic (JobService) is one thing to do, and what would be a second waits.
++	local jobs = Registry.find("JobService")
++	if jobs and typeof(jobs.refuses) == "function" and jobs:refuses(definition) then
++		return false
++	end
+ 
+ 	--[[ Campaign's own refusals: none at all if Campaign's events are switched
+ 	     off, and none that CampaignService turns down — after power-on, or a
+@@ -674,6 +679,12 @@
+ 	return if active then active.definition.id else ""
+ end
+ 
++-- Whether an event has run this round, or is running.
++function RandomEventDirector:hasRun(id: string): boolean
++	local entry = history[id]
++	return entry ~= nil and entry.count > 0
++end
++
+ --[[
+ 	Starts an event the round has PROMISED, now, and says whether it did: wave 13's lamps
+ 	(Events/DarkWave). It is not a draw. It asks for no window, no cooldown and no turn, and it runs
+@@ -837,7 +848,9 @@
+ 			end
+ 		end
+ 	end
+-	return nil
++	-- And the radio's job, which may have the map's lamps out as well (Jobs/Power).
++	local jobs = Registry.find("JobService")
++	return if jobs and typeof(jobs.heldLight) == "function" then jobs:heldLight(light) else nil
+ end
+ 
+ function RandomEventDirector:init()
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Events/Support.lua two/jobs/tree/src/server/Events/Support.lua
+--- ground3/src/server/Events/Support.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/jobs/tree/src/server/Events/Support.lua	2026-12-28 06:08:07.548029052 +0000
+@@ -34,6 +34,7 @@
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local Attributes = require(Shared.Net.Attributes)
++local Enums = require(Shared.Enums)
+ local EventConfig = require(Shared.Config.EventConfig)
+ local GameModeConfig = require(Shared.Config.GameModeConfig)
+ local MapConfig = require(Shared.Config.MapConfig)
+@@ -410,4 +411,25 @@
+ 	return if count > 0 then total / count else nil
+ end
+ 
++--[[ Whether this player is one of the people doing what the radio asks for: in the round, whatever
++     state it has left them in. The dead wait for a breather and are paid with
++     everybody else, and so is somebody whose connection dropped, who is back and
++     waiting for theirs: what they did before it is in the count. Somebody who
++     walked out to the menu is not, and neither is somebody who has only been
++     watching. ]]
++function Support.isTakingPart(player: Player): boolean
++	if player:GetAttribute(Attributes.Player.LeftMatch) == true then
++		return false
++	end
++	local survivors = Registry.find("SurvivorService")
++	if not survivors or typeof(survivors.getState) ~= "function" then
++		return false
++	end
++	if survivors:getState(player) ~= Enums.SurvivorState.Spectating then
++		return true
++	end
++	local round = Registry.find("RoundService")
++	return round ~= nil and typeof(round.isComingBack) == "function" and round:isComingBack(player)
++end
++
+ return Support
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/shared/Config/EventConfig.lua two/jobs/tree/src/shared/Config/EventConfig.lua
+--- ground3/src/shared/Config/EventConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/jobs/tree/src/shared/Config/EventConfig.lua	2026-12-28 06:08:07.585466985 +0000
+@@ -92,6 +92,9 @@
+ 	--[[ No banner, no siren and no line, on any screen: what happens says it. For the ones that are
+ 	     over before a banner is read, or that a banner would give away. ]]
+ 	quiet: boolean?,
++	--[[ May begin while the radio has a job for the team in Classic (server/Events/JobService): what is only in the
++	     air, and what asks nothing of anybody. The others wait until it is over. ]]
++	besideJob: boolean?,
+ }
+ 
+ local EventConfig = {}
+@@ -404,6 +407,7 @@
+ 		     is one storm described twice. ]]
+ 		conflicts = { ID.Thunderstorm },
+ 		intensity = 0.2,
++		besideJob = true,
+ 	}),
+ 	table.freeze({
+ 		id = ID.DenseFog,
+@@ -423,6 +427,7 @@
+ 		repeatable = true,
+ 		conflicts = {},
+ 		intensity = 0.35,
++		besideJob = true,
+ 	}),
+ 	table.freeze({
+ 		id = ID.Blackout,
+@@ -453,6 +458,7 @@
+ 		repeatable = true,
+ 		conflicts = { ID.HeavyRain },
+ 		intensity = 0.35,
++		besideJob = true,
+ 	}),
+ 	--[[ The blackout's louder sibling: the lights go out in stages, the emergency
+ 	     set comes on, and it takes longer to come back. Rarer for the same
+@@ -510,6 +516,7 @@
+ 		conflicts = {},
+ 		intensity = 0.4,
+ 		quiet = true,
++		besideJob = true,
+ 	}),
+ 	--[[ Three heavy blows from close by, three more, and then a few come out of there. ]]
+ 	table.freeze({
+@@ -527,6 +534,7 @@
+ 		conflicts = {},
+ 		intensity = 0.4,
+ 		quiet = true,
++		besideJob = true,
+ 	}),
+ 	table.freeze({
+ 		id = ID.SupplyDrop,
+@@ -605,6 +613,7 @@
+ 		conflicts = { ID.Blackout, ID.PowerFailure },
+ 		intensity = 0.4,
+ 		quiet = true,
++		besideJob = true,
+ 	}),
+ 	--[[ A parked car near the team gets an alarm, and a small red light on its dash. The draw only arms
+ 	     it; a shot sets it off, any time later in the round (Level/AlarmService, at most two a round). ]]
+@@ -623,6 +632,7 @@
+ 		conflicts = {},
+ 		intensity = 0.1,
+ 		quiet = true,
++		besideJob = true,
+ 	}),
+ }
+ 

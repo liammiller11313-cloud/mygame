@@ -1,3 +1,68 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Gunsmith/Scene.lua two/little/tree/src/client/UI/Gunsmith/Scene.lua
+--- ground2/src/client/UI/Gunsmith/Scene.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/little/tree/src/client/UI/Gunsmith/Scene.lua	2026-12-28 06:07:33.628994197 +0000
+@@ -23,6 +23,7 @@
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local AudioConfig = require(Shared.Config.AudioConfig)
+ local GunsmithConfig = require(Shared.Config.GunsmithConfig)
++local SeasonConfig = require(Shared.Config.SeasonConfig)
+ local SmithPieces = require(Shared.Util.SmithPieces)
+ local UITheme = require(Shared.Config.UITheme)
+ 
+@@ -88,6 +89,9 @@
+ 	Mat = Vector3.new(-0.35, 0.05, 0),
+ }
+ 
++-- What the charms of a season hang from.
++local NAIL = Color3.fromRGB(96, 98, 102)
++
+ -- ── how long things take ────────────────────────────────────────────────────
+ 
+ local GLIDE = 0.45
+@@ -212,11 +216,12 @@
+ 		else MOVED.GS_Wally[2] + Vector3.new(0, 0.5, 0)
+ 	self.head = Pieces.take("GS_WallyHead", set)
+ 
+-	-- Cans on the shelf, in the order they are sold in, in two rows with the back one between the front one.
++	-- Cans on the shelf, in the order they are sold in, in two rows with the back one between the front one. There
++	-- is no room for a third: the paints of a season are in the drawer only.
+ 	local order = GunsmithConfig.PaintOrder
+ 	for index, id in order do
+ 		local column, back = (index - 1) % 9, index > 9
+-		if back and self.phone then
++		if index > 18 or (back and self.phone) then
+ 			break
+ 		end
+ 		local at = bench
+@@ -234,10 +239,25 @@
+ 		Pieces.put(can, at)
+ 		Pieces.put(band, at)
+ 	end
+-	-- And a charm on every nail but the last two.
+-	for index, id in GunsmithConfig.CharmOrder do
++	--[[ And a charm on every nail but the last two. As long as THE LONG NIGHT goes on its own hang to the left of
++	     those, from nails of their own (to the right stands Wally), where there is strength for a hundred little
++	     parts more. ]]
++	local nights = not self.touch and SeasonConfig.isOn(Workspace:GetServerTimeNow())
++	local always, season = 0, 0
++	for _, id in GunsmithConfig.CharmOrder do
++		local x = -1.6 + always * 0.36
++		if not GunsmithConfig.Charms[id].season then
++			always += 1
++		elseif nights then
++			season += 1
++			x = -1.6 - season * 0.36
++			local size = Vector3.new(0.022, 0.022, 0.16)
++			slab(set, "Nail", size, bench * CFrame.new(x, 0.42, -2.13), NAIL).Material = Enum.Material.Metal
++		else
++			continue
++		end
+ 		local charm = Pieces.take(SmithPieces.Charm .. id, set)
+-		Pieces.put(charm, bench * CFrame.new(-1.6 + (index - 1) * 0.36, 0.42, -2.08))
++		Pieces.put(charm, bench * CFrame.new(x, 0.42, -2.08))
+ 	end
+ 
+ 	for index = 1, GunsmithConfig.MaxLevel do
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/NameCard.lua two/little/tree/src/client/UI/NameCard.lua
 --- ground2/src/client/UI/NameCard.lua	2026-12-28 05:43:49.170212643 +0000
 +++ two/little/tree/src/client/UI/NameCard.lua	2026-12-28 05:58:23.637493196 +0000
@@ -419,9 +484,78 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  -- ── one letter of the neon ──────────────────────────────────────────────────
  
  local SAFE =
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Util/GunParts.lua two/little/tree/src/shared/Util/GunParts.lua
+--- ground2/src/shared/Util/GunParts.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/little/tree/src/shared/Util/GunParts.lua	2026-12-28 06:06:43.905463004 +0000
+@@ -22,6 +22,8 @@
+ 	with a suppressor on it would be drawn smaller than one without.
+ ]]
+ 
++local RunService = game:GetService("RunService")
++
+ local GunBuild = require(script.Parent.GunBuild)
+ local GunPaint = require(script.Parent.GunPaint)
+ local GunPieces = require(script.Parent.GunPieces)
+@@ -213,15 +215,15 @@
+ 	return parts
+ end
+ 
+--- A point of a piece that is on the gun, in the gun's space.
+-local function pointOf(gun: Gun, parts: { BasePart }, name: string): Vector3?
++--[[ A point of a piece that is on the gun, in the gun's space, and the point itself, for what is written on it. ]]
++local function pointOf(gun: Gun, parts: { BasePart }, name: string): (Vector3?, Attachment?)
+ 	for _, part in parts do
+ 		local found = SmithPieces.point(part, name)
+ 		if found then
+-			return gun.space:PointToObjectSpace(part.CFrame * found.Position)
++			return gun.space:PointToObjectSpace(part.CFrame * found.Position), found
+ 		end
+ 	end
+-	return nil
++	return nil, nil
+ end
+ 
+ local function glow(gun: Gun, at: Vector3, wide: number, color: Color3, slot: string, on: string?): Part
+@@ -453,18 +455,26 @@
+ 	axle.Name = GunPieces.Axle
+ 	axle.CFrame = body.CFrame:ToObjectSpace(gun.space * hung)
+ 	axle.Parent = body
+-	local bright = pointOf(gun, parts, SmithPieces.Glow)
++	local bright, mark = pointOf(gun, parts, SmithPieces.Glow)
+ 	if bright then
+-		-- Round the glass and not in it: nothing shines through a mesh. And a little of it falls on the gun.
+-		local shine = glow(gun, bright, BULB_WIDE * size.X, WARM, "Charm", GunPieces.Charm)
++		-- The light bulb's, unless the charm says how wide it shines and in what color. One 0 wide has only the light.
++		local wide = tonumber(mark and mark:GetAttribute(SmithPieces.Wide)) or BULB_WIDE
++		local tone = mark and mark:GetAttribute(SmithPieces.Tone)
++		local color = if typeof(tone) == "Color3" then tone else WARM
++		-- Round the glass and not in it: nothing shines through a mesh.
++		local shine = glow(gun, bright, math.max(wide, 0.02) * size.X, color, "Charm", GunPieces.Charm)
+ 		shine.Name = "FL_Glow"
+-		shine.Transparency = 0.5
+-		local light = Instance.new("PointLight")
+-		light.Color = WARM
+-		light.Range = 3
+-		light.Brightness = 0.16
+-		light.Shadows = false
+-		light.Parent = shine
++		shine.Transparency = if wide > 0 then 0.5 else 1
++		--[[ And a little of it falls on the gun: on the one in one's own hands and on the bench, which each screen
++		     builds for itself. The server's are everybody else's, and eight of those would be eight lights more. ]]
++		if RunService:IsClient() then
++			local light = Instance.new("PointLight")
++			light.Color = color
++			light.Range = 3
++			light.Brightness = 0.16
++			light.Shadows = false
++			light.Parent = shine
++		end
+ 	end
+ end
+ 
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/shared/Util/PartBlocks.lua two/little/tree/src/shared/Util/PartBlocks.lua
 --- ground2/src/shared/Util/PartBlocks.lua	2026-12-28 04:15:40.000000000 +0000
-+++ two/little/tree/src/shared/Util/PartBlocks.lua	2026-12-28 06:01:08.096694218 +0000
++++ two/little/tree/src/shared/Util/PartBlocks.lua	2026-12-28 06:07:10.493458228 +0000
 @@ -47,6 +47,21 @@
  local BEAK = look(232, 118, 32, SMOOTH)
  local RED = look(182, 44, 36, SMOOTH)
@@ -437,7 +571,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +local OLD_BRASS = look(150, 112, 56, METAL)
 +local GRAY = look(134, 138, 142, PLASTIC)
 +local SCREEN = look(150, 200, 232, NEON)
-+local IRON = look(40, 46, 48, METAL)
++local IRON = look(58, 70, 72, METAL)
 +local LAMPLIGHT = look(255, 214, 138, NEON)
 +local STONE = look(108, 106, 104, Enum.Material.Concrete)
 +local CAP = look(62, 88, 138, Enum.Material.Fabric)
@@ -490,7 +624,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  		p.box(TUSK, side * 0.028, -0.245, -0.098, 0.017, 0.07, 0.017)
 -		p.ball(EYE, 0.012, side * 0.034, -0.155, -0.082)
 +		if asleep then
-+			p.box(EYE, side * 0.036, -0.162, -0.09, 0.03, 0.007, 0.01, CFrame.Angles(0, 0, side * 0.22))
++			p.box(EYE, side * 0.037, -0.161, -0.089, 0.032, 0.009, 0.012, CFrame.Angles(0, 0, side * -0.3))
 +		else
 +			p.ball(EYE, 0.012, side * 0.034, -0.155, -0.082)
 +		end
@@ -503,7 +637,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	cord(p, 0.11)
  end
  
-@@ -381,6 +415,127 @@
+@@ -381,6 +415,129 @@
  		cord(p, 0.12)
  		p.point(SmithPieces.Glow, 0, -0.31, 0)
  	end,
@@ -514,9 +648,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		-- The sleeve, with a strip to strike on down both its sides, and what it says on the front.
 +		p.box(RED, 0, -0.29, 0, 0.15, 0.2, 0.07)
 +		p.box(INK, 0, -0.29, 0, 0.156, 0.186, 0.046)
-+		p.box(PAPER, 0, -0.29, -0.001, 0.118, 0.15, 0.074)
-+		p.rod(ORANGE, "z", 0.036, 0.08, 0, -0.275, -0.001)
-+		p.box(RED, 0, -0.337, -0.001, 0.09, 0.014, 0.078)
++		p.box(PAPER, 0, -0.29, 0, 0.118, 0.15, 0.076)
++		p.rod(ORANGE, "z", 0.036, 0.082, 0, -0.275, 0)
++		p.box(RED, 0, -0.337, 0, 0.09, 0.014, 0.082)
 +		-- The tray a little out of it, and two that are left.
 +		p.box(PAPER, 0, -0.18, 0, 0.132, 0.05, 0.054)
 +		for _, side in { -1, 1 } do
@@ -533,8 +667,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		p.rod(TIN, "y", 0.112, 0.02, 0, -0.395, 0)
 +		p.rod(TIN, "y", 0.122, 0.01, 0, -0.38, 0)
 +		p.rod(INK, "y", 0.006, 0.03, 0, -0.245, 0)
-+		p.ball(LAMPLIGHT, 0.024, 0, -0.218, 0)
-+		p.ball(FLAME, 0.015, 0, -0.192, 0)
++		p.ball(LAMPLIGHT, 0.022, 0, -0.22, 0)
++		p.box(FLAME, 0, -0.206, 0, 0.028, 0.028, 0.028, CFrame.Angles(0.6, 0, math.rad(45)))
 +		-- It hangs from two wires, one to either side of the flame.
 +		for _, side in { -1, 1 } do
 +			p.box(TIN, side * 0.057, -0.24, 0, 0.009, 0.303, 0.009, CFrame.Angles(0, 0, side * 0.385))
@@ -544,12 +678,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	end,
 +	GC_Cassette = function(p)
 +		p.box(CASE, 0, -0.26, 0, 0.25, 0.165, 0.042)
-+		p.box(PAPER, 0, -0.248, 0, 0.216, 0.112, 0.047)
-+		p.box(ORANGE, 0, -0.206, 0, 0.216, 0.02, 0.05)
-+		p.box(INK, 0, -0.256, 0, 0.142, 0.05, 0.051)
++		p.box(PAPER, 0, -0.248, 0, 0.216, 0.112, 0.048)
++		p.box(ORANGE, 0, -0.206, 0, 0.217, 0.02, 0.053)
++		p.box(INK, 0, -0.256, 0, 0.142, 0.05, 0.054)
 +		for _, side in { -1, 1 } do
-+			p.rod(WHITE, "z", 0.021, 0.056, side * 0.046, -0.256, 0)
-+			p.box(INK, side * 0.046, -0.256, 0, 0.012, 0.012, 0.06, CFrame.Angles(0, 0, side * 0.5))
++			p.rod(WHITE, "z", 0.021, 0.06, side * 0.046, -0.256, 0)
++			p.box(INK, side * 0.046, -0.256, 0, 0.012, 0.012, 0.066, CFrame.Angles(0, 0, side * 0.5))
 +		end
 +		p.box(CASE, 0, -0.327, 0, 0.16, 0.03, 0.054)
 +		cord(p, 0.17)
@@ -575,19 +709,21 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		p.rod(OLD_BRASS, "y", 0.022, 0.018, 0, -0.234, 0)
 +		p.box(OLD_BRASS, -0.034, -0.392, 0, 0.056, 0.024, 0.018)
 +		p.box(OLD_BRASS, -0.028, -0.352, 0, 0.044, 0.024, 0.018)
-+		-- Which lamp of the street it is for: a 3 and a 0, cut out of ink.
++		-- Which lamp of the street it is for: a 3 and a 0, in ink, on the front of a paper tag. (Seen from -Z the
++		-- left is at +X.)
 +		local turn = CFrame.Angles(0, 0, 0.12)
 +		local tag = CFrame.new(0.07, -0.29, -0.026) * turn
 +		local function cut(what: Look, x: number, y: number, wide: number, high: number, up: number)
-+			local at = tag * Vector3.new(x, y, 0)
-+			p.box(what, at.X, at.Y, at.Z, wide, high, 0.008 + up, turn)
++			-- (Its back is inside the tag, so that nothing is written on the other side.)
++			local at = tag * Vector3.new(x, y, -0.002 - up / 2)
++			p.box(what, at.X, at.Y, at.Z, wide, high, 0.006 + up, turn)
 +		end
-+		cut(PAPER, 0, 0, 0.118, 0.084, 0)
++		p.box(PAPER, 0.07, -0.29, -0.026, 0.118, 0.084, 0.01, turn)
 +		cut(INK, 0.026, 0, 0.038, 0.056, 0.003)
-+		cut(PAPER, 0.026, 0, 0.014, 0.034, 0.006)
++		cut(PAPER, 0.033, 0.0125, 0.026, 0.011, 0.006)
++		cut(PAPER, 0.033, -0.0125, 0.026, 0.011, 0.006)
 +		cut(INK, -0.026, 0, 0.038, 0.056, 0.003)
-+		cut(PAPER, -0.019, 0.0125, 0.026, 0.011, 0.006)
-+		cut(PAPER, -0.019, -0.0125, 0.026, 0.011, 0.006)
++		cut(PAPER, -0.026, 0, 0.014, 0.034, 0.006)
 +		cord(p, 0.11)
 +	end,
 +	GC_LittleTv = function(p)
@@ -645,6 +781,205 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  }
  
  -- The piece itself, which nobody writes to. Nil before the server has laid it out.
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/little_charms.luau two/little/tree/tests/rig/scenarios/little_charms.luau
+--- ground2/tests/rig/scenarios/little_charms.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/little/tree/tests/rig/scenarios/little_charms.luau	2026-12-28 06:08:31.583691275 +0000
+@@ -0,0 +1,195 @@
++--[[
++	little_charms — the eight charms of THE LONG NIGHT: the server lays out all sixteen, each new one has its weight near
++	its middle and is no larger than the ones there were, and on every gun it hangs clear of the strip with the name.
++]]
++
++local MINE = {
++	"Matchbox",
++	"Candle",
++	"Cassette",
++	"LittleFlashlight",
++	"OldKey",
++	"LittleTv",
++	"StreetLamp",
++	"SleepyWally",
++}
++local GLOWS = { Candle = true, LittleFlashlight = true, LittleTv = true, StreetLamp = true }
++
++return {
++	seconds = 60,
++	run = function(S)
++		local core = S.G.core
++		local CFrame, Vector3, Instance = core.T.CFrame, core.T.Vector3, core.I.Instance
++		S.wait(5)
++		local Smith = S.lib("Config/GunsmithConfig")
++		local Seats = S.lib("Config/GunSeats")
++		local GunParts = S.lib("Util/GunParts")
++		local GunPieces = S.lib("Util/GunPieces")
++		local Pieces = S.lib("Util/SmithPieces")
++		local folder = S.G.services.ReplicatedStorage:FindFirstChild(Pieces.Folder)
++		S.expect(folder ~= nil, "the pieces of the bench are laid out")
++
++		local there = 0
++		for _, piece in folder:GetChildren() do
++			if string.sub(piece.Name, 1, 3) == Pieces.Charm then
++				there += 1
++			end
++		end
++		S.expect(there == 16, "sixteen charms are laid out (%d)", there)
++		S.expect(#Smith.CharmOrder == 16, "and sixteen are in the order they hang in")
++
++		-- How far one reaches, from the low corner to the high one, in the space of `frame`.
++		local function reach(parts: { any }, frame: CFrame): (Vector3, Vector3)
++			local low, high = Vector3.one * math.huge, -Vector3.one * math.huge
++			for _, part in parts do
++				local at = frame:ToObjectSpace(part.CFrame)
++				local half = (
++					at.XVector:Abs() * part.Size.X
++					+ at.YVector:Abs() * part.Size.Y
++					+ at.ZVector:Abs() * part.Size.Z
++				) / 2
++				low = low:Min(at.Position - half)
++				high = high:Max(at.Position + half)
++			end
++			return low, high
++		end
++		local function blocks(id: string): { any }
++			local parts = {}
++			for _, part in folder:FindFirstChild(Pieces.Charm .. id):GetDescendants() do
++				if part:IsA("BasePart") then
++					table.insert(parts, part)
++				end
++			end
++			return parts
++		end
++
++		for _, id in MINE do
++			S.expect(folder:FindFirstChild(Pieces.Charm .. id) ~= nil, "%s is laid out", id)
++			local parts = blocks(id)
++			-- (Sixteen is what ROCKET WALLY has, and the walruses need them.)
++			S.expect(
++				#parts >= 5 and #parts <= (if id == "SleepyWally" then 16 else 14),
++				"%s: %d blocks",
++				id,
++				#parts
++			)
++			local low, high = reach(parts, CFrame.identity)
++			local wide = math.max(-low.X, high.X)
++			local deep = math.max(-low.Z, high.Z)
++			S.expect(
++				wide <= 0.14 and deep <= 0.125 and low.Y >= -0.42,
++				"%s reaches %.3f, %.3f, %.3f",
++				id,
++				wide,
++				low.Y,
++				deep
++			)
++			S.expect(high.Y <= 0.001, "%s hangs under its nail (%.3f)", id, high.Y)
++			local body = parts[1]
++			for _, part in parts do
++				if part.Size.X * part.Size.Y * part.Size.Z > body.Size.X * body.Size.Y * body.Size.Z then
++					body = part
++				end
++			end
++			local off = Vector3.new(body.Position.X, 0, body.Position.Z).Magnitude
++			S.expect(off < 0.01, "the weight of %s is %.3f off its cord", id, off)
++			local mark = Pieces.point(folder:FindFirstChild(Pieces.Charm .. id), Pieces.Glow)
++			S.expect((mark ~= nil) == (GLOWS[id] == true), "whether %s glows", id)
++		end
++
++		-- On every gun there is, with the longest name on it.
++		local function gun(id: string): any
++			local model = Instance.new("Model")
++			model.Name = id
++			model:SetAttribute(GunPieces.Made, true)
++			local host = Instance.new("Part")
++			host.Name = id .. "_Body"
++			host.Size = Vector3.new(0.16, 0.4, 2.4)
++			host.Anchored = true
++			local grip = Instance.new("Attachment")
++			grip.Name = "Grip"
++			grip.Parent = host
++			host.Parent = model
++			return model
++		end
++		local function hang(weapon: string, charm: string): ({ any }, any, number, number, number)
++			local model = gun(weapon)
++			local text = weapon .. "|Charm=" .. charm
++			GunParts.fit(model, weapon, text, "WWWWWWWWWWWWWW")
++			local parts, plate, swinging, lights, riders = {}, nil, 0, 0, 0
++			for _, item in model:GetDescendants() do
++				if item:IsA("PointLight") then
++					lights += 1
++				elseif item:IsA("BasePart") and item:GetAttribute(Pieces.Mark) == "Charm" then
++					if item.Name ~= "FL_Hook" and item.Name ~= "FL_Glow" then
++						table.insert(parts, item)
++					end
++					if item:GetAttribute(GunPieces.Attribute) == GunPieces.Charm then
++						swinging += 1
++					elseif item:GetAttribute(GunPieces.On) == GunPieces.Charm then
++						riders += 1
++					end
++				elseif item:IsA("BasePart") and item:GetAttribute(Pieces.Mark) == "Plate" then
++					plate = item
++				end
++			end
++			return parts, plate, swinging, lights, riders
++		end
++		local function over(parts: { any }, plate: any): number
++			if not plate then
++				return 0
++			end
++			local low, high = reach(parts, CFrame.identity)
++			local from, to = reach({ plate }, CFrame.identity)
++			local common = high:Min(to) - low:Max(from)
++			return math.max(math.min(common.X, common.Y, common.Z), 0)
++		end
++		local guns = 0
++		for weapon, seats in Seats do
++			if typeof(seats) ~= "table" or not seats.Charm then
++				continue
++			end
++			-- The most that any of the old ones reaches over the name on this gun: it is what the seats were made for.
++			local most, lowest = 0, math.huge
++			for _, id in { "Wally", "DogTags", "Duck", "Dice", "RocketWally" } do
++				local parts, plate = hang(weapon, id)
++				if #parts > 0 then
++					most = math.max(most, over(parts, plate))
++					lowest = math.min(lowest, (reach(parts, CFrame.identity)).Y)
++				end
++			end
++			if lowest == math.huge then
++				continue
++			end
++			guns += 1
++			for _, id in MINE do
++				local parts, plate, swinging, lights, riders = hang(weapon, id)
++				S.expect(#parts >= 5, "%s hangs on %s", id, weapon)
++				S.expect(swinging == 1, "%s on %s has one weight (%d)", id, weapon, swinging)
++				S.expect(
++					riders == #parts - 1 + (if GLOWS[id] then 1 else 0),
++					"the rest of %s goes along (%d)",
++					id,
++					riders
++				)
++				S.expect(lights == 0, "the server puts no light on %s", weapon)
++				S.expect(
++					over(parts, plate) <= most + 1e-3,
++					"%s lies %.3f over the name on %s, and the old ones %.3f",
++					id,
++					over(parts, plate),
++					weapon,
++					most
++				)
++				S.expect(
++					(reach(parts, CFrame.identity)).Y >= lowest - 0.03,
++					"%s hangs too low on %s",
++					id,
++					weapon
++				)
++			end
++		end
++		S.expect(guns >= 25, "on all the guns (%d)", guns)
++		S.log("on %d guns", guns)
++	end,
++}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/cards_names.luau two/little/tree/tests/rig/scenes/cards_names.luau
 --- ground2/tests/rig/scenes/cards_names.luau	2026-12-28 05:43:49.186513888 +0000
 +++ two/little/tree/tests/rig/scenes/cards_names.luau	2026-12-28 05:56:12.434973963 +0000
@@ -777,6 +1112,96 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
  	local y = 14
  	for at, id in ids do
  		local x = 14
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/little_bench.luau two/little/tree/tests/rig/scenes/little_bench.luau
+--- ground2/tests/rig/scenes/little_bench.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/little/tree/tests/rig/scenes/little_bench.luau	2026-12-28 06:09:20.810153605 +0000
+@@ -0,0 +1,86 @@
++--[[
++	little_bench — the charms of THE LONG NIGHT on the client: they hang at the workbench while there is a season and only
++	then, every one of the sixteen lies in its drawer, and on the gun in somebody's own hands the four that glow do.
++]]
++
++local Season = require(moduleAt("shared/Config/SeasonConfig"))
++local Smith = require(moduleAt("shared/Config/GunsmithConfig"))
++local GunParts = require(moduleAt("shared/Util/GunParts"))
++local GunPieces = require(moduleAt("shared/Util/GunPieces"))
++local Blocks = require(moduleAt("shared/Util/PartBlocks"))
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++-- What the server lays out when no file is there.
++local folder = ReplicatedStorage:FindFirstChild("FL_Gunsmith")
++	or newInstance("Folder", "FL_Gunsmith", ReplicatedStorage)
++for _, names in { Blocks, require(moduleAt("shared/Util/BenchBlocks")) } do
++	for _, name in names.names do
++		if not folder:FindFirstChild(name) then
++			names.build(name).Parent = folder
++		end
++	end
++end
++
++local Bench = Registry.find("GunsmithController")
++menu({ level = 30, owned = { M4A1 = true } })
++
++local function hanging(): (number, number)
++	local charms, nails = 0, 0
++	for _, item in workspace:GetDescendants() do
++		if item:IsA("Model") and string.sub(item.Name, 1, 3) == "GC_" then
++			charms += 1
++		elseif item:IsA("BasePart") and item.Name == "Nail" then
++			nails += 1
++		end
++	end
++	return charms, nails
++end
++
++local before = #ERRORS
++for _, on in { false, true } do
++	Season.StartsAt = if on then workspace:GetServerTimeNow() - 1000 else 0
++	Bench:open("M4A1")
++	run(3)
++	expect(Bench:isOpen(), "the workbench opens")
++	local charms, nails = hanging()
++	local mine = if on and not DEVICE.touch then 8 else 0
++	expect(charms == 8 + mine, "%d charms hang there (season %s)", charms, tostring(on))
++	expect(nails == mine, "%d nails of their own", nails)
++	Bench:close()
++	run(1.5)
++end
++Season.StartsAt = 0
++
++-- In one's own hands.
++for _, id in Smith.CharmOrder do
++	local model = newInstance("Model", "M4A1")
++	model:SetAttribute(GunPieces.Made, true)
++	local host = newInstance("Part", "M4A1_Body", model)
++	host.Size = Vector3.new(0.16, 0.4, 2.4)
++	host.Anchored = true
++	newInstance("Attachment", "Grip", host)
++	GunParts.fit(model, "M4A1", "M4A1|Charm=" .. id, nil)
++	local light, ball = nil, nil
++	for _, item in model:GetDescendants() do
++		light = if item:IsA("PointLight") then item else light
++		ball = if item.Name == "FL_Glow" then item else ball
++	end
++	local glows = id == "Bulb"
++		or id == "Candle"
++		or id == "LittleFlashlight"
++		or id == "LittleTv"
++		or id == "StreetLamp"
++	expect((light ~= nil) == glows, "%s has a light or has none", id)
++	if ball then
++		-- The bulb's stays what it was, and none of the others is swallowed by its own shine.
++		expect(
++			ball.Size.X <= (if id == "Bulb" then 0.27 else 0.17),
++			"the shine round %s is %.2f wide",
++			id,
++			ball.Size.X
++		)
++		expect(ball.Transparency == (if id == "LittleTv" then 1 else 0.5), "and can be seen through")
++		expect(light.Shadows == false and light.Range <= 3, "it is a small light")
++	end
++end
++expect(#ERRORS == before, "nothing went wrong")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/little_cards.luau two/little/tree/tests/rig/scenes/little_cards.luau
 --- ground2/tests/rig/scenes/little_cards.luau	1970-01-01 00:00:00.000000000 +0000
 +++ two/little/tree/tests/rig/scenes/little_cards.luau	2026-12-28 05:57:24.713514766 +0000
@@ -908,8 +1333,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +SHOT("close")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/little_list.luau two/little/tree/tests/rig/scenes/little_list.luau
 --- ground2/tests/rig/scenes/little_list.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/little/tree/tests/rig/scenes/little_list.luau	2026-12-28 05:58:31.898360168 +0000
-@@ -0,0 +1,41 @@
++++ two/little/tree/tests/rig/scenes/little_list.luau	2026-12-28 06:08:52.787019161 +0000
+@@ -0,0 +1,42 @@
 +--[[
 +	little_list — WHO IS HERE with eight people on the four cards of THE LONG NIGHT, and the shelf of cards in INVENTORY:
 +	every row and tile is drawn, nothing runs over, and it can be read on the glass of a phone.
@@ -919,7 +1344,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +menu()
 +
 +local CARDS = { "CardRainyWindow", "CardLastBus", "CardDiner", "CardLongNight" }
-+local NAMES = { "Marcus", "xX_SurvivorKing_99Xx", "Zoe", "NightOwl", "Francis_the_Second", "Al", "GrannyWithAShotgun" }
++local NAMES =
++	{ "Marcus", "xX_SurvivorKing_99Xx", "Zoe", "NightOwl", "Francis_the_Second", "Al", "GrannyWithAShotgun" }
 +local COLORS = { "", "ColorStreetlight", "ColorBrick", "", "ColorMint", "ColorMoonlight", "ColorStorm" }
 +me:SetAttribute(PA.WornCard, "CardLongNight")
 +me:SetAttribute(PA.Level, 30)

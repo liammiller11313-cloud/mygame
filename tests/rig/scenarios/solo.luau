@@ -29,7 +29,14 @@ return {
 			watch.stop()
 			clients = out.clients
 			local row = out.players[1]
-			S.log("%s: %s in wave %d, %.1f min, %d kills", mode, out.outcome, out.wave, out.minutes, row.kills)
+			S.log(
+				"%s: %s in wave %d, %.1f min, %d kills",
+				mode,
+				out.outcome,
+				out.wave,
+				out.minutes,
+				row.kills
+			)
 			S.expect(out.payload ~= nil, "the %s round never ended", mode)
 			S.expect(row.kills > 0, "nothing was killed in the %s round", mode)
 			books.check(out.won)

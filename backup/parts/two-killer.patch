@@ -177,7 +177,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +return KilledBy
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/LessonController.lua two/killer/tree/src/client/UI/LessonController.lua
 --- ground2/src/client/UI/LessonController.lua	2026-12-28 05:43:49.096135102 +0000
-+++ two/killer/tree/src/client/UI/LessonController.lua	2026-12-28 06:03:06.334998566 +0000
++++ two/killer/tree/src/client/UI/LessonController.lua	2026-12-28 06:05:41.753562802 +0000
 @@ -28,6 +28,11 @@
  	panel, a wave's card, a boss's card, the message wheel or a film puts it away, and what
  	is left of its time comes after.
@@ -424,7 +424,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  -- What the player has done since the last look, whether or not anything is being taught.
  local function watch(root: BasePart?)
  	local at = root and root.Position
-@@ -1078,7 +1245,9 @@
+@@ -1078,11 +1245,18 @@
  	readRecord()
  	state.hidden = isCovered()
  	if not root or not isPlaying() then
@@ -435,7 +435,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  		table.clear(since)
  		return
  	end
-@@ -1265,7 +1434,11 @@
+ 	look(root.Position)
++	-- On their feet: what was for the wait goes, and the next death begins its own.
++	waiting.diedAt = nil
++	if state.now and state.now.tip then
++		finish(false)
++	end
+ 
+ 	local mode = scheme()
+ 	local now = os.clock()
+@@ -1265,7 +1439,11 @@
  		touch = nil
  		local still = (input.Position - from).Magnitude <= TAP_SLACK and os.clock() - at <= TAP_TIME
  		if still and lesson and lesson == state.now and not state.done then
@@ -1683,26 +1692,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +results()
 +run(6)
 +look("classic again", "new", "NEW BEST   WAVE 9")
-diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/killer_dbg.luau two/killer/tree/tests/rig/scenes/killer_dbg.luau
---- ground2/tests/rig/scenes/killer_dbg.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/killer/tree/tests/rig/scenes/killer_dbg.luau	2026-12-28 06:02:30.550996439 +0000
-@@ -0,0 +1,12 @@
-+menu(); round({wave=6,mates=3})
-+me:SetAttribute(PA.Deaths,1) me:SetAttribute(PA.State,"Dead") me.Character:FindFirstChildOfClass("Humanoid").Health=0
-+run(5)
-+local TL=require(moduleAt("client/UI/TouchLayout"))
-+local s=TL.now()
-+print("W",s.width,s.height,"floor",TL.columnFloor(),"orders",Registry.find("OrdersController"):getBottom(),"loadout",TL.loadout(s,3,0,s.height).width)
-+local b=Registry.find("SpectateController"):getCardBox()
-+print("box",b and b.left, b and b.right, b and b.bottom, "target",Registry.find("SpectateController"):hasTarget(), "ov", Registry.find("OverlayController"):getCardBox())
-+local c=playerGui.FL_ClueTracker; print("clues",c and c.Enabled)
-+SHOT("dbg")
-+local card = playerGui.FL_Lesson:FindFirstChild("Tip", true)
-+print("Wtip", playerGui.FL_Lesson.Enabled, absolute(card))
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/killer_death.luau two/killer/tree/tests/rig/scenes/killer_death.luau
 --- ground2/tests/rig/scenes/killer_death.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/killer/tree/tests/rig/scenes/killer_death.luau	2026-12-28 06:00:34.510989542 +0000
-@@ -0,0 +1,296 @@
++++ two/killer/tree/tests/rig/scenes/killer_death.luau	2026-12-28 06:10:44.532828582 +0000
+@@ -0,0 +1,318 @@
 +--[[
 +	killer_death: what got you, on the death card, and the tips while you wait. Every kind there is as the killer, the
 +	word before the death and after it, who is never named, the longest name; then the tip's place on every glass: not
@@ -1809,7 +1802,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +local card = playerGui.FL_Lesson:FindFirstChild("Tip", true)
 +
 +local function tip(): string
-+	return if playerGui.FL_Lesson.Enabled and card.BackgroundTransparency < 0.5 then card.Why.Text else ""
++	if not playerGui.FL_Lesson.Enabled or card.BackgroundTransparency > 0.5 then
++		return ""
++	end
++	-- What is written, without its colors and the word in front.
++	return (string.gsub(string.gsub(card.Why.Text, "<[^>]+>", ""), "^TIP  ", ""))
 +end
 +
 +local function isTip(text: string): boolean
@@ -1873,6 +1870,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	SHOT(string.gsub(tag, " ", "_"))
 +end
 +
++-- Between two of them the card is gone for a moment.
++local function nextTip(): string
++	for _ = 1, 20 do
++		if tip() ~= "" then
++			break
++		end
++		run(0.1)
++	end
++	run(0.3)
++	return tip()
++end
++
 +local sentBefore = #sent
 +local function taught(): number
 +	local count = 0
@@ -1902,8 +1911,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +feed("Charger")
 +run(4)
 +local seen, names = {}, 0
-+for _ = 1, 24 do
-+	local text = tip()
++for index = 1, 24 do
++	local text = nextTip()
 +	expect(text ~= "" and isTip(text), "a tip is up: '%s'", text)
 +	expect(
 +		not string.find(text, "Campaign:") and not string.find(text, "EVERY MAN"),
@@ -1914,16 +1923,22 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		seen[text] = true
 +		names += 1
 +	end
-+	run(0.1)
-+	clear("round " .. names)
-+	run(8.9)
++	clear("round " .. index)
++	local stands = 0
++	while tip() == text and stands < 20 do
++		run(0.1)
++		stands += 0.1
++	end
++	expect(stands > 7 and stands < 10, "it stands long enough to be read (%.1f)", stands)
 +end
 +expect(names >= 20, "not the same ones over and over (%d)", names)
 +
 +-- A finger on it puts them away until the next death, and the pad's arrows still turn to the next friend.
 +if DEVICE.touch then
-+	local x, y, w, h = absolute(card)
-+	input.down(x + w / 2, y + h / 2)
++	expect(nextTip() ~= "", "one is up to be tapped")
++	-- A press counts from under the bar at the top.
++	local at, size = card.AbsolutePosition, card.AbsoluteSize
++	input.down(at.X + size.X / 2, at.Y + size.Y / 2)
 +	run(0.07)
 +	input.up()
 +	run(1)

@@ -1,0 +1,335 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Level/BarricadeService.lua two/tear/tree/src/server/Level/BarricadeService.lua
+--- ground3/src/server/Level/BarricadeService.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/tear/tree/src/server/Level/BarricadeService.lua	2026-12-28 06:10:20.501473937 +0000
+@@ -73,6 +73,7 @@
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local Attributes = require(Shared.Net.Attributes)
+ local BarricadeConfig = require(Shared.Config.BarricadeConfig)
++local ClassicConfig = require(Shared.Config.ClassicConfig)
+ local DestructionConfig = require(Shared.Config.DestructionConfig)
+ local Enums = require(Shared.Enums)
+ local MapConfig = require(Shared.Config.MapConfig)
+@@ -81,6 +82,9 @@
+ local Trove = require(Shared.Util.Trove)
+ 
+ local BA = Attributes.Barricade
++local TEAR = ClassicConfig.Tear
++-- A single piece of wood longer than this from corner to corner has room for a set's worth.
++local WIDE = 13
+ local GA = Attributes.Game
+ 
+ local BarricadeService = {}
+@@ -101,6 +105,8 @@
+ 	     said. The planks fly away from it, which on the inside of a door the
+ 	     horde is coming through means into the room. ]]
+ 	lastFrom: Vector3?,
++	-- A broken one's decals, signs and lights, as they were (DestructionService:hideLooks).
++	looks: { any }?,
+ }
+ 
+ local armed: { Snapshot } = {}
+@@ -135,15 +141,27 @@
+      door's own, and the blast's violence is already in everything around it. ]]
+ local PLANK_POWER = 0.9
+ 
++--[[ How far off a piece of wood a body begins to look for it: what it reaches, and what it
++     runs until it asks the next time. ]]
++local NEAR = BarricadeConfig.ProbeRange + 6
++
+ -- Seeds for the planks, in GoreService's range.
+ local SEED_MAX = 2 ^ 31 - 1
+ local random = Random.new()
+ 
++--[[ What still stands, for isNear: where it is, and how far from there a body is still near it. ]]
++local standingAt: { Vector3 } = {}
++local standingReach: { number } = {}
++
+ local function refreshProbeList()
+ 	local live = table.create(#armed)
++	table.clear(standingAt)
++	table.clear(standingReach)
+ 	for _, entry in armed do
+ 		if not entry.broken and entry.part.Parent then
+ 			table.insert(live, entry.part)
++			table.insert(standingAt, entry.part.Position)
++			table.insert(standingReach, entry.part.Size.Magnitude * 0.5 + NEAR)
+ 		end
+ 	end
+ 	probeParams.FilterDescendantsInstances = live
+@@ -317,6 +335,30 @@
+ 	return nil
+ end
+ 
++--[[ A shop sign, a poster or a lamp on a door goes with the door. DestructionService does the
++     same for everything it breaks, so it is asked to do it here as well. ]]
++local function hideLooks(entry: Snapshot)
++	local destruction = Registry.find("DestructionService")
++	if destruction and typeof(destruction.hideLooks) == "function" then
++		entry.looks = destruction:hideLooks(entry.part)
++	end
++end
++
++local function showLooks(entry: Snapshot)
++	local destruction = Registry.find("DestructionService")
++	if entry.looks and destruction and typeof(destruction.showLooks) == "function" then
++		destruction:showLooks(entry.looks)
++	end
++	entry.looks = nil
++end
++
++--[[ Who stands at which wood, by the set of boards it belongs to or by the part itself. A
++     body has one place, which is its until it gives it back, or stops asking for it: one
++     that died or was sent somewhere else must never keep the others out. See claimPlace. ]]
++type Place = { body: Instance, part: BasePart, spot: number, till: number }
++local places: { [Instance]: { Place } } = {}
++local PLACE_LASTS = 3
++
+ -- ── arming ──────────────────────────────────────────────────────────────────
+ 
+ --[[ Past this many the scan has almost certainly armed scenery, and says so.
+@@ -362,6 +404,7 @@
+ 			part.Transparency = entry.transparency
+ 			part.CanCollide = entry.canCollide
+ 			part.CanQuery = entry.canQuery
++			showLooks(entry)
+ 			part:SetAttribute(BA.Health, nil)
+ 			part:SetAttribute(BA.MaxHealth, nil)
+ 			CollectionService:RemoveTag(part, BarricadeConfig.Tag)
+@@ -369,6 +412,7 @@
+ 	end
+ 	table.clear(armed)
+ 	table.clear(byPart)
++	table.clear(places)
+ 	refreshProbeList()
+ end
+ 
+@@ -561,9 +605,17 @@
+ 	end
+ end
+ 
++--[[ The set of boards a part is a plank of, or the part itself. ]]
++local function setOf(part: BasePart): Instance
++	local parent = part.Parent
++	return if parent and CollectionService:HasTag(parent, Attributes.BoardsTag) then parent else part
++end
++
+ local function breakDown(entry: Snapshot, batch: { any }?)
+ 	local part = entry.part
+ 	entry.broken = true
++	-- Before the splinters, which are to be seen.
++	hideLooks(entry)
+ 
+ 	local emitter = splinters(part)
+ 	if emitter then
+@@ -573,7 +625,8 @@
+ 		     nobody can see. ]]
+ 		Debris:AddItem(emitter.Parent, BarricadeConfig.SplinterLifetime + 0.5)
+ 	end
+-	playSound("Break", part)
++	-- One plank of several gives with a crack of its own, a door with a crash.
++	playSound(if setOf(part) ~= part then "Plank" else "Break", part)
+ 	throwPlanks(entry, batch)
+ 
+ 	part.CanCollide = false
+@@ -585,6 +638,162 @@
+ 	refreshProbeList()
+ end
+ 
++-- What still stands of the set `part` belongs to.
++local function standingOf(part: BasePart): { BasePart }
++	local set = setOf(part)
++	local found = {}
++	for _, piece in if set == part then { part } else set:GetDescendants() do
++		local entry = byPart[piece]
++		if entry and not entry.broken then
++			table.insert(found, piece)
++		end
++	end
++	return found
++end
++
++--[[
++	A place at a piece of wood for a body that wants to tear at it: true when it has one.
++
++	No more than ClassicConfig.Tear.AtPlank at one plank and AtSet at one set of boards, or a
++	horde stands in itself at a door. One plank has its three: the body gets another one of the
++	same set. A wide single part counts as a set, a door as a plank.
++
++	`wishes` is where along the wood it would like to stand, best first (Infected/Tearing says
++	what the numbers mean), and what comes back is the plank it got and which of those spots.
++	Whoever has a place asks again now and then, or it is gone after PLACE_LASTS.
++]]
++function BarricadeService:claimPlace(
++	part: BasePart,
++	body: Instance,
++	wishes: { number }?
++): (boolean, BasePart?, number?)
++	local entry = byPart[part]
++	if not entry or entry.broken then
++		return false
++	end
++	local now = os.clock()
++	local set = setOf(part)
++	local here = places[set]
++	if not here then
++		here = {}
++		places[set] = here
++	end
++
++	local at: { [BasePart]: number } = {}
++	local taken: { [number]: boolean } = {}
++	local mine: Place? = nil
++	for index = #here, 1, -1 do
++		local place = here[index]
++		if place.body == body then
++			mine = place
++		elseif now > place.till or not place.body.Parent then
++			table.remove(here, index)
++		else
++			at[place.part] = (at[place.part] or 0) + 1
++			taken[place.spot] = true
++		end
++	end
++	local function free(plank: BasePart): boolean
++		return (at[plank] or 0) < TEAR.AtPlank
++	end
++	if mine then
++		mine.till = now + PLACE_LASTS
++		if self:isBarricade(mine.part) then
++			return true, mine.part, mine.spot
++		end
++	elseif #here >= (if set == part and part.Size.Magnitude < WIDE then TEAR.AtPlank else TEAR.AtSet) then
++		return false
++	end
++
++	local plank: BasePart? = if set == part or free(part) then part else nil
++	if not plank then
++		for _, other in standingOf(part) do
++			if free(other) and (not plank or (at[other] or 0) < (at[plank] or 0)) then
++				plank = other
++			end
++		end
++	end
++	if not plank then
++		return false
++	end
++
++	if mine then
++		mine.part = plank
++		return true, plank, mine.spot
++	end
++	local spot = 0
++	for _, wish in wishes or {} do
++		if not taken[wish] then
++			spot = wish
++			break
++		end
++	end
++	if wishes and spot == 0 then
++		return false
++	end
++	table.insert(here, { body = body, part = plank, spot = spot, till = now + PLACE_LASTS })
++	return true, plank, spot
++end
++
++--[[ Gives it back. Without a part, whatever place the body has. ]]
++function BarricadeService:freePlace(part: BasePart?, body: Instance)
++	local set = if part and part.Parent then setOf(part) else nil
++	for key, here in places do
++		if set and key ~= set then
++			continue
++		end
++		for index = #here, 1, -1 do
++			if here[index].body == body then
++				table.remove(here, index)
++			end
++		end
++		if #here == 0 then
++			places[key] = nil
++		end
++	end
++end
++
++--[[ One blow of something that no plank holds up (a Tank, a Charger at a run): what stands of
++     that set comes down at once. False for wood that is no set of boards, which takes its blows
++     by `damage` like everything else. ]]
++function BarricadeService:smash(part: BasePart, from: Vector3?): boolean
++	if not self:isBarricade(part) or setOf(part) == part then
++		return false
++	end
++	local batch = {}
++	local standing = standingOf(part)
++	for _, plank in standing do
++		self:damage(plank, math.huge, from, batch)
++	end
++	if #batch > 0 then
++		Remotes.fireInRange("WorldBroken", part.Position, DestructionConfig.Network.CullDistance, {
++			breaks = batch,
++		})
++	end
++	return true
++end
++
++--[[ Whether any wood that still stands is near enough to be worth a look. A few numbers for
++     each piece and no cast, so that a horde far from all of it pays nothing. ]]
++function BarricadeService:isNear(position: Vector3): boolean
++	for index, at in standingAt do
++		local reach = standingReach[index]
++		if
++			math.abs(at.X - position.X) < reach
++			and math.abs(at.Z - position.Z) < reach
++			and math.abs(at.Y - position.Y) < reach
++		then
++			return true
++		end
++	end
++	return false
++end
++
++--[[ How much still stands. ]]
++function BarricadeService:getStandingCount(): number
++	return #standingAt
++end
++
+ --[[
+ 	Takes health off a barricade, and breaks it when there is none left.
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Level/DestructionService.lua two/tear/tree/src/server/Level/DestructionService.lua
+--- ground3/src/server/Level/DestructionService.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/tear/tree/src/server/Level/DestructionService.lua	2026-12-28 06:10:20.505546852 +0000
+@@ -1752,6 +1752,23 @@
+ 	return verdict.pane or (unit ~= nil and not unit.broken)
+ end
+ 
++--[[ Hides what hangs on a part somebody else hides (BarricadeService's wood), and gives back
++     what it takes to show it again. ]]
++function DestructionService:hideLooks(part: Instance): { Look }
++	local looks: { Look } = {}
++	collectLooks(part, looks)
++	return looks
++end
++
++function DestructionService:showLooks(looks: { Look })
++	for _, look in looks do
++		if look.instance.Parent then
++			local anyInstance: any = look.instance
++			anyInstance[look.property] = look.value
++		end
++	end
++end
++
+ --[[ Inside something this service protects by NAME, on the live map: the
+      protected folders, the item folders, MapConfig.Indestructible and every
+      name the map's puzzle lists. See protectedByName. BarricadeService's
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/shared/Config/AudioConfig.lua two/tear/tree/src/shared/Config/AudioConfig.lua
+--- ground3/src/shared/Config/AudioConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/tear/tree/src/shared/Config/AudioConfig.lua	2026-12-28 06:10:20.517571467 +0000
+@@ -1125,6 +1125,8 @@
+ AudioConfig.Barricade = {
+ 	Hit = sound(ID.ImpactWood, 0.42, 0.86, 1.12, 90, 1),
+ 	Break = sound(ID.ImpactWood, 0.95, 0.55, 0.68, 170, 6),
++	-- One plank of a set, torn off: the same, lighter and higher.
++	Plank = sound(ID.ImpactWood, 0.9, 0.72, 0.9, 150, 5),
+ } :: { [string]: SoundDefinition }
+ 
+ --[[

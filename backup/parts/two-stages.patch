@@ -1,0 +1,719 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/client/UI/WaveController.lua two/stages/tree/src/client/UI/WaveController.lua
+--- ground3/src/client/UI/WaveController.lua	2026-12-28 05:43:49.265965970 +0000
++++ two/stages/tree/src/client/UI/WaveController.lua	2026-12-28 06:08:29.169460104 +0000
+@@ -983,9 +983,15 @@
+ 		     that follows it is not. ]]
+ 		shown = WaveFx.lockup(announcement, state.blockTop + BLOCK_HEIGHT)
+ 	else
++		--[[ A part of the round begins with this wave (StageService): its name stands before the
++		     count, and the wave's own gives way, or the line is too long for a phone. ]]
++		local stage = payload.stage
++		local under = if typeof(stage) == "string" and stage ~= ""
++			then string.format("%s · WAVE %d OF %d", stage, index, WAVE_COUNT)
++			else string.format("WAVE %d OF %d — %s", index, WAVE_COUNT, tostring(payload.name or wave.name))
+ 		shown = WaveFx.slam(
+ 			announcement,
+-			string.format("WAVE %d OF %d — %s", index, WAVE_COUNT, tostring(payload.name or wave.name)),
++			under,
+ 			if #wave.bosses > 0 then "boss" else "normal"
+ 		)
+ 	end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Economy/ProgressionService.lua two/stages/tree/src/server/Economy/ProgressionService.lua
+--- ground3/src/server/Economy/ProgressionService.lua	2026-12-28 05:43:49.035662535 +0000
++++ two/stages/tree/src/server/Economy/ProgressionService.lua	2026-12-28 06:08:29.157459462 +0000
+@@ -65,6 +65,7 @@
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local Attributes = require(Shared.Net.Attributes)
+ local CampaignConfig = require(Shared.Config.CampaignConfig)
++local ClassicConfig = require(Shared.Config.ClassicConfig)
+ local EngineCompat = require(Shared.Util.EngineCompat)
+ local Enums = require(Shared.Enums)
+ local GameModeConfig = require(Shared.Config.GameModeConfig)
+@@ -668,6 +669,10 @@
+ 			kept.bestRevives = ProgressionConfig.statOf(row, "revives")
+ 			kept.bestRound = xpEarned
+ 			kept.fastestEscape = escapeSeconds(player)
++			if ClassicConfig.Enabled and ClassicConfig.Runs.Enabled then
++				kept.bestRun = ProgressionConfig.statOf(row, "bestRun")
++				kept.bestKills = ProgressionConfig.statOf(row, "kills")
++			end
+ 		end
+ 		profiles:recordLifetime(player, kept)
+ 	end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Level/AtmosphereService.lua two/stages/tree/src/server/Level/AtmosphereService.lua
+--- ground3/src/server/Level/AtmosphereService.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/stages/tree/src/server/Level/AtmosphereService.lua	2026-12-28 06:10:34.953479180 +0000
+@@ -52,6 +52,16 @@
+ 	back and only the instances this service created are destroyed. Nothing the
+ 	user placed is ever destroyed.
+ 
++	── THE MORNING ─────────────────────────────────────────────────────────────
++	The round opens with "15 minutes until the lights come back on". A Classic round that is won
++	(ClassicConfig.Morning) keeps that word: the night it ended in goes gray and then golden behind
++	the results, over seven seconds, and stays so until the lobby, when the place gets its own light
++	back. Any other end goes back to it at once, as ever.
++
++	It starts from the look the round ended with, `target`, and not from a keyframe, so there is
++	nothing to jump. In the last seconds before the bell the sky has begun to pale already, by a tenth
++	and no more: the red pillar and the searchlight of the finale need the dark.
++
+ 	── DEGRADING ───────────────────────────────────────────────────────────────
+ 	With no RoundService registered — a developer loading the place alone, or a
+ 	bootstrap that has not been taught about it yet — the whole thing holds
+@@ -72,9 +82,11 @@
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local Attributes = require(Shared.Net.Attributes)
+ local CampaignConfig = require(Shared.Config.CampaignConfig)
++local ClassicConfig = require(Shared.Config.ClassicConfig)
+ local DirectorConfig = require(Shared.Config.DirectorConfig)
+ local Enums = require(Shared.Enums)
+ local GameModeConfig = require(Shared.Config.GameModeConfig)
++local MapConfig = require(Shared.Config.MapConfig)
+ local ModifierConfig = require(Shared.Config.ModifierConfig)
+ local Registry = require(Shared.Util.Registry)
+ local Trove = require(Shared.Util.Trove)
+@@ -500,6 +512,57 @@
+ 	},
+ }
+ 
++--[[ Where the morning goes: through GRAY, which is the light before there is a sun, to DAWN, low and warm.
++     Only what of a look they change; the clock counts on past midnight (30 is six in the morning),
++     so the sky turns forwards. ]]
++local GRAY = {
++	clock = 28.6,
++	brightness = 1.35,
++	exposure = 0.32,
++	ambient = Color3.fromRGB(58, 62, 68),
++	outdoor = Color3.fromRGB(104, 112, 122),
++	fogColor = Color3.fromRGB(96, 104, 114),
++	fogStart = 90,
++	fogEnd = 900,
++	density = 0.30,
++	haze = 1.7,
++	glare = 0.10,
++	atmColor = Color3.fromRGB(112, 120, 130),
++	tint = Color3.fromRGB(238, 243, 248),
++	contrast = 0.08,
++	saturation = -0.14,
++	envDiffuse = 0.5,
++	envSpecular = 0.5,
++}
++local DAWN = {
++	clock = 30.1,
++	brightness = 2.1,
++	exposure = 0.22,
++	ambient = Color3.fromRGB(66, 60, 58),
++	outdoor = Color3.fromRGB(150, 140, 130),
++	fogColor = Color3.fromRGB(176, 146, 118),
++	fogStart = 170,
++	fogEnd = 1400,
++	density = 0.22,
++	haze = 1.4,
++	glare = 0.45,
++	atmColor = Color3.fromRGB(186, 152, 120),
++	tint = Color3.fromRGB(255, 246, 232),
++	contrast = 0.03,
++	saturation = -0.02,
++	envDiffuse = 0.6,
++	envSpecular = 0.6,
++}
++
++-- How long before the bell the sky begins to pale, and how far it gets by then.
++local PALE_SECONDS = 12
++local PALE = 0.1
++-- Under a roof there is no sky to see: the light in the rooms comes up by this much of it, and the sun stays where it is.
++local ROOFED = 0.5
++-- FL_DebugTest "Morning": how long it stays when a round is still running, and how long it takes to go again.
++local TRIAL_HOLD = 8
++local TRIAL_BACK = 3
++
+ --[[ Multiplies a colour's channels, clamped. Used by the visibility bias, which
+      brightens the ambient terms without shifting their hue. ]]
+ local function scaleColor(color: Color3, factor: number): Color3
+@@ -560,6 +623,7 @@
+ 	Idle = "Idle", -- no round yet: hold the opening keyframe
+ 	Round = "Round", -- driving from round progress
+ 	Static = "Static", -- no RoundService at all: hold the dark preset
++	Morning = "Morning", -- a Classic round was won: it gets light, until the lobby
+ 	Restored = "Restored", -- round over, the user's own lighting is back
+ })
+ 
+@@ -628,6 +692,12 @@
+ 	tint = Color3.new(),
+ }
+ 
++--[[ The look a won round ended with, how long the morning has been coming, and how long ago one was asked
++     for in a round that runs (FL_DebugTest), -1 when none was. ]]
++local nightLook: { [string]: any } = {}
++local morningFor = 0
++local trialFor = -1
++
+ -- Last value actually written, per property. See writeNumber.
+ local applied: { [string]: any } = {}
+ 
+@@ -800,6 +870,9 @@
+ 	weatherWanted = nil
+ 	weatherActive = nil
+ 	weatherBlend = 0
++	morningFor = 0
++	trialFor = -1
++	table.clear(nightLook)
+ 	mode = MODE.Restored
+ end
+ 
+@@ -909,6 +982,35 @@
+ 	resolved = true
+ end
+ 
++local function mixed(a: any, b: any, alpha: number): any
++	return if typeof(a) == "number" then lerp(a, b, alpha) else a:Lerp(b, alpha)
++end
++
++--[[ `target`, that much of the way from `from` to the morning. Bent through the gray one rather than
++     stopping at it: a sky that pauses half way reads as finished. ]]
++local function towardMorning(from: { [string]: any }, share: number)
++	local roofed = not AtmosphereService:hasSky()
++	local alpha = smooth(math.clamp(share, 0, 1)) * (if roofed then ROOFED else 1)
++	for key, night in from do
++		if key ~= "clock" or not roofed then
++			(target :: any)[key] =
++				mixed(mixed(night, (GRAY :: any)[key], alpha), mixed((GRAY :: any)[key], (DAWN :: any)[key], alpha), alpha)
++		end
++	end
++	target.fogEnd = math.max(target.fogEnd, MIN_FOG_END)
++	resolved = true
++end
++
++--[[ The first of the light, in the last seconds before the bell of a Classic round. Two colors and no more, so
++     that whatever burns in the dark there still has it. ]]
++local function pale(left: number)
++	if left < PALE_SECONDS and ClassicConfig.isOn("Morning") then
++		local share = PALE * smooth(1 - math.clamp(left / PALE_SECONDS, 0, 1))
++		target.outdoor = target.outdoor:Lerp(DAWN.outdoor, share)
++		target.atmColor = target.atmColor:Lerp(DAWN.atmColor, share)
++	end
++end
++
+ --[[ Writes the resolved look, plus whatever the current flash is worth. The
+      flash is added on top of `target` rather than stored anywhere, which is what
+      lets a pulse end by writing the correctly interpolated value back instead of
+@@ -939,7 +1041,7 @@
+ 
+ 	--[[ Quantised, not epsilon-gated: see CLOCK_QUANTUM. Rounded rather than
+ 	     floored so the ramp cannot drift behind its own schedule. ]]
+-	local clock = math.floor(target.clock / CLOCK_QUANTUM + 0.5) * CLOCK_QUANTUM
++	local clock = math.floor(target.clock % 24 / CLOCK_QUANTUM + 0.5) * CLOCK_QUANTUM
+ 	writeNumber(Lighting, "ClockTime", clock, "clock")
+ 	writeNumber(Lighting, "Brightness", (target.brightness + flash * FLASH_TO_LIGHT) * dim, "brightness")
+ 	writeNumber(Lighting, "ExposureCompensation", target.exposure, "exposure")
+@@ -1141,6 +1243,31 @@
+ 	return progress
+ end
+ 
++-- Whether the map that is loaded has a sky over it.
++function AtmosphereService:hasSky(): boolean
++	local id = Workspace:GetAttribute(Attributes.Game.CurrentMap)
++	local map = if typeof(id) == "string" and id ~= "" then MapConfig.get(id) else nil
++	return map == nil or map.indoors ~= true
++end
++
++--[[ FL_DebugTest "Morning": it gets light now, stays so for a moment and goes back to where the round is. A round
++     that ends meanwhile ends as it always does. ]]
++function AtmosphereService:test(_key: string, _argument: string?): (string, string)
++	if not ClassicConfig.isOn("Morning") then
++		return "refused", "it only gets light in Classic, and only while ClassicConfig.Morning is on"
++	end
++	if mode ~= MODE.Round then
++		return "refused", "no round is running; start one, and the sky shows it"
++	end
++	trialFor = 0
++	return "done",
++		string.format(
++			"it gets light over %d seconds, stays for %d and gets dark again",
++			ClassicConfig.Morning.Seconds,
++			TRIAL_HOLD
++		)
++end
++
+ function AtmosphereService:getWeather(): string?
+ 	return weatherActive
+ end
+@@ -1226,8 +1353,18 @@
+ 	return false
+ end
+ 
+-function AtmosphereService:_step(now: number)
++--[[ One tick of the morning. Nothing else moves the light then: no weather, no boss, no lightning. A flash or
++     a failing light that was on as the round ended runs out by itself. ]]
++function AtmosphereService:_stepMorning(now: number, passed: number)
++	self:_ensureInstances()
++	morningFor += passed
++	towardMorning(nightLook, morningFor / math.max(ClassicConfig.Morning.Seconds, 0.1))
++	commit(flashAmount(now), gutterAmount(now), breathAmount(now))
++end
++
++function AtmosphereService:_step(now: number, passed: number?)
+ 	local round = Registry.find("RoundService")
++	local left = math.huge
+ 	if round then
+ 		if isRoundRunning(round) then
+ 			local elapsed = typeof(round.getElapsed) == "function" and round:getElapsed() or 0
+@@ -1247,6 +1384,26 @@
+ 				end
+ 			end
+ 			self:setPhaseFromRound(elapsed, total)
++			left = total - elapsed
++		elseif mode == MODE.Morning then
++			-- Until the lobby, whoever is still here. Nobody has to be: the round goes there by itself.
++			if round:getState() ~= Enums.RoundState.Victory then
++				self:_restore()
++				return
++			end
++			self:_stepMorning(now, passed or TICK_INTERVAL)
++			return
++		elseif
++			mode == MODE.Round
++			and resolved
++			and ClassicConfig.isOn("Morning")
++			and round:getState() == Enums.RoundState.Victory
++		then
++			mode = MODE.Morning
++			morningFor = 0
++			nightLook = table.clone(target) :: any
++			self:_stepMorning(now, 0)
++			return
+ 		elseif mode == MODE.Round then
+ 			-- The round is over. Hand the place back exactly as we found it and
+ 			-- stop writing; the next round starts the whole arc again at dusk.
+@@ -1326,6 +1483,18 @@
+ 	end
+ 
+ 	resolve()
++	pale(left)
++	if trialFor >= 0 then
++		trialFor += passed or TICK_INTERVAL
++		local coming = math.max(ClassicConfig.Morning.Seconds, 0.1)
++		towardMorning(
++			table.clone(target) :: any,
++			math.min(trialFor / coming, (coming + TRIAL_HOLD + TRIAL_BACK - trialFor) / TRIAL_BACK)
++		)
++		if trialFor >= coming + TRIAL_HOLD + TRIAL_BACK then
++			trialFor = -1
++		end
++	end
+ 	commit(flashAmount(now), gutterAmount(now), breathAmount(now))
+ end
+ 
+@@ -1396,8 +1565,9 @@
+ 		if accumulator < TICK_INTERVAL then
+ 			return
+ 		end
++		local passed = accumulator
+ 		accumulator = 0
+-		self:_step(now)
++		self:_step(now, passed)
+ 	end)
+ end
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Round/RoundService.lua two/stages/tree/src/server/Round/RoundService.lua
+--- ground3/src/server/Round/RoundService.lua	2026-12-28 05:43:49.039082033 +0000
++++ two/stages/tree/src/server/Round/RoundService.lua	2026-12-28 06:08:29.165574552 +0000
+@@ -53,6 +53,7 @@
+ local CampaignConfig = require(Shared.Config.CampaignConfig)
+ local Enums = require(Shared.Enums)
+ local EveryManConfig = require(Shared.Config.EveryManConfig)
++local ClassicConfig = require(Shared.Config.ClassicConfig)
+ local GameConfig = require(Shared.Config.GameConfig)
+ local GameModeConfig = require(Shared.Config.GameModeConfig)
+ local MapConfig = require(Shared.Config.MapConfig)
+@@ -849,6 +850,21 @@
+ 	Remotes.Event.RoundStateChanged:FireAllClients({ state = state, payload = payload })
+ end
+ 
++--[[ StageService's word on a wave, or nil: no such service, another mode, switched off. Guarded, because
++     every phase of a round goes through here and none of them may be lost over a line of text. ]]
++local function askStages(what: string, ...: any): any
++	local stages = Registry.find("StageService")
++	if not stages then
++		return nil
++	end
++	local ok, answer = pcall(stages[what], stages, ...)
++	if not ok then
++		warnOnce("stages", "StageService:" .. what .. " threw: " .. tostring(answer))
++		return nil
++	end
++	return answer
++end
++
+ --[[ One remote for every phase edge, carrying the absolute stamp the client
+      counts down to. `isBreather` is what tells a HUD whether to draw "WAVE 3" or
+      "WAVE 3 CLEARED — 0:25". ]]
+@@ -870,6 +886,10 @@
+ 		payload.finale = entry.finale
+ 		payload.campaign = true
+ 	end
++	-- And Classic's one, on the wave a part of the round begins with: that part's name.
++	if not isBreather then
++		payload.stage = askStages("starts", entry.index)
++	end
+ 	Remotes.Event.WaveChanged:FireAllClients(payload)
+ end
+ 
+@@ -1185,6 +1205,10 @@
+ 	-- state decides what little is still wandering around for the team to clear.
+ 	setWaveBudget(1, 1, 0, 0, true)
+ 
++	-- Before the clients hear of the break: what the end of a part paid belongs to the wave it ended with.
++	local seconds = math.floor(entry.wave.breather + 0.5)
++	local line = askStages("finish", entry.index, seconds)
++
+ 	self:_announceWave(entry, true)
+ 	self.phaseChanged:fire(true, entry.index)
+ 
+@@ -1209,7 +1233,6 @@
+ 		end
+ 	end
+ 
+-	local seconds = math.floor(wave.breather + 0.5)
+ 	if mode == CAMPAIGN then
+ 		--[[ Counted by the rung, the waves actually fought: the stage stops at
+ 		     14 and "Wave 14 down" eight times running would be a lie. ]]
+@@ -1222,7 +1245,11 @@
+ 		)
+ 	else
+ 		setObjective(string.format("Regroup — wave %d in %d seconds", entry.index + 1, seconds))
+-		say("", string.format("Wave %d down. %d seconds — reload.", entry.index, seconds), SAY_ANNOUNCE)
++		say(
++			"",
++			line or string.format("Wave %d down. %d seconds — reload.", entry.index, seconds),
++			SAY_ANNOUNCE
++		)
+ 	end
+ 
+ 	-- Off the tick: respawning yields on LoadCharacter and the shared loop must
+@@ -1266,7 +1293,10 @@
+ 	--[[ NO AMMO DROPS suppresses this and only this. The AIRDROP requisition
+ 	     calls restockItems directly and still works, which is the point: the
+ 	     modifier makes it worth buying rather than making it impossible. ]]
+-	if not ModifierConfig.blocksRestock(Workspace) and random:NextNumber() < wave.itemDropChance then
++	local sure = askStages("isEnd", wave.index) == true
++	if
++		not ModifierConfig.blocksRestock(Workspace) and (random:NextNumber() < wave.itemDropChance or sure)
++	then
+ 		local level = Registry.find("LevelService")
+ 		if level and typeof(level.restockItems) == "function" then
+ 			local placed = level:restockItems()
+@@ -1896,6 +1926,15 @@
+ 	campaignFinale = false
+ 	campaignCutsceneAt = 0
+ 
++	local jobsVerdict = nil
++	local jobs = Registry.find("JobService")
++	if ClassicConfig.isOn("Jobs") and jobs and typeof(jobs.tally) == "function" then
++		local ok, tally = pcall(jobs.tally, jobs)
++		if ok and typeof(tally) == "table" and (tonumber(tally.asked) or 0) > 0 then
++			jobsVerdict = { done = tally.done, asked = tally.asked }
++		end
++	end
++
+ 	Remotes.Event.RoundEnded:FireAllClients({
+ 		outcome = outcome,
+ 		waveReached = waveIndex,
+@@ -1912,6 +1951,8 @@
+ 		-- Campaign's verdict (towers lit, the mast, the finale, the waves fought,
+ 		-- who escaped); nil, and so absent, in every other mode.
+ 		campaign = campaignVerdict,
++		-- Classic's: how many of the radio's jobs were done, of how many; absent when it asked for none.
++		jobs = jobsVerdict,
+ 		-- Who won, and everybody's place (EveryManService.resolve); absent in every other mode.
+ 		everyman = rivalsVerdict,
+ 	})
+@@ -1928,7 +1969,16 @@
+ 		say("", CampaignConfig.Copy.VictorySay, SAY_ANNOUNCE)
+ 	elseif victory then
+ 		setObjective("You held out.")
+-		say("", "That's it. We held.", SAY_ANNOUNCE)
++		-- Over a map with a sky it gets light now (AtmosphereService). Under a roof nobody would see it.
++		local atmosphere = Registry.find("AtmosphereService")
++		local dawn = ClassicConfig.isOn("Morning")
++			and atmosphere ~= nil
++			and typeof(atmosphere.hasSky) == "function"
++			and atmosphere:hasSky()
++		say("", if dawn then "That's it. We held. It's getting light." else "That's it. We held.", SAY_ANNOUNCE)
++		if dawn then
++			playUi(AudioConfig.UI.Dawn)
++		end
+ 	else
+ 		setObjective("The team is down.")
+ 		say("", "They're all down.", SAY_ANNOUNCE)
+@@ -2641,6 +2691,28 @@
+ 	)
+ end
+ 
++--[[ On to the break before this wave, for a look at what comes then (FL_DebugTest "Stage:<n>"): the whole clock is
++     moved, so all that is measured by it (the light, the bell) is where it would be. Classic and Versus only, forward
++     only, and not while the round waits for READY. Wave 1 has the prep before it, which is where a round starts. ]]
++function RoundService:skipTo(wave: number): boolean
++	if not self:isRunning() or mode == CAMPAIGN or everyMan() or holdUntil > 0 or serverNow() < settleBy then
++		return false
++	end
++	for index, entry in schedule do
++		if entry.phase == PHASE.Breather and entry.index == wave - 1 and index > cursor then
++			local shift = math.max(entry.startsAt - self:getElapsed(), 0)
++			startedAt -= shift
++			roundEndsAt -= shift
++			setGameAttribute(Attributes.Game.RoundEndsAt, roundEndsAt)
++			setWaveBudget(0, 1, 0, 0, false)
++			cursor = index
++			self:_enter(entry)
++			return true
++		end
++	end
++	return false
++end
++
+ -- How many seconds the round's own voice, RADIO included, has been quiet for.
+ function RoundService:quietFor(): number
+ 	return serverNow() - spokeAt
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Round/StageService.lua two/stages/tree/src/server/Round/StageService.lua
+--- ground3/src/server/Round/StageService.lua	2026-12-28 05:54:32.467915739 +0000
++++ two/stages/tree/src/server/Round/StageService.lua	2026-12-28 06:08:28.999259205 +0000
+@@ -1,17 +1,130 @@
+ --!strict
+ --[[
+-	StageService — the six parts of a Classic round.
++	StageService — the six parts of a Classic round: PREPARATION, ESCALATION, PRESSURE, SURVIVAL, FINAL STRETCH and
++	FINAL STAND (Config/ClassicConfig).
+ 
+-	(Its place in the boot list. What it does is in Config/ClassicConfig and comes with it.)
++	The waves were always cut like this and nobody was told. So the card of the wave a part begins with carries its
++	name (RoundService:_announceWave), the break before every wave says what is coming, without naming it, and getting
++	to the end of a part pays a little XP and puts supplies out for certain.
++
++	Nothing in here has a clock. RoundService asks at the edges of its own: `starts` as a wave is announced, `finish` as
++	one is over, `isEnd` before it rolls for supplies. Whoever is dead at the end of a part gets nothing for it; they are
++	back on their feet in the same break and get the next.
++
++	Attributes.Game.Stage is the part the round is in, 1 to 6, and 0 outside of a Classic round. The break after a
++	part's last wave still belongs to it.
+ ]]
+ 
++local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local Workspace = game:GetService("Workspace")
+ 
+-local Registry = require(ReplicatedStorage:WaitForChild("Shared").Util.Registry)
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local ClassicConfig = require(Shared.Config.ClassicConfig)
++local Enums = require(Shared.Enums)
++local GameModeConfig = require(Shared.Config.GameModeConfig)
++local ProgressionConfig = require(Shared.Config.ProgressionConfig)
++local Registry = require(Shared.Util.Registry)
++local Trove = require(Shared.Util.Trove)
++
++local GA = Attributes.Game
++local ROUND = Enums.RoundState
++local STAGES = ClassicConfig.Stages
+ 
+ local StageService = {}
+ 
+-function StageService:start() end
++local serviceTrove = Trove.new()
++
++local function stageAt(wave: number): ClassicConfig.Stage?
++	return STAGES.List[ClassicConfig.stageOf(wave)]
++end
++
++local function publish()
++	local stage = 0
++	local state = Workspace:GetAttribute(GA.RoundState)
++	if ClassicConfig.isOn("Stages") and (state == ROUND.Starting or state == ROUND.InProgress) then
++		-- Before the first wave the round is in its first part already.
++		stage = ClassicConfig.stageOf(math.max(tonumber(Workspace:GetAttribute(GA.WaveIndex)) or 0, 1))
++	end
++	if Workspace:GetAttribute(GA.Stage) ~= stage then
++		Workspace:SetAttribute(GA.Stage, stage)
++	end
++end
++
++-- One credit for everybody with a life in the round. The XP is paid with the round, like every kill in it.
++local function credit()
++	local stats: any = Registry.find("StatsService")
++	local survivors: any = Registry.find("SurvivorService")
++	if not stats or not survivors then
++		return
++	end
++	for _, player in Players:GetPlayers() do
++		local state = survivors:getState(player)
++		if state ~= Enums.SurvivorState.Dead and state ~= Enums.SurvivorState.Spectating then
++			stats:credit(player, "stages", 1)
++		end
++	end
++end
++
++-- The name of the part this wave begins, for its card. Nil for a wave in the middle of one.
++function StageService:starts(wave: number): string?
++	local stage = if ClassicConfig.isOn("Stages") then stageAt(wave) else nil
++	return if stage and stage.from == wave then stage.name else nil
++end
++
++-- Whether a part ends with this wave. The last one ends with the round, which has its own pay and no break.
++function StageService:isEnd(wave: number): boolean
++	local stage = if ClassicConfig.isOn("Stages") then stageAt(wave) else nil
++	return stage ~= nil and stage.to == wave and wave < GameModeConfig.getWaveCount()
++end
++
++--[[ This wave is over: pays for the part if it was its last, and gives back what is said in the break. Nil when there is
++     nothing to say in the place of the old line. Asked once for each break, by RoundService. ]]
++function StageService:finish(wave: number, seconds: number): string?
++	if not ClassicConfig.isOn("Stages") then
++		return nil
++	end
++	local tease = STAGES.Tease[wave + 1]
++	local stage = stageAt(wave)
++	if stage and self:isEnd(wave) then
++		credit()
++		-- PREPARATION is a sign; somebody saying it says Preparation.
++		local name = string.sub(stage.name, 1, 1) .. string.lower(string.sub(stage.name, 2))
++		local line = string.format("%s is over. +%d XP.", name, ProgressionConfig.Xp.Stage)
++		-- How long the break is stands in the middle of the screen; this line is long enough without it.
++		return if tease then line .. " " .. tease else line
++	end
++	return if tease then string.format("Wave %d down. %s %d seconds.", wave, tease, seconds) else nil
++end
++
++-- FL_DebugTest "Stage:<n>": on to the break before that part, so that its card and all it brings can be looked at.
++function StageService:test(_key: string, argument: string?): (string, string)
++	local number = tonumber(argument or "")
++	local stage = if number then STAGES.List[number] else nil
++	if not stage then
++		return "refused", string.format("it is Stage:1 to Stage:%d", #STAGES.List)
++	end
++	if not ClassicConfig.isOn("Stages") then
++		return "refused", "there are parts in a Classic round only, and this is none (or ClassicConfig has them off)"
++	end
++	local round: any = Registry.find("RoundService")
++	if not round or not round:skipTo(stage.from) then
++		return "refused", "no round is running, or it is waiting for READY or past that part already"
++	end
++	return "done", string.format("%s begins with wave %d, after this break", stage.name, stage.from)
++end
++
++function StageService:start()
++	for _, name in { GA.RoundState, GA.WaveIndex, GA.Mode } do
++		serviceTrove:connect(Workspace:GetAttributeChangedSignal(name), publish)
++	end
++	publish()
++end
++
++function StageService:destroy()
++	serviceTrove:destroy()
++end
+ 
+ Registry.register("StageService", StageService)
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Round/StatsService.lua two/stages/tree/src/server/Round/StatsService.lua
+--- ground3/src/server/Round/StatsService.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/stages/tree/src/server/Round/StatsService.lua	2026-12-28 06:07:49.895471464 +0000
+@@ -311,11 +311,12 @@
+      ring when it first comes on; "heals", one for a medkit used on a teammate;
+      "bonus", one for everybody in the round when a bonus goal is met; and
+      "hushes", one for everybody alive when the one that does not turn is killed
+-     before anything heard it. "lights" and "hushes" are not in blank(), on
++     before anything heard it; "stages", one for everybody alive at the end of
++     a part of a Classic round. "lights", "hushes" and "stages" are not in blank(), on
+      purpose: the key appears in a snapshot only for a player who was credited,
+      so nothing about a light tower is ever sent in Classic or Versus. Anything not listed here is refused, so this is
+      never a back door into the combat counters. ]]
+-local CREDITABLE = table.freeze({ lights = true, heals = true, bonus = true, hushes = true })
++local CREDITABLE = table.freeze({ lights = true, heals = true, bonus = true, hushes = true, stages = true })
+ 
+ function StatsService:credit(player: Player, key: string, amount: number)
+ 	if not CREDITABLE[key] or typeof(amount) ~= "number" or amount == 0 then
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/shared/Config/AudioConfig.lua two/stages/tree/src/shared/Config/AudioConfig.lua
+--- ground3/src/shared/Config/AudioConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/stages/tree/src/shared/Config/AudioConfig.lua	2026-12-28 06:10:34.941565533 +0000
+@@ -1963,6 +1963,12 @@
+ 		sound(ID.PanelSolved, 0.5, 0.86, 0.90, 30, 4)
+ 	),
+ 	InLight = sound(ID.PanelSolved, 0.45, 1.28, 1.32, 30, 3),
++	--[[ It gets light after a Classic round that was won (AtmosphereService): the soft chime again, low and
++	     quiet, under the sting the round ends with. ]]
++	Dawn = instead(
++		trimmed(sound(ID.SoftChime, 0.32, 0.74, 0.76, 30, 2), 3.4, 1.4),
++		sound(ID.PanelSolved, 0.3, 0.66, 0.68, 30, 2)
++	),
+ 
+ 	--[[ A drawer of the gunsmith's bench, out and in again: one recording, quicker and shorter for the way
+ 	     back. Behind it wood on wood, low for the one that comes out. ]]
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/shared/Config/LeaderboardConfig.lua two/stages/tree/src/shared/Config/LeaderboardConfig.lua
+--- ground3/src/shared/Config/LeaderboardConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/stages/tree/src/shared/Config/LeaderboardConfig.lua	2026-12-28 06:07:49.889437596 +0000
+@@ -205,6 +205,9 @@
+ 		fastestEscape = 0,
+ 		bestRevives = 0,
+ 		bestRound = 0,
++		-- The longest run of kills and the most kills, of one round each (ClassicConfig.Runs).
++		bestRun = 0,
++		bestKills = 0,
+ 	}
+ end
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/shared/Config/ProgressionConfig.lua two/stages/tree/src/shared/Config/ProgressionConfig.lua
+--- ground3/src/shared/Config/ProgressionConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/stages/tree/src/shared/Config/ProgressionConfig.lua	2026-12-28 06:08:29.141471788 +0000
+@@ -53,6 +53,7 @@
+ --[[ For getReward's fall-through to earned titles. A leaf that requires
+      nothing, so LeaderboardConfig, which requires this file, gains no cycle. ]]
+ local RecordConfig = require(script.Parent.RecordConfig)
++local ClassicConfig = require(script.Parent.ClassicConfig)
+ 
+ local ProgressionConfig = {}
+ 
+@@ -135,6 +136,10 @@
+ 	     or lose. About a fiftieth of a won round: worth the detour, not worth
+ 	     farming. ]]
+ 	Bonus = 75,
++	--[[ For each of the six parts of a Classic round somebody got to the end of alive (StatsService's
++	     "stages"; Round/StageService): five times in a won round, which is a twentieth of it. The
++	     number is ClassicConfig's, because the caption in the break says it. ]]
++	Stage = ClassicConfig.Stages.Xp,
+ 	--[[ For everybody alive, when the one that does not turn was killed before anything heard it
+ 	     (StatsService's "hushes"; Events/Caller). At most twice a round. ]]
+ 	Hush = 10,
+@@ -226,6 +231,7 @@
+ 		+ math.min(ProgressionConfig.statOf(row, "healed"), rates.HealthPaid) // rates.HealthPerXp
+ 		+ ProgressionConfig.statOf(row, "lights") * rates.LightTower
+ 		+ ProgressionConfig.statOf(row, "bonus") * rates.Bonus
++		+ ProgressionConfig.statOf(row, "stages") * rates.Stage
+ 		+ ProgressionConfig.statOf(row, "hushes") * rates.Hush
+ 		+ waves * rates.WaveReached
+ end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/shared/Config/RecordConfig.lua two/stages/tree/src/shared/Config/RecordConfig.lua
+--- ground3/src/shared/Config/RecordConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/stages/tree/src/shared/Config/RecordConfig.lua	2026-12-28 06:07:49.893465457 +0000
+@@ -509,6 +509,8 @@
+ 	table.freeze({ stat = "bestWave", caption = "FURTHEST WAVE", short = "WAVE %s", onLadder = true }),
+ 	table.freeze({ stat = "bestRound", caption = "BEST ROUND", short = "%s" }),
+ 	table.freeze({ stat = "bestRevives", caption = "MOST REVIVES IN A ROUND", short = "%s REVIVES" }),
++	table.freeze({ stat = "bestRun", caption = "LONGEST RUN", short = "%s IN A ROW" }),
++	table.freeze({ stat = "bestKills", caption = "MOST KILLS IN A ROUND", short = "%s KILLS" }),
+ } :: { Best })
+ 
+ --[[ How a best reads: 21:40, 3,146 XP, 7. "" while there is none, which a screen
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/shared/Net/Remotes.lua two/stages/tree/src/shared/Net/Remotes.lua
+--- ground3/src/shared/Net/Remotes.lua	2026-12-28 05:47:07.058281846 +0000
++++ two/stages/tree/src/shared/Net/Remotes.lua	2026-12-28 06:10:34.937521902 +0000
+@@ -181,9 +181,9 @@
+ 	"Notice", -- {text: string, tone: string?, sting: boolean?}  tone: "Warn" (default) | "Good"
+ 
+ 	-- ── Round structure & matchmaking ───────────────────────────────────────
+-	"WaveChanged", -- {index, name, announcement, isBreather, endsAt}
++	"WaveChanged", -- {index, name, announcement, isBreather, endsAt, stage?}: `stage` on the wave a part of a Classic round begins with
+ 	-- `everyman` only after that mode: {winner, winnerName, elapsed, places: {{userId, name, display, place, beaten, kills, left}}}
+-	"RoundEnded", -- {outcome, waveReached, elapsed, scores, extracted, extraction, wally, halfTime, everyman?}
++	"RoundEnded", -- {outcome, waveReached, elapsed, scores, extracted, extraction, wally, halfTime, everyman?, jobs?}: `jobs` = {done, asked}, Classic's (JobService)
+ 	--[[ `jobId` only from a row of FIND SERVERS, and only good for a row
+ 	     ServerListUpdated last sent this player: it asks for that server and no
+ 	     other. Every other pick is a mode alone, and the matchmaker's to place. ]]

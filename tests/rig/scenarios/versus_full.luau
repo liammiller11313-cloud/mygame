@@ -109,7 +109,8 @@ return {
 			end
 		end
 		S.expect(
-			told.WON == told.LOST and (told.WON == 2 or string.find(results[clients[1]] or "", "DRAWN") ~= nil),
+			told.WON == told.LOST
+				and (told.WON == 2 or string.find(results[clients[1]] or "", "DRAWN") ~= nil),
 			"%d of four players won the match and %d lost it",
 			told.WON,
 			told.LOST

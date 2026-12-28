@@ -58,7 +58,11 @@ return {
 		end
 		S.round({ clients = clients, map = "Zombieville" })
 		S.wait(2)
-		S.expect(ana.get("Loadout", "PrimaryId") == gun, "Ana holds %s", tostring(ana.get("Loadout", "PrimaryId")))
+		S.expect(
+			ana.get("Loadout", "PrimaryId") == gun,
+			"Ana holds %s",
+			tostring(ana.get("Loadout", "PrimaryId"))
+		)
 		for _, c in { ben, cat, dan } do
 			S.expect(c.get("Loadout", "PrimaryId") ~= gun, "%s holds a gun out of a pass without it", c.name)
 		end
@@ -70,7 +74,10 @@ return {
 		E.buys = true
 		cat.fire("RequestPassPurchase", pass.id)
 		S.wait(1)
-		S.expect(#E.prompts == 1 and E.prompts[1].passId == pass.gamePassId, "Roblox's window did not open for Cat")
+		S.expect(
+			#E.prompts == 1 and E.prompts[1].passId == pass.gamePassId,
+			"Roblox's window did not open for Cat"
+		)
 		S.till(function()
 			return passes:owns(cat.player, pass.id)
 		end, 10, "Cat has what she has bought")
@@ -99,7 +106,11 @@ return {
 		-- The next round: what was bought is in the hand.
 		S.round({ clients = clients, map = "Zombieville" })
 		S.wait(2)
-		S.expect(cat.get("Loadout", "PrimaryId") == gun, "Cat holds %s", tostring(cat.get("Loadout", "PrimaryId")))
+		S.expect(
+			cat.get("Loadout", "PrimaryId") == gun,
+			"Cat holds %s",
+			tostring(cat.get("Loadout", "PrimaryId"))
+		)
 		S.expect(dan.get("Loadout", "PrimaryId") ~= gun, "Dan holds a gun he has not bought")
 
 		-- Another server, while Roblox does not answer at first.

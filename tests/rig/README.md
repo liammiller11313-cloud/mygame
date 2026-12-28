@@ -10,7 +10,7 @@ The game's real server (`src/server/init.server.lua` and every module it loads, 
 
     python3 -I tests/rig/server.py . boot                                   does everything load
     python3 -I tests/rig/server.py . classic_short map=Clinton seed=7       three waves with bots
-    python3 -I tests/rig/server.py . all signals=deferred                   every scenario, three at a time, a line each
+    python3 -I tests/rig/server.py . all signals=deferred                   every scenario, a line each (three at a time; at_once=2)
     python3 -I tests/rig/server.py /some/other/copy /tmp/mine.luau -v       your scenario, with all that is printed
 
 `<tree>` is any copy of the project; nothing is read from the engine's own tree but the engine. Exit code 0 only without fails and errors. The last line is `SUMMARY scenario=.. seed=.. checks=.. fails=.. errors=.. warns=.. virtual=..s cpu=..s`.
@@ -47,13 +47,73 @@ The game's real server (`src/server/init.server.lua` and every module it loads, 
 | `boot` | every module loads, registers and starts; the four maps are found |
 | `lobby` | two players join, pick Classic, vote, are in the round; both leave |
 | `classic_short` | three waves: kills, pay, hits, the counter. `waves=`, `players=`, `map=`, `difficulty=` |
-| `classic_full` | all fifteen waves to the end, with a team that is kept alive |
 | `campaign_short` | the first light tower's puzzle on foot, whichever it is, and the tower is lit |
 | `lootrooms` | the objective of each map, done step by step as the guide says it; the room opens |
 | `modes` | every mode on every map, and two on bare maps |
-| `specials` | every special and every boss put down near a survivor: each does harm, and those that hold somebody hold |
-| `saving` | join, earn, buy, leave, a new server, the same again; another server's lock; `datastore=down` writes nothing |
+| `specials` | every special and every boss in front of a survivor (`Special:<kind>`): each does harm, those that hold somebody hold, each can be shot dead, and whom it held is free then |
+| `saving` | join, earn, buy, leave, a new server, the same again; another server's lock; a store that does not answer for a while; `datastore=down` writes nothing |
 | `leaving` | one leaves and comes back into the round; everybody leaves in a wave; the next ones get a round |
+
+Whole rounds, played by bots from the menu to the end and back into it:
+
+| Scenario | Looks at |
+|---|---|
+| `classic_full` | all fifteen waves, the win, the vote after it, LEAVE MATCH. The team is kept alive, so that the end is seen every time |
+| `campaign_full` | the film, every tower with its puzzle, the finale, the helicopter, the menu; kept alive as well |
+| `solo` | one player, Classic and Campaign, whom nobody helps: mostly the other end, the wipe |
+| `versus_full` | two halves with the sides changed, points, winners and losers |
+| `everyman_full` | until one is left; everybody has a place of his own |
+
+One thing each:
+
+| Scenario | Looks at |
+|---|---|
+| `events` | every random event once: it starts, is told, ends by itself, and the lamps are as before |
+| `tank` | four bots against a Tank with all his health |
+| `breather` | what the quiet time gives back (rounds, the dead) and what not |
+| `shopping` | a gun, a part, paint and a charm: paid once, not sold without the money, there on the next server |
+| `passes` | a pass owned before, bought in the middle of a round, not bought, and Roblox not answering |
+| `pause` | everything stands still for one who is alone, nothing does in company, and nothing stays frozen |
+| `rejoin` | a dropped line comes back into a Campaign round with its deaths and falls; LEAVE MATCH does not |
+| `votes` | a clear winner, a change of mind, a tie, silence, and the vote of somebody who has left |
+| `bad_input` | 60 kinds of nonsense to every remote with a listener, in the menu, in a round and on the floor: nothing throws, nobody gains anything |
+
+A line `-- all also runs it with: datastore=down` in a scenario makes `all` start it a second time that way. A file that returns a function (`bots`, `checks`) is a library and not started.
+
+**In every whole round** `checks.luau` looks on: is somebody held by something dead, does something walk about without health, does the round go on over a team that is down, is a wave not over at its end; and it keeps books of its own of what every kill was worth, which the pay at the end has to agree with.
+
+`KNOWN` is a fault of the game that has been found and not mended (`S.known`). It fails nothing, so that whoever tests something else is not sent after it, and `all` repeats it at the end. Whoever mends it turns the `known` into an `expect`.
+
+### Bots
+
+`S.use("bots")` gives people to play with (`scenarios/bots.luau`). They see what is in front of them and not behind a wall, need a moment to notice and to turn, aim at the body and miss about as often as people do, fire in the gun's rhythm, reload, step back, shove, fetch ammunition and medkits, help each other up and free each other. In Campaign they walk to the marked tower, need a person's time for its puzzle (its answer they are given), stay in the ring and go to the helicopter. All of it goes through the remotes a real client sends.
+
+    local bots, checks = S.use("bots"), S.use("checks")
+    local out = bots.playRound({ mode = "Campaign", map = "Clinton", players = 3, skill = 0.5 })   -- to its end
+    out.won, out.wave, out.towers, out.minutes, out.players[1].kills
+    checks.menu(out.clients)                              -- and everybody is back in the menu
+
+    local team = bots.team(clients, { skill = 0.5 })      -- or: from now on these play
+    bots.stop(team)
+
+`skill` is 0 for a first evening, 0.5 for the usual player (about 45 shots in 100 meet something), 1 for a good one (65). `checks.help(clients)` keeps a team alive, `checks.switch("Special:Hunter")` and `checks.event("Blackout")` are the tester's switches (`config = { studio = true }` in the scenario), `checks.slay(client, body, seconds)` shoots something dead.
+
+### The bench
+
+How hard is the game? Whole rounds by bots, and what came of them:
+
+    python3 -I tests/rig/bench.py . mode=Campaign map=Zombieville players=3 skill=0.5 rounds=8 seed=1
+    python3 -I tests/rig/bench.py . mode=Classic players=2 difficulty=Easy rounds=16 at_once=2 out=/tmp/easy.jsonl
+
+It prints how many were won, how far the others came, minutes, kills, downs, deaths, Dollars and XP for each player, on average and with the spread, and writes a JSON line for each round. `difficulty=` is voted for where the tree has that vote, and set at the Director where it has only his presets; what the tree does not know is refused.
+
+- **It compares.** Two trees, two numbers in a config, two or three players: the same seeds, and the one with fewer wins is harder. It does not say how many real people will win: bots do not panic, do not talk, do not learn a map, and nobody has measured yet how the one goes over into the other.
+- **Eight rounds are few.** With 4 of 8 won, the true share can be anything from one in six to five in six. Take 24 and more before you change a number of the game.
+- The maps here are boxes with the right places on them. Which of two maps is harder in Roblox, it cannot say.
+
+### Faults put in on purpose
+
+FAULTS
 
 ### How to write a scenario
 
@@ -77,10 +137,13 @@ The game's real server (`src/server/init.server.lua` and every module it loads, 
 | `lib("Config/PassConfig")`, `module("Director/SpawnVolume")`, `service("PassService")` | a module under `src/shared`, under `src/server`, and `Registry.get`: the very ones the server uses |
 | `attr(name, value?)` | an attribute of Workspace; `world()` is Workspace |
 | `join(name, options)`, `leave(client)` | `options`: `userId`, `joinData` (TeleportData), `friends`, `load` (seconds), `quiet` (never says it has loaded), `keepFilm` (does not skip the Campaign's film). The same name is the same player again |
-| `round({ map, mode, players, difficulty, clients })` | the real way: join, load, pick the mode, vote, the countdown |
+| `round({ map, mode, players, difficulty, clients })` | the real way: join, load, pick the mode, vote, the countdown. `difficulty` is voted for, or set at the Director on a tree without that vote |
 | `ready(clients)` | READY until the gate opens |
 | `restart()` | everybody leaves, the server closes, a new one starts on the same stores |
 | `allow(pattern)` | an error with this in it is meant to be there |
+| `use(name)` | a library beside the scenarios: `bots`, `checks` |
+| `printed(text, since)` | the last line the game printed with this in it |
+| `known(ok, format, ...)` | an `expect` for a fault that is known and not mended yet |
 | `puzzles` | `solveTower(client, index, seconds)`, `openLootRoom(client, seconds)` (call `watchDeals()` before the round), `answer(deal)` |
 | `E` | what lies outside the server, with its switches: `passes`, `give(userId, passId)`, `buys`, `prompts`, `badges`, `awarded`, `badgesDown`, `dataDown` (true, or a function of store, key and call), `dataDelay`, `dataCalls`, `peek(store, key)`, `poke(store, key, value)`, `memory`, `memoryDown`, `teleport`, `teleports`, `marketDown`, `filter`, `filterDown`, `usersDown`, `avatarsDown`, `messages`, `publish(topic, value)`. All of them are in `server/cloud.luau` |
 | `G` | the engine: `G.W` the world, `G.F` the physics, `G.game`, `G.services`, `G.clients`, `G.core` |

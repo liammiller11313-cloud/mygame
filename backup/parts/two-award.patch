@@ -73,6 +73,675 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	local eye = camera.CFrame
  	local start = TORCH.ViewOffset.Unit * reachOut(eye, dt)
  	part.CFrame = eye * CFrame.new(start)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/AwardController.lua two/award/tree/src/client/UI/AwardController.lua
+--- ground2/src/client/UI/AwardController.lua	2026-12-28 05:43:49.253268941 +0000
++++ two/award/tree/src/client/UI/AwardController.lua	2026-12-28 06:07:19.789525830 +0000
+@@ -63,6 +63,15 @@
+ 
+ 	Login and Pass cards are what they always were, apart from how they land.
+ 
++	── THE LONG NIGHT ───────────────────────────────────────────────────────────
++	While there is a season, what the round lit of it is said here as well: +157
++	WATTS, LAMP 9 IS LIT, with a small lamp that goes on (UI/AwardLamp). On a wide
++	screen that is a scrap of paper taped to the card's right edge, because the
++	card itself has no pixel left; on a phone and on a team's poster it is a line
++	under the LEVEL chip. The stamps of a mission sheet are on the scrap, and where
++	there is none they stand with the XP that has a name. It comes when the count
++	is done and never moves the moment the card leaves.
++
+ 	── NOT UNDER CAREER ─────────────────────────────────────────────────────────
+ 	A tier or a streak claimed inside CAREER is celebrated on the row the player
+ 	just pressed: the panel banks it in place. This card draws on Award, under
+@@ -125,6 +134,7 @@
+ local Trove = require(Shared.Util.Trove)
+ local UITheme = require(Shared.Config.UITheme)
+ 
++local AwardLamp = require(script.Parent.AwardLamp)
+ local HardnessWord = require(script.Parent.HardnessWord)
+ local LevelStamp = require(script.Parent.LevelStamp)
+ local MENU = require(script.Parent.MainMenuLayout)
+@@ -197,6 +207,8 @@
+      line under the headline and named XP to put under that. ]]
+ local EXTRA_ROW = TEXT.Small + 4
+ 
++-- What stays free between the season's scrap of paper and the edge of the screen.
++local SEASON_EDGE = 16
+ -- The detail line in its own slot, top right, as it always sat.
+ local DETAIL_Y = 24
+ local DETAIL_WIDTH = 0.62
+@@ -297,6 +309,8 @@
+ -- The XP that has a name, or the daily drop. See THE XP THAT HAS A NAME.
+ local extras: TextLabel
+ local stamp: LevelStamp.LevelStamp
++-- What the round did for THE LONG NIGHT.
++local lamp: any = nil
+ local xpCount: UiMotion.CountUp
+ local scripCount: UiMotion.CountUp
+ 
+@@ -388,6 +402,8 @@
+ 	records: { any },
+ 	-- What goes on the row of its own, or "" for no row.
+ 	extra: string,
++	-- The season's scrap of paper is beside the card, and has the stamps on it.
++	tagged: boolean,
+ 	-- The caption's note and its colour, or "" to leave EXPERIENCE up.
+ 	note: string,
+ 	noteColor: Color3,
+@@ -448,6 +464,7 @@
+ 	feats = {},
+ 	records = {},
+ 	extra = "",
++	tagged = false,
+ 	note = "",
+ 	noteColor = COLOR.TextDim,
+ 	detailWidth = 0,
+@@ -524,9 +541,16 @@
+      when nothing in it had a name. An id this build does not know is left out:
+      its XP is in the total either way. The last of them is the night itself: ON
+      HARD +240 +◈ 15, what it paid beside MEDIUM, and ON EASY -40 where that is
+-     less. ]]
++     less. In front of them all, on a card without the season's scrap of paper,
++     the stamps a mission sheet got: each is there once and never again. ]]
+ local function bonusForms(payload: any): { string }
+ 	local long, short, bare = {}, {}, {}
++	local stamps = if run.tagged then nil else lamp:stampForms()
++	if stamps then
++		table.insert(long, stamps[1])
++		table.insert(short, stamps[2])
++		table.insert(bare, stamps[3])
++	end
+ 	local list = if typeof(payload.bonuses) == "table" then payload.bonuses else {}
+ 	for _, bonus in list do
+ 		local row = if typeof(bonus) == "table" then ProgressionConfig.Bonuses[bonus.id] else nil
+@@ -806,6 +830,7 @@
+ 	setText(caption, 1 - ink * shownCaption)
+ 
+ 	stamp:setInk(ink)
++	lamp:draw(ink)
+ end
+ 
+ local function writeY(y: number)
+@@ -817,6 +842,18 @@
+ 
+ -- ── layout ──────────────────────────────────────────────────────────────────
+ 
++--[[ The row of named XP, in the longest form that fits. Four names side by side are wider than the card, and the
++     last to be cut was the team's. Shorter ones then, the same three ways a phone has them. ]]
++local function fitExtras(room: number)
++	extras.Size = UDim2.fromOffset(room, EXTRA_ROW)
++	for _, form in if run.payload then bonusForms(run.payload) else {} do
++		extras.Text = form
++		if measure(form, TEXT.Small, FONT.Heading) <= room then
++			break
++		end
++	end
++end
++
+ --[[
+ 	Where everything on the card goes, for this card: a desktop card at the top
+ 	of the screen, or a phone's docked right in the column THE DEBRIEF leaves it.
+@@ -847,6 +884,20 @@
+ 		width = math.clamp(math.floor(dock.width), COMPACT_MIN_WIDTH, CARD_WIDTH)
+ 	end
+ 	local rows = if compact then COMPACT else DESKTOP
++	--[[ The season's scrap of paper, where there is room for it beside a card at the top. Whether there is one decides
++	     where the stamps are said, so the named XP is put together again here. ]]
++	local seasonal = run.kind == "Round" and lamp:read(run.payload)
++	lamp:clear()
++	run.tagged = false
++	if run.kind == "Round" then
++		local view = Workspace.CurrentCamera
++		local across = if view then view.ViewportSize.X / ScaleLayer.getFactor() else 0
++		run.tagged = seasonal
++			and not compact
++			and not dock
++			and (across - width) / 2 >= AwardLamp.Wide + SEASON_EDGE
++		run.extra = bonusForms(run.payload)[1]
++	end
+ 	--[[ The row of named XP, on every card but a phone's. Without a chip the
+ 	     detail line sits beside the headline and the row under it is free. With
+ 	     one the detail line has that row, and the card grows by one more: up,
+@@ -857,14 +908,7 @@
+ 	height += extraHeight
+ 	extras.Visible = hasExtras
+ 	extras.Text = run.extra
+-	--[[ Four names side by side are wider than the card, and the last to be cut was the team's.
+-	     Shorter ones then, the same three ways a phone has them. ]]
+-	for _, form in if hasExtras and run.payload then bonusForms(run.payload) else {} do
+-		extras.Text = form
+-		if measure(form, TEXT.Small, FONT.Heading) <= width - LAYOUT.PanelPadding * 2 - 6 then
+-			break
+-		end
+-	end
++	local extrasRoom = width - LAYOUT.PanelPadding * 2 - 6
+ 	-- Two pixels lower when it is right under the headline, whose figures nearly reach it.
+ 	extras.Position =
+ 		UDim2.fromOffset(LAYOUT.PanelPadding + 6, rows.UnderY + (if extraHeight > 0 then extraHeight else 2))
+@@ -931,6 +975,25 @@
+ 		detail.TextXAlignment = Enum.TextXAlignment.Right
+ 	end
+ 
++	--[[ The season's line, at the right end of the row under the headline. Beside a chip that is the ground under
++	     it, which nothing else has; without one it takes its room from what stands on that row. ]]
++	if run.tagged then
++		lamp:placeTag(width, height)
++	elseif seasonal then
++		local right = width - LAYOUT.PanelPadding
++		local limit = if run.chip then span * slotScale else math.floor(width * 0.55)
++		local taken = lamp:placeLine(right, rows.UnderY + (if compact then 2 else 3), limit) + CHIP_GAP
++		if not run.chip and compact then
++			run.detailWidth = math.max(run.detailWidth - taken, 0)
++			detail.Size = UDim2.fromOffset(run.detailWidth, TEXT.Small + 4)
++		elseif hasExtras and not run.chip then
++			extrasRoom -= taken
++		end
++	end
++	if hasExtras then
++		fitExtras(extrasRoom)
++	end
++
+ 	--[[ The caption row stops short of the chip's column too, now that it can
+ 	     carry a note as long as thirty characters; the note is fitted to this
+ 	     width, and the truncation set at build is only a backstop. ]]
+@@ -975,6 +1038,7 @@
+ local function hide()
+ 	card.Visible = false
+ 	stamp:clear()
++	lamp:clear()
+ 	run.leaving = false
+ 	--[[ Unknown from here: an exit tween cut short leaves the card wherever it
+ 	     got to, so the next card's first position is written whatever it is. ]]
+@@ -1139,13 +1203,16 @@
+ 		if scripCount:isRunning() then
+ 			scripCount:finish()
+ 		end
++		lamp:finish()
+ 	end
+ 
+-	local moving = false
++	local moving = lamp:step(dt)
+ 	if not run.counted then
+ 		local rolling = xpCount:step(dt)
+ 		advance(xpCount:value())
+ 		if not rolling and run.openingEnds < 0 then
++			-- Everything the count had to say has been said: the season's turn.
++			lamp:begin(run.reduced or run.skipped)
+ 			local hold = if run.reduced then OPENING_HOLD_STILL else OPENING_HOLD
+ 			run.openingEnds = run.t + (if run.opening ~= "" then hold else 0)
+ 		end
+@@ -1454,6 +1521,11 @@
+ 		drop.target = run.restY
+ 		writeY(run.hiddenY)
+ 	end
++	-- A card that does not count has its numbers from the start, and so has the season.
++	if not run.counting then
++		lamp:begin(true)
++		lamp:step(0)
++	end
+ 	card.Visible = true
+ 	drawInk()
+ end
+@@ -1737,7 +1809,6 @@
+ 	-- And the personal bests it beat, handed over the same way.
+ 	local gotRecords, records = callController("ProgressionController", "takeRecords", FEAT_AGE)
+ 	run.records = if gotRecords and typeof(records) == "table" then records else {}
+-	run.extra = bonusForms(payload)[1]
+ 
+ 	--[[ The detail line and the note are written as the card arrives (see
+ 	     arrive): how much room they have depends on whether it lands as a
+@@ -1851,6 +1922,8 @@
+ 	extras.Text = ""
+ 	extras.Visible = false
+ 
++	lamp = AwardLamp.new(card)
++
+ 	-- Last, so the chip and its shockwave are the newest children: over everything.
+ 	stamp = LevelStamp.new(card)
+ 	trove:add(stamp)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/AwardLamp.lua two/award/tree/src/client/UI/AwardLamp.lua
+--- ground2/src/client/UI/AwardLamp.lua	1970-01-01 00:00:00.000000000 +0000
++++ two/award/tree/src/client/UI/AwardLamp.lua	2026-12-28 06:08:24.981466846 +0000
+@@ -0,0 +1,440 @@
++--!nonstrict
++--[[
++	AwardLamp — what a round did for THE LONG NIGHT, beside the card that says what it was worth.
++
++	+157 WATTS, LAMP 9 IS LIT, and a small street lamp that goes on; and the stamps a mission sheet got. The card is
++	UI/AwardController's: this is the one part of it that is about the season, drawn in one of two ways.
++
++	── A SCRAP OF PAPER, OR A LINE ─────────────────────────────────────────────
++	At the top of a wide screen the card cannot grow (it ends eight pixels over the outcome's letters) and there is
++	nothing beside it. So a scrap of paper is taped to its right edge, with the lamp in a little window on it. It is
++	the card's child, so it comes and goes with it and nobody has to move it.
++
++	On a phone and at the foot of a team's poster there is no room beside the card. There it is one line on it, at the
++	right end of the detail line's row, under the LEVEL chip, with the lamp in front of it. The stamps have no room on
++	that line: AwardController puts them where the round's named XP is.
++
++	── WHEN ────────────────────────────────────────────────────────────────────
++	When the XP has counted up, and not before: one thing at a time. It has said all there is to say in under a second
++	and never keeps the card a moment longer than the vote allows (AwardFx.LeaveBy). Under Reduce Motion it is simply
++	there, with the lamp lit.
++
++	With no season the server says nothing of watts, `read` answers false, and nothing in here is ever seen.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local AudioConfig = require(Shared.Config.AudioConfig)
++local SeasonConfig = require(Shared.Config.SeasonConfig)
++local SheetConfig = require(Shared.Config.SheetConfig)
++local UITheme = require(Shared.Config.UITheme)
++
++local Paper = require(script.Parent.Gunsmith.Paper)
++local ShopTag = require(script.Parent.ShopTag)
++local UiMotion = require(script.Parent.UiMotion)
++local UiSound = require(script.Parent.UiSound)
++local Widgets = require(script.Parent.Widgets)
++
++local COLOR = UITheme.Color
++local FONT = UITheme.Font
++local SMITH = UITheme.Gunsmith
++local TEXT = UITheme.TextSize
++
++local rgb = Color3.fromRGB
++local NIGHT, FOOT = rgb(16, 19, 28), rgb(38, 35, 36)
++local IRON, GLASS = rgb(92, 88, 82), rgb(70, 66, 58)
++-- The ink of a lamp that has gone on: the bench's orange, dark enough to be read on paper from a sofa.
++local LIT = SMITH.Better:Lerp(SMITH.Ink, 0.18)
++local WARM, HOT = rgb(255, 196, 104), rgb(255, 238, 196)
++
++-- The scrap, and how far it lies from the card. AwardController asks whether there is that much room.
++local WIDE, TALL = 252, 80
++local BESIDE = 10
++local PICTURE = Vector2.new(46, 64)
++-- The lamp on the line, and the room it takes with the gap after it.
++local SMALL = Vector2.new(15, 18)
++local SMALL_ROOM = 20
++
++local APPEARS = 0.16
++-- From how far left the scrap comes to its place.
++local SLIDES = 14
++--[[ How a cold lamp comes on, counted from the moment the words are there: it catches, goes out, catches again, and
++     stays. The click is heard with the last of them. ]]
++local COMES_ON = {
++	{ at = 0.30, level = 0.7 },
++	{ at = 0.36, level = 0.05 },
++	{ at = 0.45, level = 0.5 },
++	{ at = 0.50, level = 0 },
++	{ at = 0.62, level = 1 },
++}
++local LIT_AT = COMES_ON[#COMES_ON].at
++
++local DOT = " · "
++
++local AwardLamp = {}
++AwardLamp.__index = AwardLamp
++AwardLamp.Wide = WIDE + BESIDE
++
++-- ── the lamp ────────────────────────────────────────────────────────────────
++
++--[[ A street lamp in `host`, `wide` by `tall`: a post with an arm, and what it throws on the street. `glow` are the
++     parts that are only there while it is lit, each with how much is seen through it then. ]]
++local function drawLamp(host: GuiObject, wide: number, tall: number, keep: (GuiObject, number) -> ())
++	local lamp = { glow = {}, glass = nil }
++	local function piece(
++		name: string,
++		x: number,
++		y: number,
++		w: number,
++		h: number,
++		color: Color3,
++		clear: number?
++	): Frame
++		local part = Widgets.frame(host, name, color, clear or 0)
++		part.Position = UDim2.fromOffset(x * wide, y * tall)
++		part.Size = UDim2.fromOffset(math.max(w * wide, 1), math.max(h * tall, 1))
++		return part
++	end
++	local function light(
++		x: number,
++		y: number,
++		w: number,
++		h: number,
++		color: Color3,
++		clear: number,
++		round: boolean?
++	)
++		local part = piece("Glow", x - w / 2, y, w, h, color, 1)
++		if round then
++			Widgets.round(part)
++		end
++		table.insert(lamp.glow, { part = part, clear = clear })
++	end
++	local head = 0.6
++	local big = tall > 30
++	--[[ What it throws: panes of light one behind the other, each wider than the one before it and beginning further
++	     down. Where they lie over each other it is brighter, so the edge is soft and there is no seam in it, on any
++	     screen: a frame has no other way to be wider at one end. ]]
++	local panes = if big then 11 else 5
++	for pane = 1, panes do
++		local far = (pane - 1) / (panes - 1)
++		local top = 0.25 + 0.42 * far
++		light(head, top, 0.18 + 0.56 * far, 0.87 - top, WARM, if big then 0.86 else 0.74)
++	end
++	if big then
++		-- Where it lands, and round the glass itself.
++		light(head, 0.83, 0.76, 0.1, WARM, 0.6, true)
++		for _, halo in { { 0.6, 0.88 }, { 0.4, 0.82 }, { 0.24, 0.62 } } do
++			light(head, 0.24 - halo[1] * wide / tall / 2, halo[1], halo[1] * wide / tall, WARM, halo[2], true)
++		end
++	end
++	local post = math.max(0.05, 1.5 / wide)
++	keep(piece("Post", 0.2, 0.13, post, 0.75, IRON), 0)
++	keep(piece("Foot", 0.15, 0.86, 0.1 + post, 0.05, IRON), 0)
++	keep(piece("Arm", 0.2, 0.13, head - 0.2, math.max(0.03, 1.2 / tall), IRON), 0)
++	local shade = piece("Shade", head - 0.15, 0.13, 0.3, 0.09, IRON)
++	Widgets.round(shade, 2)
++	keep(shade, 0)
++	lamp.glass = piece("Glass", head - 0.1, 0.215, 0.2, 0.05, GLASS)
++	keep(lamp.glass, 0)
++	return lamp
++end
++
++-- ── the two of them ─────────────────────────────────────────────────────────
++
++function AwardLamp.new(card: GuiObject)
++	local self = setmetatable({
++		-- What the round did, as `read` has it.
++		watts = 0,
++		lit = false,
++		line = "",
++		forms = {} :: { string },
++		stamps = {} :: { string },
++		dare = false,
++		has = false,
++		-- "tag", "line" or "" for neither.
++		mode = "",
++		x = 0,
++		y = 0,
++		t = -1,
++		fast = false,
++		heard = false,
++		shownInk = -1,
++		shownLevel = -1,
++		shownX = math.huge,
++	}, AwardLamp)
++
++	local function kept(list: { any }): (GuiObject, number) -> ()
++		return function(object: GuiObject, clear: number)
++			table.insert(list, { object = object, clear = clear })
++		end
++	end
++
++	-- The scrap.
++	local tag = Widgets.frame(card, "Season", SMITH.Paper, 1)
++	tag.Size = UDim2.fromOffset(WIDE, TALL)
++	tag.Visible = false
++	tag.Rotation = 1.2
++	local parts = {}
++	local keep = kept(parts)
++	local shadow = Paper.shadow(tag, 0, 5)
++	Widgets.round(shadow, 3)
++	keep(shadow, 0.62)
++	local sheet = Widgets.frame(tag, "Paper", SMITH.Paper, 0)
++	sheet.Size = UDim2.fromScale(1, 1)
++	Widgets.round(sheet, 3)
++	Paper.aged(sheet)
++	keep(sheet, 0)
++	-- What holds it: a strip over its edge and the card's.
++	local strip = Widgets.frame(tag, "Strip", SMITH.Tape, 0.12)
++	strip.Size = UDim2.fromOffset(31, 13)
++	strip.Position = UDim2.fromOffset(-22, 5)
++	strip.Rotation = -9
++	strip.ZIndex = 3
++	keep(strip, 0.12)
++	local window = Widgets.frame(sheet, "Window", NIGHT, 0)
++	window.Position = UDim2.fromOffset(9, (TALL - PICTURE.Y) / 2)
++	window.Size = UDim2.fromOffset(PICTURE.X, PICTURE.Y)
++	window.ClipsDescendants = true
++	keep(window, 0)
++	local street = Widgets.frame(window, "Street", FOOT, 0)
++	street.Position = UDim2.fromOffset(0, PICTURE.Y - 9)
++	street.Size = UDim2.fromOffset(PICTURE.X, 9)
++	keep(street, 0)
++	self.tagLamp = drawLamp(window, PICTURE.X, PICTURE.Y, keep)
++	local left = PICTURE.X + 19
++	local function words(name: string, font: Enum.Font, size: number, color: Color3): TextLabel
++		local label = Widgets.label(sheet, name, font, size, color)
++		label.Position = UDim2.fromOffset(left, 0)
++		label.Size = UDim2.fromOffset(WIDE - left - 9, size + 6)
++		keep(label, 0)
++		return label
++	end
++	self.tag = tag
++	self.tagParts = parts
++	self.wattsWord = words("Watts", FONT.Stencil, 21, SMITH.Ink)
++	self.lampWord = words("Lamp", FONT.Heading, 17, SMITH.InkSoft)
++	self.stampWord = words("Stamp", FONT.Heading, 16, SMITH.Label)
++
++	-- The line.
++	local row = Widgets.frame(card, "SeasonLine", COLOR.Panel, 1)
++	row.AnchorPoint = Vector2.new(1, 0)
++	row.Visible = false
++	local small = {}
++	local keepSmall = kept(small)
++	local place = Widgets.frame(row, "Lamp", COLOR.Panel, 1)
++	place.Size = UDim2.fromOffset(SMALL.X, SMALL.Y)
++	self.rowLamp = drawLamp(place, SMALL.X, SMALL.Y, keepSmall)
++	self.rowWord = Widgets.label(row, "Word", FONT.Heading, TEXT.Small, COLOR.AccentBright)
++	keepSmall(self.rowWord, 0)
++	self.row = row
++	self.rowParts = small
++	return self
++end
++
++--[[ Which lamps went on: LAMP 9 IS LIT, LAMPS 2 AND 3 ARE LIT, LAMPS 2 TO 5 ARE LIT. The shorter one is for the line. ]]
++local function litWords(from: number, to: number): (string, string)
++	if to == from then
++		return string.format("LAMP %d IS LIT", to), string.format("LAMP %d", to)
++	end
++	local both = string.format(if to == from + 1 then "LAMPS %d AND %d" else "LAMPS %d TO %d", from, to)
++	return both .. " ARE LIT", both
++end
++
++--[[ What an award says of the season. Whether there is anything of it: a round that lit nothing, in or out of a season,
++     has no lamp beside it. The stamps are kept in any case (AwardLamp.stampForms). ]]
++function AwardLamp.read(self: any, payload: any): boolean
++	local season = if typeof(payload) == "table" and typeof(payload.season) == "table"
++		then payload.season
++		else {}
++	table.clear(self.stamps)
++	if SheetConfig.Enabled and typeof(season.stamps) == "table" then
++		for _, id in season.stamps do
++			local stamp = SheetConfig.get(id)
++			if stamp then
++				table.insert(self.stamps, stamp.name)
++			end
++		end
++	end
++	self.dare = season.dare == true
++	local watts = math.floor(tonumber(season.watts) or 0)
++	self.watts = watts
++	self.has = SeasonConfig.Enabled and watts > 0
++	if not self.has then
++		return false
++	end
++	local after = math.max(math.floor(tonumber(season.after) or watts), 0)
++	local before = math.clamp(math.floor(tonumber(season.before) or (after - watts)), 0, after)
++	local was, now = SeasonConfig.litBy(before), SeasonConfig.litBy(after)
++	local worth = string.format("+%d WATTS", watts)
++	self.lit = now > was
++	if self.lit then
++		local long, short = litWords(was + 1, now)
++		self.line = long
++		self.forms = { worth .. DOT .. long, worth .. DOT .. short, long, short }
++	elseif now >= #SeasonConfig.Lamps then
++		self.line = string.format("ALL %d LAMPS ARE LIT", now)
++		self.forms = { worth }
++	else
++		local lamp, have, need = SeasonConfig.into(after)
++		self.line = string.format("%d MORE FOR LAMP %d", math.max(need - have, 1), lamp)
++		self.forms = { worth .. DOT .. self.line, worth }
++	end
++	return true
++end
++
++--[[ The round's stamps for the row of named XP, longest way of saying it first, or nil with none: STAMP · NEVER DOWN,
++     NEVER DOWN, 1 STAMP. The one Wally dared everybody to get is his. ]]
++function AwardLamp.stampForms(self: any): { string }?
++	local count = #self.stamps
++	if count == 0 then
++		return nil
++	elseif count == 1 then
++		return {
++			(if self.dare then "WALLY'S DARE" else "STAMP") .. DOT .. self.stamps[1],
++			self.stamps[1],
++			"1 STAMP",
++		}
++	end
++	return {
++		string.format("%d NEW STAMPS", count),
++		string.format("%d STAMPS", count),
++		string.format("%d STAMPS", count),
++	}
++end
++
++--[[ The scrap beside a card `wide` by `tall`: the words on it, and where it lies. ]]
++function AwardLamp.placeTag(self: any, wide: number, tall: number)
++	self.mode = "tag"
++	self.x, self.y = wide + BESIDE, math.floor((tall - TALL) / 2)
++	local room = WIDE - (PICTURE.X + 19) - 9
++	local stamp = self:stampForms()
++	self.wattsWord.Text = string.format("+%d WATTS", self.watts)
++	self.lampWord.Text = self.line
++	self.lampWord.TextColor3 = if self.lit then LIT else SMITH.InkSoft
++	self.stampWord.Text = if stamp then stamp[1] else ""
++	ShopTag.fit(self.lampWord, room, 17, 11)
++	ShopTag.fit(self.stampWord, room, 16, 10)
++	-- Three lines, or two in the middle.
++	local top = if stamp then 5 else 15
++	self.wattsWord.Position = UDim2.fromOffset(PICTURE.X + 19, top)
++	self.lampWord.Position = UDim2.fromOffset(PICTURE.X + 19, top + 25)
++	self.stampWord.Position = UDim2.fromOffset(PICTURE.X + 19, top + 47)
++end
++
++--[[ The line on a card, its right end at `right`, in no more than `limit` pixels: how many it takes. ]]
++function AwardLamp.placeLine(self: any, right: number, y: number, limit: number): number
++	self.mode = "line"
++	self.x, self.y = right, y
++	local text, wide = "", 0
++	for _, form in self.forms do
++		text, wide = form, ShopTag.width(form, TEXT.Small, FONT.Heading) + 2
++		if wide + SMALL_ROOM <= limit then
++			break
++		end
++	end
++	local tall = TEXT.Small + 4
++	self.rowWord.Text = text
++	self.rowWord.TextColor3 = if self.lit then COLOR.AccentBright else COLOR.Accent
++	self.rowWord.Position = UDim2.fromOffset(SMALL_ROOM, 0)
++	self.rowWord.Size = UDim2.fromOffset(wide, tall)
++	self.row.Size = UDim2.fromOffset(wide + SMALL_ROOM, tall)
++	self.row.Lamp.Position = UDim2.fromOffset(0, math.floor((tall - SMALL.Y) / 2))
++	return wide + SMALL_ROOM
++end
++
++-- Nothing of it on this card.
++function AwardLamp.clear(self: any)
++	self.mode = ""
++	self.t = -1
++	self.fast = false
++	self.heard = false
++	self.shownInk, self.shownLevel, self.shownX = -1, -1, math.huge
++	self.tag.Visible = false
++	self.row.Visible = false
++end
++
++--[[ It comes now. `still` is Reduce Motion's, and a debrief somebody has skipped: all of it at once. ]]
++function AwardLamp.begin(self: any, still: boolean)
++	if self.mode == "" or self.t >= 0 then
++		return
++	end
++	self.t = 0
++	self.fast = still
++end
++
++-- Everything it still has to say, now.
++function AwardLamp.finish(self: any)
++	self.fast = true
++end
++
++-- Whether anything of it is still moving.
++function AwardLamp.step(self: any, dt: number): boolean
++	if self.mode == "" or self.t < 0 then
++		return false
++	end
++	self.t += dt
++	local last = if self.lit then LIT_AT else APPEARS
++	if self.fast then
++		self.t = math.max(self.t, last)
++	end
++	if self.lit and self.t >= LIT_AT and not self.heard then
++		self.heard = true
++		UiSound.play(AudioConfig.UI.PullChain)
++	end
++	return self.t < last
++end
++
++local function levelAt(self: any): number
++	local level = 0
++	if self.lit then
++		for _, key in COMES_ON do
++			if self.t >= key.at then
++				level = key.level
++			end
++		end
++	end
++	return level
++end
++
++--[[ `ink` is the card's own, which is under 1 only while Reduce Motion fades it. Writes what has changed. ]]
++function AwardLamp.draw(self: any, ink: number)
++	if self.mode == "" or self.t < 0 then
++		return
++	end
++	local tagged = self.mode == "tag"
++	local holder = if tagged then self.tag else self.row
++	local lamp = if tagged then self.tagLamp else self.rowLamp
++	local come = if self.fast then 1 else UiMotion.alpha(self.t, APPEARS)
++	local shown = ink * come
++	if not holder.Visible then
++		holder.Visible = true
++	end
++	local x = if tagged and not self.fast then self.x - SLIDES * (1 - UiMotion.ease.outQuad(come)) else self.x
++	if x ~= self.shownX then
++		self.shownX = x
++		holder.Position = UDim2.fromOffset(x, self.y)
++	end
++	local level = levelAt(self)
++	if shown == self.shownInk and level == self.shownLevel then
++		return
++	end
++	if shown ~= self.shownInk then
++		for _, each in if tagged then self.tagParts else self.rowParts do
++			local clear = 1 - shown * (1 - each.clear)
++			if each.object:IsA("TextLabel") then
++				each.object.TextTransparency = clear
++			else
++				each.object.BackgroundTransparency = clear
++			end
++		end
++	end
++	for _, each in lamp.glow do
++		each.part.BackgroundTransparency = 1 - shown * level * (1 - each.clear)
++	end
++	lamp.glass.BackgroundColor3 = GLASS:Lerp(HOT, level)
++	self.shownInk, self.shownLevel = shown, level
++end
++
++return AwardLamp
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Gunsmith/Scene.lua two/award/tree/src/client/UI/Gunsmith/Scene.lua
 --- ground2/src/client/UI/Gunsmith/Scene.lua	2026-12-28 04:15:40.000000000 +0000
 +++ two/award/tree/src/client/UI/Gunsmith/Scene.lua	2026-12-28 06:00:55.781511865 +0000
@@ -229,7 +898,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  		end,
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Inventory/Cosmetics.lua two/award/tree/src/client/UI/Inventory/Cosmetics.lua
 --- ground2/src/client/UI/Inventory/Cosmetics.lua	2026-12-28 05:43:49.331126152 +0000
-+++ two/award/tree/src/client/UI/Inventory/Cosmetics.lua	2026-12-28 06:00:36.941475869 +0000
++++ two/award/tree/src/client/UI/Inventory/Cosmetics.lua	2026-12-28 06:04:18.783002873 +0000
 @@ -7,6 +7,10 @@
  	certain gun, so the strip leads there. A color is bought here, for the same Scrip as the name cards next door. A
  	callsign or an accent comes from the pass or from the service record, and the strip says how.
@@ -300,30 +969,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  -- ── a tile ──────────────────────────────────────────────────────────────────
  
  local function drawPicture(tile: any, thing: any, wide: number, tall: number)
-@@ -162,7 +202,21 @@
- 	tile.board:ClearAllChildren()
- 	Widgets.round(tile.board, 4)
+@@ -164,6 +204,9 @@
  	if thing.kind == "Paint" then
--		coat(tile.board, thing.entry, wide, tall)
-+		-- One of the street's is drawn as the street draws it, where that is there.
-+		local drawer = if thing.season then Own.thingPicture() else nil
-+		local drawn = drawer ~= nil
-+			and pcall(function()
-+				local picture = drawer.new(tile.board)
-+				picture.set("Paint", thing.id)
-+			end)
-+		if not drawn then
-+			tile.board:ClearAllChildren()
-+			Widgets.round(tile.board, 4)
-+			coat(tile.board, thing.entry, wide, tall)
-+		end
-+		return
+ 		coat(tile.board, thing.entry, wide, tall)
+ 		return
 +	elseif thing.kind == "Light" then
 +		pool(tile.board, thing.color, wide, tall)
- 		return
++		return
  	end
  	tile.board.BackgroundColor3 = DARK
-@@ -182,6 +236,13 @@
+ 	tile.board.BackgroundTransparency = 0
+@@ -182,6 +225,13 @@
  		else string.upper(game:GetService("Players").LocalPlayer.DisplayName)
  	word.TextTruncate = Enum.TextTruncate.AtEnd
  	ShopTag.fit(word, wide - 14, 20, 12)
@@ -337,7 +993,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  end
  
  local function lineOf(thing: any): string
-@@ -194,6 +255,8 @@
+@@ -194,6 +244,8 @@
  		return "PASS TIER " .. thing.tier
  	elseif thing.of then
  		return Store.progress(thing)
@@ -346,7 +1002,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	end
  	if thing.entry then
  		-- The gun's own level, not the player's.
-@@ -330,7 +393,24 @@
+@@ -330,7 +382,24 @@
  		end,
  		about = function(thing: any): any
  			local kind = thing.kind
@@ -374,7 +1030,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  					line = if thing.have
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Inventory/Own.lua two/award/tree/src/client/UI/Inventory/Own.lua
 --- ground2/src/client/UI/Inventory/Own.lua	2026-12-28 05:43:49.331372876 +0000
-+++ two/award/tree/src/client/UI/Inventory/Own.lua	2026-12-28 05:58:57.945478514 +0000
++++ two/award/tree/src/client/UI/Inventory/Own.lua	2026-12-28 06:04:18.793471502 +0000
 @@ -48,6 +48,7 @@
  local Trove = require(Shared.Util.Trove)
  local WeaponConfig = require(Shared.Config.WeaponConfig)
@@ -383,19 +1039,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  local SmithStore = require(script.Parent.Parent.SmithStore)
  
  local PA = Attributes.Player
-@@ -133,6 +134,11 @@
- 	return drawing("NameCard")
- end
- 
-+-- A picture of any thing of THE LONG NIGHT, as its own page draws it.
-+function Own.thingPicture(): any
-+	return drawing("ThingPicture")
-+end
-+
- function Own.badgePlate(): any
- 	return drawing("BadgePlate")
- end
-@@ -285,10 +291,11 @@
+@@ -285,10 +286,11 @@
  	return tableOf(tableOf(ask("ProfileController", "getLooks")).owned)
  end
  
@@ -408,7 +1052,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	Badges = PA.WornBadges,
  	Callsign = PA.Callsign,
  	Accent = PA.Accent,
-@@ -332,6 +339,9 @@
+@@ -332,6 +334,9 @@
  		-- How far one has come with one that is earned and not sold.
  		done = if earn then math.min(tonumber(lifetime[earn.stat]) or 0, earn.count) else nil,
  		of = if earn then earn.count else nil,
@@ -418,7 +1062,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	}
  end
  
-@@ -341,7 +351,9 @@
+@@ -341,7 +346,9 @@
  		{ { key = "", id = "", kind = "Card", name = "PLAIN", have = true, level = 0, price = 0 } }
  	local owned, lifetime = looksOwned(), Own.lifetime()
  	for _, entry in LookConfig.byKind("Card") do
@@ -429,7 +1073,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	end
  	return out
  end
-@@ -356,12 +368,18 @@
+@@ -356,12 +363,18 @@
  	local out = {}
  	for _, id in order do
  		local entry = all[id]
@@ -449,7 +1093,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  			level = entry.level,
  			price = entry.price,
  			entry = entry,
-@@ -377,12 +395,25 @@
+@@ -377,12 +390,25 @@
  		shelfOf("Charm", "CHARMS", benchThings("Charm", GunsmithConfig.CharmOrder, GunsmithConfig.Charms)),
  	}
  	local lifetime = Own.lifetime()
@@ -479,7 +1123,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	end
  	local tier = ask("ProgressionController", "getPassTier") or 0
  	-- (Whose game it is has all of these without earning them, as the server has it.)
-@@ -411,6 +442,8 @@
+@@ -411,6 +437,8 @@
  			of = title.at,
  		})
  	end
@@ -488,7 +1132,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	table.insert(shelves, shelfOf("Callsign", "CALLSIGNS", callsigns))
  	table.insert(shelves, shelfOf("Accent", "ACCENTS", accents))
  	return shelves
-@@ -642,9 +675,11 @@
+@@ -642,9 +670,11 @@
  		if LookConfig.Enabled then
  			compare("Cards", "Cards", keysOf(Own.cards()))
  			local owned, colors = looksOwned(), {}
@@ -503,7 +1147,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  				end
  			end
  			compare("Colors", "Cosmetics", colors)
-@@ -685,8 +720,11 @@
+@@ -685,8 +715,11 @@
  		local list = {}
  		for _, shelf in Own.shelves() do
  			if shelf.id == "Callsign" or shelf.id == "Accent" then
@@ -1109,6 +1753,179 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +else
 +	expect(false, "the bench opens in a round")
 +end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/award_card.luau two/award/tree/tests/rig/scenes/award_card.luau
+--- ground2/tests/rig/scenes/award_card.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/award/tree/tests/rig/scenes/award_card.luau	2026-12-28 06:09:38.614270889 +0000
+@@ -0,0 +1,169 @@
++--[[
++	award_card — the card after a round, with THE LONG NIGHT and without: which words it says where, that the lamp goes on
++	after the XP has counted, that all of it leaves when the card always left, and that without a season it is the card
++	it was.
++]]
++local K = loadchunk(readfile(CFG.here .. "/award_kit.luau"), "=award_kit")()
++local Menu = menu()
++local card = K.card()
++local award = playerGui.FL_Award
++local tag, row = card:FindFirstChild("Season"), card:FindFirstChild("SeasonLine")
++workspace:SetAttribute(K.GA.CurrentMap, "Zombieville")
++workspace:SetAttribute(K.GA.RoundState, "InProgress")
++me:SetAttribute(PA.State, "Healthy")
++Menu:close()
++run(0.5)
++
++local function text(name: string, under): string
++	return (under or card):FindFirstChild(name, true).Text
++end
++local function untilUp(): number
++	local from = os.clock()
++	for _ = 1, 200 do
++		if card.Visible then
++			break
++		end
++		run(0.05)
++	end
++	expect(card.Visible, "the card comes")
++	return os.clock() - from
++end
++-- How long it stood, from the end of the round.
++local function untilGone(since: number): number
++	for _ = 1, 300 do
++		if not card.Visible then
++			break
++		end
++		run(0.05)
++	end
++	return os.clock() - since
++end
++local function anyLamp(): string?
++	for _, each in award:GetDescendants() do
++		if each:IsA("TextLabel") and (string.find(each.Text, "LAMP", 1, true) or string.find(each.Text, "WATT", 1, true)) then
++			local at, shown = each, true
++			while at and at:IsA("GuiObject") do
++				shown = shown and at.Visible
++				at = at.Parent
++			end
++			if shown then
++				return each.Text
++			end
++		end
++	end
++	return nil
++end
++local lit = 0
++local UiSound = require(moduleAt("client/UI/UiSound"))
++local Audio = require(moduleAt("shared/Config/AudioConfig"))
++local play = UiSound.play
++
++-- ── no season ───────────────────────────────────────────────────────────────
++K.season(nil)
++local began = os.clock()
++K.finish({ levels = 1, bonuses = { { id = "firstwin", xp = 500 } } })
++untilUp()
++run(2.8)
++expect(anyLamp() == nil, "without a season not a word: %s", tostring(anyLamp()))
++expect(not tag.Visible and not row.Visible, "and nothing beside it")
++local plain = untilGone(began)
++K.again(Menu)
++
++-- A stamp is told in any case.
++K.finish({ outcome = "Victory", mode = "Campaign", watts = 0, stamps = { "Clean" } })
++untilUp()
++run(0.6)
++if DEVICE.h < 480 then
++	expect(text("Detail") == "STAMP · NEVER DOWN", "a phone says the stamp while it counts: %s", text("Detail"))
++end
++run(2)
++if DEVICE.h >= 480 then
++	expect(text("Extras") == "STAMP · NEVER DOWN", "a stamp without a season: %s", text("Extras"))
++end
++expect(anyLamp() == nil and not tag.Visible and not row.Visible, "and still no lamp")
++untilGone(os.clock())
++K.again(Menu)
++
++-- ── a season ────────────────────────────────────────────────────────────────
++K.season(812)
++began = os.clock()
++K.finish({ levels = 1, watts = 157, before = 655, stamps = { "Clean" }, bonuses = { { id = "firstwin", xp = 500 } } })
++untilUp()
++run(0.3)
++expect(anyLamp() == nil, "nothing of it before the XP has counted: %s", tostring(anyLamp()))
++run(2.5)
++local on = if tag.Visible then tag else row
++expect(on.Visible, "it is there")
++local said = if on == tag then text("Watts", tag) .. " / " .. text("Lamp", tag) .. " / " .. text("Stamp", tag) else text("Word", row)
++if on == tag then
++	expect(said == "+157 WATTS / LAMPS 10 AND 11 ARE LIT / STAMP · NEVER DOWN", "the scrap: %s", said)
++	expect(not string.find(text("Extras"), "STAMP", 1, true), "the stamp is said once: %s", text("Extras"))
++else
++	expect(string.find(said, "LAMPS 10 AND 11", 1, true) ~= nil, "the line: %s", said)
++end
++local glow = on:FindFirstChild("Glow", true)
++expect(glow.BackgroundTransparency < 0.95, "the lamp is lit")
++expect(card.AbsolutePosition.Y + card.AbsoluteSize.Y >= tag.AbsolutePosition.Y + tag.AbsoluteSize.Y - 6 or on ~= tag, "the scrap ends where the card ends")
++checkGlass(award)
++for _, each in spills(award) do
++	expect(false, "%s runs over: %s", each.object.Name, each.text)
++end
++SHOT("season")
++local with = untilGone(began)
++expect(with <= plain + 0.15 and with <= 8.05, "it leaves when it always left (%.2f and %.2f)", with, plain)
++expect(not tag.Visible and not row.Visible, "and takes it along")
++K.again(Menu)
++
++-- ── nothing lit, all lit, one lamp ──────────────────────────────────────────
++for _, each in
++	{
++		{ watts = 20, before = 700, says = "MORE FOR LAMP" },
++		{ watts = 100, before = 3800, says = "ALL 30 LAMPS ARE LIT" },
++		{ watts = 60, before = 0, says = "LAMPS 2 AND 3" },
++		{ watts = 90, before = 60, says = "LAMP 4" },
++	}
++do
++	K.finish({ watts = each.watts, before = each.before, outcome = "TeamWipe", wave = 5 })
++	untilUp()
++	run(2.6)
++	local words = if tag.Visible then text("Lamp", tag) else text("Word", row)
++	expect(tag.Visible or row.Visible, "it is there with %d", each.watts)
++	if tag.Visible or each.watts ~= 100 then
++		expect(string.find(words, each.says, 1, true) ~= nil, "%d on %d says %s", each.watts, each.before, words)
++	end
++	checkGlass(award)
++	for _, spill in spills(award) do
++		expect(false, "%s runs over: %s", spill.object.Name, spill.text)
++	end
++	untilGone(os.clock())
++	K.again(Menu)
++end
++
++-- ── Wally's dare, two stamps, a team's poster ───────────────────────────────
++K.finish({
++	outcome = "Victory", mode = "Campaign", watts = 207, before = 600, stamps = { "Out" }, dare = true, mates = { "NightOwl_77", "Dana_R" },
++	bonuses = { { id = "firstwin", xp = 500 }, { id = "wally", xp = 150 }, { id = "together", xp = 150 } },
++	campaign = { towersLit = 3, towersTotal = 3, wave = 17, escaped = { me.Name, "NightOwl_77", "Dana_R" } },
++})
++untilUp()
++run(2.8)
++expect(row.Visible and not tag.Visible, "a poster has it on the card")
++if DEVICE.h >= 480 then
++	expect(string.find(text("Extras"), "ESCAPED", 1, true) or string.find(text("Extras"), "STAMP", 1, true), "with the stamp among the named XP: %s", text("Extras"))
++end
++checkGlass(award)
++for _, spill in spills(award) do
++	expect(false, "%s runs over: %s", spill.object.Name, spill.text)
++end
++SHOT("poster")
++untilGone(os.clock())
++K.again(Menu)
++
++-- ── what a client may never fall over ───────────────────────────────────────
++for _, odd in { { watts = "a lot" }, { watts = -5 }, { watts = 0 / 0 }, { stamps = { "Nobody", 5 } }, { watts = 30, before = 9e9, after = 1 } } do
++	hear("ProgressionAwarded", { kind = "Round", xp = 300, scrip = 0, levels = 0, level = 24, quests = {}, weekly = {}, bonuses = {}, season = odd })
++	run(3)
++end
++hear("ProgressionAwarded", { kind = "Login", streak = 12, scrip = 15, dollars = 300 })
++run(1)
++expect(not tag.Visible and not row.Visible, "a login card has nothing of it")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/award_inventory.luau two/award/tree/tests/rig/scenes/award_inventory.luau
 --- ground2/tests/rig/scenes/award_inventory.luau	1970-01-01 00:00:00.000000000 +0000
 +++ two/award/tree/tests/rig/scenes/award_inventory.luau	2026-12-28 05:59:27.054371167 +0000
@@ -1400,7 +2217,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +return K
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/award_look.luau two/award/tree/tests/rig/scenes/award_look.luau
 --- ground2/tests/rig/scenes/award_look.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/award/tree/tests/rig/scenes/award_look.luau	2026-12-28 05:55:11.306441244 +0000
++++ two/award/tree/tests/rig/scenes/award_look.luau	2026-12-28 06:05:54.437664875 +0000
 @@ -0,0 +1,35 @@
 +--[[
 +	award_look — pictures of the card that says what a round was worth, with a season on. case=<n> for one of them.
@@ -1414,7 +2231,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +Menu:close()
 +run(0.5)
 +local CASES = {
-+	{ outcome = "Victory", levels = 1, level = 24, orders = { "a", "b" }, watts = 157, before = 655, stamps = { "Clean" }, bonuses = { { id = "firstWin", xp = 500 }, { id = "friend", xp = 100 } } },
++	{ outcome = "Victory", levels = 1, level = 24, orders = { "a", "b" }, watts = 157, before = 655, stamps = { "Clean" }, bonuses = { { id = "firstwin", xp = 500 }, { id = "friend", xp = 100 } } },
 +	{ outcome = "TeamWipe", wave = 5, watts = 60, before = 0 },
 +	{ outcome = "Victory", mode = "Campaign", watts = 207, before = 600, stamps = { "Out", "Alone" }, levels = 1, level = 24, mates = { "NightOwl_77", "Dana_R", "Wick" },
 +		campaign = { towersLit = 3, towersTotal = 3, wave = 17, escaped = { me.Name, "NightOwl_77", "Dana_R", "Wick" } } },

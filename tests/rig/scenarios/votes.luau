@@ -20,7 +20,10 @@ return {
 			end
 			return true
 		end, 20, "everybody has loaded")
-		S.expect((ana.count.MapVoteStarted or 0) == 0, "a vote came up over the menu before anybody had picked a mode")
+		S.expect(
+			(ana.count.MapVoteStarted or 0) == 0,
+			"a vote came up over the menu before anybody had picked a mode"
+		)
 
 		-- A vote opens for everybody who picks, and gives back what is on its cards.
 		local function open(who: { any }): { string }
@@ -64,6 +67,7 @@ return {
 			return S.attr(GA.CurrentMap)
 		end
 		local function home(who: { any })
+			S.ready(who)
 			S.till(function()
 				return S.attr(GA.RoundState) == "InProgress"
 			end, 60, "the round runs")
@@ -79,12 +83,19 @@ return {
 		ana.fire("CastMapVote", "Clinton")
 		ben.fire("CastMapVote", "Crossroads")
 		S.wait(0.5)
-		S.expect(tally().tally.Clinton == 1 and tally().tally.Crossroads == 1, "two votes are not counted as two")
+		S.expect(
+			tally().tally.Clinton == 1 and tally().tally.Crossroads == 1,
+			"two votes are not counted as two"
+		)
 		-- Said twice is said once, and what is not on the card is nothing.
 		ana.fire("CastMapVote", "Clinton")
 		cat.fire("CastMapVote", "Atlantis")
 		S.wait(0.5)
-		S.expect(tally().tally.Clinton == 1, "a vote given twice counts %s times", tostring(tally().tally.Clinton))
+		S.expect(
+			tally().tally.Clinton == 1,
+			"a vote given twice counts %s times",
+			tostring(tally().tally.Clinton)
+		)
 		S.expect(tally().voters == 2, "%s have voted, and it were two", tostring(tally().voters))
 		ben.fire("CastMapVote", "Clinton") -- changes his mind
 		cat.fire("CastMapVote", "Clinton")
@@ -150,11 +161,9 @@ return {
 		ana.fire("CastMapVote", "Clinton")
 		winner = over()
 		S.expect(winner == "Clinton", "the vote of somebody who has left counts: %s", winner)
-		S.expect(
-			S.till(function()
-				return S.attr(GA.RoundState) == "InProgress" and S.attr(GA.CurrentMap) == "Clinton"
-			end, 90, "the next round is on the map that won") ~= nil
-		)
+		S.till(function()
+			return S.attr(GA.RoundState) == "Starting" and S.attr(GA.CurrentMap) == "Clinton"
+		end, 60, "the next round is on the map that won")
 		home({ ana })
 	end,
 }

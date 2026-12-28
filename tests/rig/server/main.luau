@@ -177,10 +177,10 @@ function X.printed(text: string, from: number?): string?
 	return nil
 end
 
-function X.expect(ok: any, format: string, ...): boolean
+function X.expect(ok: any, format: string?, ...): boolean
 	checks += 1
 	if not ok then
-		fail(string.format(format, ...))
+		fail(string.format(format or "what is on this line", ...))
 		return false
 	end
 	return true

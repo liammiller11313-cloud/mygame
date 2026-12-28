@@ -510,6 +510,18 @@ return function(core: any, rig: string, config: any)
 		return remote
 	end
 	G.remote = remoteNamed
+	--[[ The names of the remotes a client can fire and the server listens to. ]]
+	function G.listeners(): { string }
+		local out = {}
+		for _, remote in net():GetDescendants() do
+			local signal = rawget(remote._p, "OnServerEvent")
+			if signal and #signal._list > 0 then
+				table.insert(out, remote.Name)
+			end
+		end
+		table.sort(out)
+		return out
+	end
 
 	local nextId = 1000
 	--[[

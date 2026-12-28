@@ -1453,7 +1453,10 @@ return function(S: any)
 		while not ended and clock.now < limit do
 			clock.sleep(0.5)
 			-- Campaign's finale is wave 13 to 15 of the table whenever it comes: there the true count is another one.
-			wave = math.max(wave, attr(if options.mode == "Campaign" then "FL_CampaignWave" else "FL_WaveIndex") or 0)
+			wave = math.max(
+				wave,
+				attr(if options.mode == "Campaign" then "FL_CampaignWave" else "FL_WaveIndex") or 0
+			)
 			powered = powered or attr("FL_CampaignPowered") == true
 			most = math.max(most, attr("FL_InfectedAlive") or 0)
 			local ever = attr("FL_CampaignTowersEver") or 0

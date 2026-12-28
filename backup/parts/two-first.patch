@@ -776,6 +776,147 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  
  	-- ── Progression, quests and the pass ────────────────────────────────────
  	--[[ Level, Scrip and the two worn rewards ride Attributes.Player, because
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/first_book.luau two/first/tree/tests/rig/scenarios/first_book.luau
+--- ground2/tests/rig/scenarios/first_book.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/first/tree/tests/rig/scenarios/first_book.luau	2026-12-28 06:05:43.553458285 +0000
+@@ -0,0 +1,137 @@
++--[[
++	first_book — the waves lived through and the longest time held out, for everybody a round has: who was there from the
++	start, who came late, who lost the connection and came back, who was out for good before the end, and who walked out.
++	Then the furthest wave of a Campaign, counted by the waves that were fought.
++]]
++
++return {
++	seconds = 4000,
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local checks = S.use("checks")
++		local survivors, round = S.service("SurvivorService"), S.service("RoundService")
++		local profiles = S.service("ProfileService")
++		local function comes(name: string, id: number?): any
++			local c = S.join(name, { userId = id })
++			S.till(function()
++				return profiles:isReady(c.player)
++			end, 30, name .. " has a profile")
++			return c
++		end
++		local function wave(index: number)
++			S.till(function()
++				return S.attr(GA.RoundState) == "InProgress" and (S.attr(GA.WaveIndex) or 0) >= index
++			end, 300, "wave " .. index)
++			S.wait(10)
++		end
++		local function near(c: any, seconds: number, what: string)
++			local kept = profiles:getLifetime(c.player).longestRound
++			S.expect(
++				math.abs(kept - seconds) <= 2,
++				"%s: %d s in the book, and it was %.1f",
++				what,
++				kept,
++				seconds
++			)
++		end
++		local function waves(c: any, count: number, what: string)
++			local kept = profiles:getLifetime(c.player).wavesSurvived
++			S.expect(kept == count, "%s: %d waves in the book, and it was %d", what, kept, count)
++		end
++
++		local ana, ben, cat, dan = comes("Ana"), comes("Ben", 8101), comes("Cat"), comes("Dan")
++		local team = { ana, ben, dan }
++		local clients = S.round({ map = "Clinton", clients = { ana, ben, cat, dan }, difficulty = "Easy" })
++		for _, c in clients do
++			c.fight({ home = c.root().Position, sway = 1 })
++		end
++		local stop = checks.help(team)
++		S.ready(clients)
++
++		-- Cat is out for good in wave 2: one wave, and the seconds until then.
++		wave(2)
++		local spent = 0
++		for _ = 1, 6 do
++			if survivors:isEliminated(cat.player) then
++				break
++			end
++			if not survivors:isAlive(cat.player) then
++				survivors:defibrillate(cat.player, ana.player)
++				S.wait(1)
++			end
++			survivors:kill(cat.player, {})
++			spent = round:getElapsed()
++			S.wait(1)
++		end
++		S.expect(survivors:isEliminated(cat.player), "Cat is still in it")
++
++		-- Ben's connection drops in wave 2 and he is back in wave 3; Dan walks out.
++		local before = round:getElapsed()
++		S.leave(ben)
++		wave(3)
++		dan.fire("LeaveMatch")
++		local back = round:getElapsed()
++		ben = comes("Ben", 8101)
++		if not survivors:isAlive(ben.player) then
++			survivors:spawnSurvivor(ben.player)
++		end
++		S.wait(3)
++		table.insert(team, ben)
++
++		-- Eve is new in wave 4.
++		wave(4)
++		local eve = comes("Eve")
++		if not survivors:isAlive(eve.player) then
++			survivors:spawnSurvivor(eve.player)
++		end
++		S.wait(2)
++		local since = round:getElapsed()
++		table.insert(team, eve)
++		wave(5)
++		round:endRound("TeamWipe")
++		local all = round.lasted
++		S.wait(3)
++		stop()
++
++		waves(ana, 4, "Ana, from the start to wave 5")
++		near(ana, all, "Ana")
++		waves(cat, 1, "Cat, out in wave 2")
++		near(cat, spent, "Cat")
++		-- One before he fell out, and the third and the fourth after it.
++		waves(ben, 3, "Ben, gone for the end of wave 2")
++		near(ben, before + (all - back), "Ben")
++		waves(eve, 1, "Eve, from wave 4 on")
++		near(eve, all - since, "Eve")
++		waves(dan, 0, "Dan, who walked out")
++		S.expect(profiles:getLifetime(dan.player).longestRound == 0, "Dan's time is in the book")
++		S.expect(profiles:getLifetime(ana.player).bestCampaignWave == 0, "Classic is in the Campaign's row")
++		local held = profiles:getLifetime(ana.player).longestRound
++
++		-- ── a Campaign, and a shorter one than what is in the book ──
++		for _, c in { ben, cat, dan, eve } do
++			S.leave(c)
++		end
++		clients = S.round({ mode = "Campaign", clients = { ana }, difficulty = "Easy" })
++		stop = checks.help(clients)
++		S.ready(clients)
++		S.till(function()
++			return S.attr(GA.RoundState) == "InProgress" and round:getCampaignWave() >= 2
++		end, 400, "the second wave of the Campaign")
++		S.wait(2)
++		local reached = round:getCampaignWave()
++		round:endRound("TeamWipe")
++		S.wait(3)
++		stop()
++		S.log("the Campaign's wave %d after %.0f s", reached, round.lasted)
++		S.expect(
++			profiles:getLifetime(ana.player).bestCampaignWave == reached,
++			"the furthest Campaign wave is %d",
++			profiles:getLifetime(ana.player).bestCampaignWave
++		)
++		waves(ana, 4 + reached - 1, "Ana after the Campaign")
++		S.expect(
++			profiles:getLifetime(ana.player).longestRound == math.max(held, math.floor(round.lasted)),
++			"a shorter round took the place of the longest"
++		)
++	end,
++}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/first_kit.luau two/first/tree/tests/rig/scenarios/first_kit.luau
 --- ground2/tests/rig/scenarios/first_kit.luau	1970-01-01 00:00:00.000000000 +0000
 +++ two/first/tree/tests/rig/scenarios/first_kit.luau	2026-12-28 06:03:04.100691205 +0000
@@ -1365,3 +1506,199 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
  		local problem = same(OLD, after, "profile")
  		S.expect(problem == nil, "a visit changed something: %s", tostring(problem))
  
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/first_career.luau two/first/tree/tests/rig/scenes/first_career.luau
+--- ground2/tests/rig/scenes/first_career.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/first/tree/tests/rig/scenes/first_career.luau	2026-12-28 06:08:04.700015599 +0000
+@@ -0,0 +1,129 @@
++--[[
++	first_career — what somebody sees of their first match, in the menu: the orders of the day with the first match among
++	them, and THIS WEEK still within reach of a thumb; the service record with its new rows; the card that names what a
++	first match paid; and the award after the round.
++]]
++
++local Menu = menu({ rounds = 1, level = 2, tourPaid = true })
++local lifetime = {
++	rounds = 1, kills = 63, headshots = 11, revives = 1, bestWave = 4, wavesSurvived = 3, longestRound = 262,
++	bestCampaignWave = 6, rivalRounds = 2, rivalWins = 1, bestRound = 1186, bestRevives = 1,
++}
++local Progression = require(moduleAt("shared/Config/ProgressionConfig"))
++local function rows(list: any, done: any): any
++	local out = {}
++	for _, quest in list do
++		table.insert(out, { id = quest.id, progress = done[quest.id] or 0 })
++	end
++	return out
++end
++local function sync(done: any)
++	hear("ProgressionSynced", {
++		xp = 900, level = 2, into = 200, cost = 800, scrip = 25, passTier = 0, degraded = false,
++		quests = rows(Progression.questsForDay(20000), done), weekly = rows(Progression.questsForWeek(2850), {}), login = { day = 1, streak = 1, pending = false, dollars = 100, scrip = 5 },
++		day = 20000, week = 2850, lifetime = lifetime,
++	})
++end
++sync({ firstmatch = 1 })
++run(1)
++
++local function find(gui: any, text: string): any
++	for _, screen in gui:GetChildren() do
++		if screen:IsA("ScreenGui") then
++			for _, each in words(screen) do
++				if string.find(each.object.Text, text, 1, true) then
++					return each.object
++				end
++			end
++		end
++	end
++	return nil
++end
++local function anywhere(root: any, text: string): any
++	for _, each in root:GetDescendants() do
++		if each:IsA("TextLabel") and string.find(each.Text, text, 1, true) then
++			return each
++		end
++	end
++	return nil
++end
++local function whole(gui: any, tag: string)
++	for _, each in spills(gui) do
++		fail("%s: '%s' takes %.0f x %.0f and has %.0f x %.0f", tag, each.text, each.wide, each.high, each.room, each.tall)
++	end
++end
++
++-- ── CAREER ──────────────────────────────────────────────────────────────────
++local Career = Registry.find("CareerController")
++local gui = playerGui.FL_Career
++Career:open()
++run(1.5)
++expect(Career:isOpen(), "CAREER is open")
++expect(anywhere(gui, "First match of the day") ~= nil, "the first match is one of the day's orders")
++expect(anywhere(gui, "Win a round") ~= nil or anywhere(gui, "irst win") ~= nil, "and so is the first win")
++whole(gui, "career")
++checkFingers(gui, "career", { Close = "as it has always been" })
++SHOT("career")
++
++local first, week = anywhere(gui, "First match of the day"), anywhere(gui, "THIS WEEK")
++local list = first and first:FindFirstAncestorWhichIsA("ScrollingFrame")
++expect(list ~= nil and week ~= nil, "the orders are in a list that scrolls")
++if list and week then
++	if not DEVICE.pad and list.AbsoluteCanvasSize.Y > list.AbsoluteSize.Y + 2 then
++		local size = list.AbsoluteSize
++		for _ = 1, 6 do
++			drag(list, 0, -size.Y * 0.6, 0.25)
++			run(0.6)
++		end
++		expect(list.CanvasPosition.Y > 0, "a thumb moves it")
++	end
++	run(0.5)
++	SHOT("career_week")
++	local top, bottom = list.AbsolutePosition.Y, list.AbsolutePosition.Y + list.AbsoluteSize.Y
++	local last
++	for _, each in list:GetDescendants() do
++		if each:IsA("TextLabel") and each.Name == "Text" and (not last or each.AbsolutePosition.Y > last.AbsolutePosition.Y) then
++			last = each
++		end
++	end
++	if not DEVICE.pad then
++		expect(last.AbsolutePosition.Y + last.AbsoluteSize.Y <= bottom + 1 and last.AbsolutePosition.Y >= top - 1, "the last order can be read (%s)", last.Text)
++	end
++end
++
++if not anywhere(gui, "OF 145 MARKS") or not shown(anywhere(gui, "WAVES SURVIVED")) then
++	tap(anywhere(gui, "SERVICE RECORD").Parent)
++	run(1)
++end
++for _, text in { "WAVES SURVIVED", "FURTHEST CAMPAIGN WAVE", "LONGEST SURVIVED", "EVERY MAN MATCHES", "EVERY MAN WINS" } do
++	expect(anywhere(gui, text) ~= nil, "the record has a row for %s", text)
++end
++expect(anywhere(gui, "4:22") ~= nil, "the longest round is written as a time")
++whole(gui, "record")
++SHOT("record")
++local row = anywhere(gui, "LONGEST SURVIVED")
++local rows = row and row:FindFirstAncestorWhichIsA("ScrollingFrame")
++if rows and not DEVICE.pad then
++	for _ = 1, 12 do
++		drag(rows, 0, -rows.AbsoluteSize.Y * 0.6, 0.25)
++		run(0.4)
++		if row.AbsolutePosition.Y < rows.AbsolutePosition.Y + rows.AbsoluteSize.Y - 40 then
++			break
++		end
++	end
++	SHOT("record_bests")
++end
++Career:close()
++run(0.6)
++
++-- ── the card after a first round ────────────────────────────────────────────
++hear("ShowTour", "Paid")
++run(2.5)
++local card = find(playerGui, "YOUR FIRST MATCH")
++expect(card ~= nil, "the card names what the first match paid")
++if card then
++	local spot = card:FindFirstAncestorWhichIsA("ScreenGui")
++	whole(spot, "paid")
++	checkGlass(spot, "paid", { Dark1 = "the dark", Dark2 = "the dark", Dark3 = "the dark", Dark4 = "the dark" })
++	SHOT("paid")
++end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/first_round.luau two/first/tree/tests/rig/scenes/first_round.luau
+--- ground2/tests/rig/scenes/first_round.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/first/tree/tests/rig/scenes/first_round.luau	2026-12-28 06:07:18.825463032 +0000
+@@ -0,0 +1,59 @@
++--[[
++	first_round — the notice about what somebody starts with, over the HUD of a round that begins, with both things in
++	their slots; and the award of a first match after it.
++]]
++
++local PA, GA = require(moduleAt("shared/Net/Attributes")).Player, require(moduleAt("shared/Net/Attributes")).Game
++local function said(text: string): any
++	for _, screen in playerGui:GetChildren() do
++		if screen:IsA("ScreenGui") then
++			for _, each in words(screen) do
++				if string.find(each.object.Text, text, 1, true) then
++					return each
++				end
++			end
++		end
++	end
++	return nil
++end
++round({ wave = 1 })
++run(2)
++hear("Notice", { text = "A MEDKIT AND PILLS TO START WITH", tone = "Good" })
++run(0.8)
++local notice = said("TO START WITH")
++expect(notice ~= nil, "the notice is up")
++if notice then
++	expect(not (notice.set and notice.set.cut), "and whole")
++	checkGlass(notice.object:FindFirstAncestorWhichIsA("ScreenGui"), "notice")
++end
++SHOT("notice")
++
++workspace:SetAttribute(GA.WavePhase, "Over")
++workspace:SetAttribute(GA.RoundState, "TeamWipe")
++hear("RoundPayout", { kills = 214, bonus = 1015, waves = 4, victory = false, total = 1229, balance = 3729, first = 750 })
++hear("RoundEnded", {
++	outcome = "TeamWipe",
++	waveReached = 4,
++	elapsed = 262,
++	scores = { [me.Name] = { state = "Dead", alive = false, incaps = 1, kills = 31, headshots = 6, revives = 1, damage = 3100 } },
++})
++hear("ProgressionAwarded", {
++	kind = "Round", xp = 593, scrip = 11, levels = 1, level = 2, quests = {}, weekly = {},
++	bonuses = { { id = "firstmatch", xp = 150 } },
++})
++local seen
++for _ = 1, 40 do
++	run(0.5)
++	seen = said("FIRST MATCH") or said("1ST MATCH")
++	if seen then
++		break
++	end
++end
++expect(seen, "the award names the first match")
++if seen then
++	run(0.8)
++	SHOT("award")
++	for _, over in spills(seen.object:FindFirstAncestorWhichIsA("ScreenGui")) do
++		fail("award: '%s' takes %.0f x %.0f and has %.0f x %.0f", over.text, over.wide, over.high, over.room, over.tall)
++	end
++end

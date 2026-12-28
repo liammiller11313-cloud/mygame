@@ -1,0 +1,708 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/client/UI/PromptController.lua two/finds/tree/src/client/UI/PromptController.lua
+--- ground3/src/client/UI/PromptController.lua	2026-12-28 05:54:32.466275190 +0000
++++ two/finds/tree/src/client/UI/PromptController.lua	2026-12-28 06:09:20.059020782 +0000
+@@ -812,8 +812,10 @@
+ 		     and with nothing on it there is nothing to take. ]]
+ 		local slot, itemId = node:GetAttribute(PICKUP.Slot), node:GetAttribute(PICKUP.ItemId)
+ 		if slot ~= nil and itemId ~= nil then
+-			local name = CalloutConfig.itemName(tostring(itemId))
+-			return node, "TAKE", name, false, COLOR.TextPrimary, losesFor(slot)
++			local color = if node:GetAttribute(PICKUP.Gold) == true
++				then COLOR.AccentBright
++				else COLOR.TextPrimary
++			return node, "TAKE", CalloutConfig.pickupName(node), false, color, losesFor(slot)
+ 		end
+ 		--[[
+ 			An enchantment book, dropped by a boss.
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Director/ItemPlacer.lua two/finds/tree/src/server/Director/ItemPlacer.lua
+--- ground3/src/server/Director/ItemPlacer.lua	2026-12-28 05:43:49.034943197 +0000
++++ two/finds/tree/src/server/Director/ItemPlacer.lua	2026-12-28 06:08:13.865444163 +0000
+@@ -370,8 +370,11 @@
+ 	The attributes written here are the entire pickup contract: SurvivorService
+ 	recognises a pickup by `FL_Slot` alone, and InventoryService reads the id and
+ 	the ammo off the model when someone takes it.
++
++	`text` is what is on a gun, as a line (Util/GunBuild): the golden one has its paint by it. Everything the
++	Director puts out is as the factory made it.
+ ]]
+-function ItemPlacer:spawnPickup(slot: string, itemId: string, position: Vector3): Model?
++function ItemPlacer:spawnPickup(slot: string, itemId: string, position: Vector3, text: string?): Model?
+ 	if typeof(slot) ~= "string" or Enums.Slot[slot] == nil then
+ 		warnOnce("slot:" .. tostring(slot), string.format("spawnPickup: %q is not a slot", tostring(slot)))
+ 		return nil
+@@ -386,7 +389,7 @@
+ 		return nil
+ 	end
+ 
+-	local ok, model = pcall(factory.buildPickup, factory, slot, itemId)
++	local ok, model = pcall(factory.buildPickup, factory, slot, itemId, text)
+ 	if not ok or typeof(model) ~= "Instance" or not model:IsA("Model") then
+ 		warnOnce(
+ 			"build:" .. slot .. ":" .. itemId,
+@@ -403,6 +406,9 @@
+ 	if weapon then
+ 		model:SetAttribute(Attributes.Pickup.Ammo, weapon.magSize)
+ 		model:SetAttribute(Attributes.Pickup.Reserve, weapon.reserveMax)
++		if text and text ~= "" then
++			model:SetAttribute(Attributes.Pickup.Build, text)
++		end
+ 	end
+ 
+ 	local _, size = model:GetBoundingBox()
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Round/FindService.lua two/finds/tree/src/server/Round/FindService.lua
+--- ground3/src/server/Round/FindService.lua	2026-12-28 05:54:32.467931821 +0000
++++ two/finds/tree/src/server/Round/FindService.lua	2026-12-28 06:09:19.235020733 +0000
+@@ -1,17 +1,448 @@
+---!strict
++--!nonstrict
+ --[[
+-	FindService — what is found in a Classic round.
++	FindService — what is found in a Classic round, and who found it.
+ 
+-	(Its place in the boot list. What it does is in Config/ClassicConfig and comes with it.)
++	Two things, and both are words more than anything else (Config/ClassicConfig.Finds has the numbers):
++
++	  THE LOOT ROOM'S GUN   There is one, and it took the whole team to get to it. Whoever takes it is named to
++	                        everybody, once a round. A second pair of hands it is dropped for is no news.
++
++	  THE GOLDEN GUN        In one round out of four somebody has left a gun in gold on one of the map's item pads.
++	                        It is laid out in the break after wave 6 (after 9, when no pad was free the first time),
++	                        far enough from the team to be a walk, and the radio says so. First to press has it, full,
++	                        with one of the enchantments a boss drops on it, and everybody reads who that was.
++
++	── WHAT THE GOLDEN GUN IS ──────────────────────────────────────────────────
++	A look. It shoots as any other gun of its kind, and what is on it the next boss would have dropped as well. The
++	gold is the workbench's own (Shared/Util/GunPaint): a picture where the owner has imported Gold-1.glb, polished
++	metal where not, and it needs a gun with pieces that paint goes on, so one that has none is only laid out when
++	there is no other. It is the round's: an ordinary pickup with a line of a build on it, which goes with whoever
++	carries it, lies there in gold when it is dropped, and never comes near a profile.
++
++	── WHERE IT LIES ───────────────────────────────────────────────────────────
++	On a pad of the map's own, where a restock would lay a medkit, and nowhere else: whoever built the map chose
++	that spot, so it is in no wall and under no floor, and nothing has to be looked for with rays. The pad is
++	claimed for as long as it lies there. With no pad free at the right distance there is no golden gun, and
++	nobody is told that there was going to be one.
++
++	Classic only. In EVERY MAN FOR THEMSELVES and in Versus a gun counts against players, and in Campaign the
++	road has its own things to find.
+ ]]
+ 
++local CollectionService = game:GetService("CollectionService")
++local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local AudioConfig = require(Shared.Config.AudioConfig)
++local CalloutConfig = require(Shared.Config.CalloutConfig)
++local ClassicConfig = require(Shared.Config.ClassicConfig)
++local EnchantConfig = require(Shared.Config.EnchantConfig)
++local Enums = require(Shared.Enums)
++local GunBuild = require(Shared.Util.GunBuild)
++local GunPaint = require(Shared.Util.GunPaint)
++local PuzzleConfig = require(Shared.Config.PuzzleConfig)
++local RaycastUtil = require(Shared.Util.RaycastUtil)
++local Registry = require(Shared.Util.Registry)
++local Remotes = require(Shared.Net.Remotes)
++local RigUtil = require(Shared.Util.RigUtil)
++local Trove = require(Shared.Util.Trove)
++local WeaponConfig = require(Shared.Config.WeaponConfig)
++
++local Support = require(script.Parent.Parent.Events.Support)
++
++local GA = Attributes.Game
++
++local PAD_TAG = "FL_ItemSpawn"
++local PAINT = "Gold"
+ 
+-local Registry = require(ReplicatedStorage:WaitForChild("Shared").Util.Registry)
++--[[ What the radio says once the break has gone quiet, by how far the walk is. It names no place: the pads
++     have no names a player would know. ]]
++local SAY = "Somebody left something gold out there. %s"
++local CLOSE, CLOSE_WORDS, FAR_WORDS = 90, "Not far from here.", "It's a bit of a walk."
++local SAY_SECONDS = 3.2
++-- It waits for the captions of the break to be read, and no longer than this, in looks of so many seconds.
++local LOOK, LOOKS = 0.5, 16
++
++--[[ The gleam: warmer and wider than what every pickup has under it, and a few sparks that rise, so that it is
++     seen from across a street and still has to be looked for. ]]
++local GOLD = Color3.fromRGB(255, 204, 92)
++local GLEAM_RANGE, GLEAM_BRIGHT = 16, 2.2
++local SPARK_TEXTURE = "rbxasset://textures/particles/sparkles_main.dds"
++local SPARKS = 5
++
++-- For Gold:here, the test switch: so far in front of the survivor.
++local AHEAD = 8
++
++-- The guns of the loot rooms. There is one of each, and it lies nowhere else.
++local PRIZES: { [string]: boolean } = {}
++for _, puzzle in PuzzleConfig.Puzzles do
++	local weapon = puzzle.loot and puzzle.loot.weapon
++	if weapon then
++		PRIZES[weapon.itemId] = true
++	end
++end
++
++type Gold = { model: Model, pad: BasePart?, itemId: string, enchantId: string }
+ 
+ local FindService = {}
+ 
+-function FindService:start() end
++local serviceTrove = Trove.new()
++-- Its own stream, as EnchantService has: nothing else that rolls may change who finds what.
++local random = Random.new()
++
++-- The one that lies there now, whether this round has one at all (nil: not asked yet), and the loot room's news.
++local gold: Gold? = nil
++local wanted: boolean? = nil
++local prizeTold = false
++-- Counted up with every one that is laid out or cleared away, for the line that waits its turn.
++local turn = 0
++
++-- ── telling it ──────────────────────────────────────────────────────────────
++
++-- `mine` to whoever has it and `theirs` to everybody else, on the line for what just happened.
++local function tell(player: Player, mine: string, theirs: string)
++	for _, other in Players:GetPlayers() do
++		Remotes.Event.Notice:FireClient(
++			other,
++			{ text = if other == player then mine else theirs, tone = "Good" }
++		)
++	end
++end
++
++local function chime()
++	local audio = Registry.find("AudioService")
++	if audio and typeof(audio.playForPlayer) == "function" then
++		for _, player in Players:GetPlayers() do
++			audio:playForPlayer(player, AudioConfig.UI.Found)
++		end
++	end
++end
++
++--[[ The radio, when the break's own lines have been read: "Wave 6 down" and what else there is come first. It
++     is not said at all when the gun is gone by then. ]]
++local function sayWhere(distance: number)
++	local mine = turn
++	task.spawn(function()
++		local looks = 0
++		while looks < LOOKS do
++			task.wait(LOOK)
++			if mine ~= turn or not gold then
++				return
++			end
++			if Workspace:GetAttribute(GA.Paused) ~= true then
++				looks += 1
++				local round = Registry.find("RoundService")
++				if not round or typeof(round.captionLeft) ~= "function" or round:captionLeft() <= 0 then
++					break
++				end
++			end
++		end
++		local centre = Support.teamCentre()
++		if centre then
++			Support.play("Radio", centre)
++		end
++		Support.say(
++			"RADIO",
++			string.format(SAY, if distance < CLOSE then CLOSE_WORDS else FAR_WORDS),
++			SAY_SECONDS
++		)
++	end)
++end
++
++-- ── the golden gun ──────────────────────────────────────────────────────────
++
++--[[ Whether gold would be seen on this gun: it needs a piece that paint goes on. A copy of it is looked at,
++     and thrown away again. ]]
++local function takesGold(factory: any, itemId: string): boolean
++	local ok, model = pcall(factory.buildWeaponModel, factory, itemId)
++	if not ok or typeof(model) ~= "Instance" then
++		return false
++	end
++	local found = false
++	for _, part in model:GetDescendants() do
++		if part:IsA("MeshPart") and GunPaint.takes(itemId, part.Name, PAINT) then
++			found = true
++			break
++		end
++	end
++	model:Destroy()
++	return found
++end
++
++-- One of ClassicConfig.Finds.Guns, by lot, and one that shows the gold before one that does not.
++local function drawGun(): string?
++	local factory = Registry.find("PlaceholderFactory")
++	local left = {}
++	for _, id in ClassicConfig.Finds.Guns do
++		if WeaponConfig.get(id) then
++			table.insert(left, id)
++		end
++	end
++	local spare: string? = nil
++	while #left > 0 do
++		local id = table.remove(left, random:NextInteger(1, #left)) :: string
++		if factory and takesGold(factory, id) then
++			return id
++		end
++		spare = spare or id
++	end
++	return spare
++end
++
++local function gleam(model: Model)
++	local root = model.PrimaryPart
++	if not root then
++		return
++	end
++	local light = root:FindFirstChildWhichIsA("PointLight")
++	if light then
++		light.Color = GOLD
++		light.Range = GLEAM_RANGE
++		light.Brightness = GLEAM_BRIGHT
++	end
++	local marker = model:FindFirstChild("Marker")
++	if marker and marker:IsA("BasePart") then
++		marker.Color = GOLD
++	end
++	local sparks = Instance.new("ParticleEmitter")
++	sparks.Name = "Gleam"
++	sparks.Texture = SPARK_TEXTURE
++	sparks.Color = ColorSequence.new(GOLD)
++	sparks.LightEmission = 0.8
++	sparks.Size = NumberSequence.new(0.35, 0)
++	sparks.Transparency = NumberSequence.new(0.2, 1)
++	sparks.Lifetime = NumberRange.new(1.2, 2.2)
++	sparks.Speed = NumberRange.new(0.8, 1.8)
++	sparks.SpreadAngle = Vector2.new(50, 50)
++	sparks.EmissionDirection = Enum.NormalId.Top
++	sparks.Rate = SPARKS
++	sparks.Parent = root
++end
++
++-- Whatever of it still lies there, gone, and its pad given back.
++local function clearGold()
++	turn += 1
++	local old = gold
++	gold = nil
++	if not old then
++		return
++	end
++	local placer = Registry.find("ItemPlacer")
++	if old.pad and placer then
++		placer:releasePad(old.pad)
++	end
++	if old.model.Parent then
++		old.model:Destroy()
++	end
++end
++
++-- Puts one down on `at`, a point on the ground or the top of `pad`.
++local function lay(at: Vector3, pad: BasePart?): Gold?
++	local placer = Registry.find("ItemPlacer")
++	local itemId = drawGun()
++	local weapon = itemId and WeaponConfig.get(itemId)
++	if not placer or not itemId or not weapon then
++		return nil
++	end
++	local model = placer:spawnPickup(weapon.slot, itemId, at, GunBuild.encode(itemId, { paint = PAINT }))
++	if not model then
++		return nil
++	end
++	clearGold()
++	model:SetAttribute(Attributes.Pickup.Gold, true)
++	gleam(model)
++	if pad then
++		placer:reservePad(pad)
++	end
++	local fresh: Gold = {
++		model = model,
++		pad = pad,
++		itemId = itemId,
++		enchantId = EnchantConfig.All[random:NextInteger(1, #EnchantConfig.All)],
++	}
++	gold = fresh
++	return fresh
++end
++
++--[[ A free pad of the map's own that is `Near` to `Far` from whoever of the team is nearest to it, and how far
++     that is. Nil when there is none, which a small map late in a round may well say. ]]
++local function choosePad(): (BasePart?, number)
++	local maps = Registry.find("MapService")
++	local placer = Registry.find("ItemPlacer")
++	local survivors = Registry.find("SurvivorService")
++	local root = maps and typeof(maps.getCurrentRoot) == "function" and maps:getCurrentRoot()
++	if not root or not placer or not survivors then
++		return nil, 0
++	end
++	local team: { Vector3 } = {}
++	for _, character in survivors:getSurvivorCharacters() do
++		local body = RigUtil.getRoot(character)
++		if body then
++			table.insert(team, body.Position)
++		end
++	end
++	local pads: { { pad: BasePart, away: number } } = {}
++	for _, pad in CollectionService:GetTagged(PAD_TAG) do
++		if not pad:IsA("BasePart") or not pad:IsDescendantOf(root) or not placer:isPadFree(pad) then
++			continue
++		end
++		local away = math.huge
++		for _, at in team do
++			away = math.min(away, (at - pad.Position).Magnitude)
++		end
++		if away >= ClassicConfig.Finds.Near and away <= ClassicConfig.Finds.Far then
++			table.insert(pads, { pad = pad, away = away })
++		end
++	end
++	if #pads == 0 then
++		return nil, 0
++	end
++	local one = pads[random:NextInteger(1, #pads)]
++	return one.pad, one.away
++end
++
++local function layOnPad(): (Gold?, number)
++	local pad, away = choosePad()
++	if not pad then
++		return nil, 0
++	end
++	-- The pad's top, so that a gun on a table is on the table.
++	local one = lay(pad.Position + Vector3.new(0, pad.Size.Y * 0.5, 0), pad)
++	if one then
++		sayWhere(away)
++	end
++	return one, away
++end
++
++-- The break after a wave. The lot is drawn once a round; a second break is only for want of a place in the first.
++local function onBreak(wave: number)
++	if not ClassicConfig.isOn("Finds") or not table.find(ClassicConfig.Finds.GoldAfter, wave) then
++		return
++	end
++	if wanted == nil then
++		wanted = random:NextNumber() < ClassicConfig.Finds.GoldChance
++	end
++	if wanted and layOnPad() then
++		wanted = false
++	end
++end
++
++-- ── somebody has it ─────────────────────────────────────────────────────────
++
++local function onPickedUp(player: Player, slot: string, itemId: string, model: Instance)
++	local one = gold
++	if one and model == one.model then
++		-- (The model is InventoryService's to destroy, and is gone after this.)
++		local enchant = EnchantConfig.get(one.enchantId)
++		clearGold()
++		local enchants = Registry.find("EnchantService")
++		-- It says no when it cannot. Then the gun is gold, and that is all.
++		local on = enchants ~= nil and enchants:apply(player, slot, one.enchantId) == true
++		local name = CalloutConfig.itemName(itemId)
++		tell(
++			player,
++			"YOU FOUND THE GOLD " .. name .. (if on and enchant then "  ·  " .. enchant.displayName else ""),
++			string.format("%s FOUND THE GOLD %s", player.DisplayName, name)
++		)
++		chime()
++		return
++	end
++	if prizeTold or not PRIZES[itemId] or not ClassicConfig.isOn("Finds") then
++		return
++	end
++	prizeTold = true
++	local name = CalloutConfig.itemName(itemId)
++	tell(
++		player,
++		string.format("THE %s IS YOURS", name),
++		string.format("%s HAS THE %s", player.DisplayName, name)
++	)
++end
++
++local function forgetRound()
++	clearGold()
++	wanted = nil
++	prizeTold = false
++end
++
++-- ── Studio's way to see it ──────────────────────────────────────────────────
++
++--[[ TestSwitches: Gold lays one out now, on a pad and with the radio, as a break would, whatever the lot says;
++     Gold:here puts it in front of the first survivor instead, for a picture. ]]
++function FindService:test(_key: string, argument: string?): (string, string)
++	if
++		not ClassicConfig.isOn("Finds")
++		or Workspace:GetAttribute(GA.RoundState) ~= Enums.RoundState.InProgress
++	then
++		return "refused", "the golden gun is Classic's, in a round that is running"
++	end
++	if gold then
++		return "refused", string.format("the %s lies there already", CalloutConfig.pickupName(gold.model))
++	end
++	local one: Gold?, where: string = nil, ""
++	if string.lower(argument or "") == "here" then
++		local survivors = Registry.find("SurvivorService")
++		local first = survivors and survivors:getAliveSurvivors()[1]
++		local root = first and first.Character and RigUtil.getRoot(first.Character)
++		local at = root
++			and RaycastUtil.groundAt(root.Position + root.CFrame.LookVector * AHEAD, 12, { first.Character })
++		if not at then
++			return "refused", "nobody is up, or there is no floor in front of them"
++		end
++		one, where = lay(at), "in front of " .. first.Name
++	else
++		local fresh, away = layOnPad()
++		one, where = fresh, string.format("on an item pad %d studs from the nearest survivor", away)
++	end
++	if not one then
++		return "refused",
++			string.format(
++				"no free item pad between %d and %d studs from the team (Gold:here needs none)",
++				ClassicConfig.Finds.Near,
++				ClassicConfig.Finds.Far
++			)
++	end
++	-- And no second one from the lot in the same round.
++	wanted = false
++	return "done",
++		string.format(
++			"a %s lies %s, with %s on it",
++			CalloutConfig.pickupName(one.model),
++			where,
++			one.enchantId
++		)
++end
++
++-- ── lifecycle ───────────────────────────────────────────────────────────────
++
++function FindService:start()
++	local inventory = Registry.find("InventoryService")
++	if inventory and inventory.pickedUp then
++		serviceTrove:add(inventory.pickedUp:connect(onPickedUp))
++	end
++	local round = Registry.find("RoundService")
++	if round then
++		serviceTrove:add(round.phaseChanged:connect(function(isBreather: boolean, wave: number)
++			if isBreather then
++				onBreak(wave)
++			end
++		end))
++		serviceTrove:add(round.roundEnded:connect(forgetRound))
++	end
++	-- The pads go with their map, and what lies on them stands in Workspace.
++	local maps = Registry.find("MapService")
++	if maps and maps.mapChanged then
++		serviceTrove:add(maps.mapChanged:connect(forgetRound))
++	end
++end
++
++function FindService:destroy()
++	forgetRound()
++	serviceTrove:destroy()
++end
+ 
+ Registry.register("FindService", FindService)
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Round/StatsService.lua two/finds/tree/src/server/Round/StatsService.lua
+--- ground3/src/server/Round/StatsService.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/finds/tree/src/server/Round/StatsService.lua	2026-12-28 06:09:19.387020742 +0000
+@@ -25,6 +25,7 @@
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
+ local Attributes = require(Shared.Net.Attributes)
++local ClassicConfig = require(Shared.Config.ClassicConfig)
+ local Enums = require(Shared.Enums)
+ local GameModeConfig = require(Shared.Config.GameModeConfig)
+ local InfectedConfig = require(Shared.Config.InfectedConfig)
+@@ -82,12 +83,20 @@
+ type Held = { row: { [string]: number }, weapons: { [string]: number }? }
+ local away: { [number]: Held } = {}
+ 
++--[[ Kills in a row, as the count beside the crosshair has them: how many, and when the last was, on a
++     clock of this file's own that stands still while a solo player has the game paused. What a round
++     keeps of it is the longest, `bestRun` in the row. ]]
++local runs: { [Player]: { count: number, at: number } } = {}
++local runClock = 0
++
+ -- When each player was last pulled up from a ledge and it counted. See LEDGE_CREDIT_GAP.
+ local lastPull: { [Player]: number } = {}
+ 
+ local function blank(): { [string]: number }
+ 	return {
+ 		kills = 0,
++		-- The most of them in a row, no two further apart than ClassicConfig.Runs.Window.
++		bestRun = 0,
+ 		specialKills = 0,
+ 		bossKills = 0,
+ 		headshots = 0,
+@@ -306,6 +315,31 @@
+ 	end
+ end
+ 
++--[[ One more kill in a row, or the first of a new one. The longest is noted in every mode, and a survivor
++     says it aloud in Classic only, each of ClassicConfig.Runs.Shout once a run. VoiceService has the last
++     word on whether anybody hears it. ]]
++local function countRun(player: Player)
++	if player.Parent == nil then
++		return
++	end
++	local run = runs[player]
++	if not run then
++		run = { count = 0, at = -math.huge }
++		runs[player] = run
++	end
++	run.count = if runClock - run.at <= ClassicConfig.Runs.Window then run.count + 1 else 1
++	run.at = runClock
++	local record = recordFor(player)
++	record.bestRun = math.max(record.bestRun or 0, run.count)
++	local step = table.find(ClassicConfig.Runs.Shout, run.count)
++	if step and ClassicConfig.isOn("Runs") then
++		local voice = Registry.find("VoiceService")
++		if voice and typeof(voice.note) == "function" then
++			voice:note(if step == 1 then "Run" else "LongRun", player)
++		end
++	end
++end
++
+ --[[ Counters another service credits, for what no combat signal says:
+      Campaign's "lights", one for every survivor standing in a light tower's
+      ring when it first comes on; "heals", one for a medkit used on a teammate;
+@@ -444,6 +478,7 @@
+ 	table.clear(weaponKills)
+ 	table.clear(since)
+ 	table.clear(away)
++	table.clear(runs)
+ 	waveNow = 0
+ 	for _, player in Players:GetPlayers() do
+ 		recordFor(player)
+@@ -519,6 +554,7 @@
+ 				return
+ 			end
+ 			bump(attacker, "kills", 1)
++			countRun(attacker)
+ 			if ctx.region == Enums.HitRegion.Head then
+ 				bump(attacker, "headshots", 1)
+ 			end
+@@ -736,7 +772,8 @@
+ 		end
+ 		local row = recordFor(player)
+ 		for key, value in held.row do
+-			row[key] = (row[key] or 0) + value
++			-- (The longest of two runs, and never the sum of them.)
++			row[key] = if key == "bestRun" then math.max(row[key] or 0, value) else (row[key] or 0) + value
+ 		end
+ 		publishKills(player)
+ 		local guns = weaponKills[player] or {}
+@@ -792,9 +829,13 @@
+ 		weaponKills[player] = nil
+ 		since[player] = nil
+ 		lastPull[player] = nil
++		runs[player] = nil
+ 	end)
+ 
+ 	serviceTrove:connect(RunService.Heartbeat, function(dt)
++		if Workspace:GetAttribute(Attributes.Game.Paused) ~= true then
++			runClock += dt
++		end
+ 		accumulator += dt
+ 		if accumulator < BROADCAST_INTERVAL then
+ 			return
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Survivors/InventoryService.lua two/finds/tree/src/server/Survivors/InventoryService.lua
+--- ground3/src/server/Survivors/InventoryService.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/finds/tree/src/server/Survivors/InventoryService.lua	2026-12-28 06:08:13.873536773 +0000
+@@ -1194,8 +1194,8 @@
+ 	--[[ A loot room's gun comes up into the hands: whoever went through four clues for it wants to
+ 	     hold it, and was left holding a pistol. Never over something they are in the middle of, and
+ 	     any other gun off the floor still goes to its slot and no further. Asked before the old
+-	     gun is dropped, which would end a reload of it. ]]
+-	local comesUp = PRIZES[itemId] == true
++	     gun is dropped, which would end a reload of it. So does the golden one (Round/FindService). ]]
++	local comesUp = (PRIZES[itemId] == true or model:GetAttribute(PICKUP.Gold) == true)
+ 		and not drops[model]
+ 		and not record.reload
+ 		and not record.use
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/shared/Config/AudioConfig.lua two/finds/tree/src/shared/Config/AudioConfig.lua
+--- ground3/src/shared/Config/AudioConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/finds/tree/src/shared/Config/AudioConfig.lua	2026-12-28 06:08:13.880157593 +0000
+@@ -1963,6 +1963,11 @@
+ 		sound(ID.PanelSolved, 0.5, 0.86, 0.90, 30, 4)
+ 	),
+ 	InLight = sound(ID.PanelSolved, 0.45, 1.28, 1.32, 30, 3),
++	-- Somebody has the golden gun of the round: the same chime, a third higher.
++	Found = instead(
++		trimmed(sound(ID.SoftChime, 0.5, 1.24, 1.26, 30, 4), 2.2, 0.8),
++		sound(ID.PanelSolved, 0.45, 1.4, 1.44, 30, 4)
++	),
+ 
+ 	--[[ A drawer of the gunsmith's bench, out and in again: one recording, quicker and shorter for the way
+ 	     back. Behind it wood on wood, low for the one that comes out. ]]
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/shared/Config/CalloutConfig.lua two/finds/tree/src/shared/Config/CalloutConfig.lua
+--- ground3/src/shared/Config/CalloutConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/finds/tree/src/shared/Config/CalloutConfig.lua	2026-12-28 06:08:13.822907642 +0000
+@@ -246,6 +246,29 @@
+ 		alone = true,
+ 		lines = { "Here they come!", "Get ready!", "They're coming!" },
+ 	}),
++	--[[ So many kills in a row (ClassicConfig.Runs, StatsService): the first of its numbers, and the second.
++	     Two moments and not one, or the wait after 25 would swallow the 50 that comes half a minute behind
++	     it. The words say how many, so they go with those numbers. ]]
++	table.freeze({
++		key = "Run",
++		rank = 2,
++		self = 60,
++		team = 20,
++		stale = 3,
++		quiet = 4,
++		alone = true,
++		lines = { "Twenty-five! Who is counting?", "That's twenty-five!", "Twenty-five in a row!" },
++	}),
++	table.freeze({
++		key = "LongRun",
++		rank = 2,
++		self = 60,
++		team = 20,
++		stale = 3,
++		quiet = 4,
++		alone = true,
++		lines = { "Fifty! Somebody write that down!", "Fifty in a row!", "That's fifty. Keep them coming!" },
++	}),
+ 	-- Hurt, with somebody near who carries a medkit. `about` is who.
+ 	table.freeze({
+ 		key = "Medkit",
+@@ -407,6 +430,12 @@
+ 	return string.upper(spaced)
+ end
+ 
++-- And one that lies there: the same, or "GOLD M4A1" for the golden gun of a Classic round (Round/FindService).
++function CalloutConfig.pickupName(node: Instance): string
++	local name = CalloutConfig.itemName(tostring(node:GetAttribute(PICKUP.ItemId)))
++	return if node:GetAttribute(PICKUP.Gold) == true then "GOLD " .. name else name
++end
++
+ -- What a boss's book is called, "EMBER BOOK", or "BOOK" for one with nothing in it.
+ function CalloutConfig.bookName(enchantId: any): string
+ 	local enchant = EnchantConfig.get(enchantId)
+@@ -560,7 +589,7 @@
+ 	     and with nothing on it, it is a shelf. ]]
+ 	local slot, itemId = node:GetAttribute(PICKUP.Slot), node:GetAttribute(PICKUP.ItemId)
+ 	if slot ~= nil and itemId ~= nil then
+-		local name = CalloutConfig.itemName(tostring(itemId))
++		local name = CalloutConfig.pickupName(node)
+ 		return described(KIND.Item, name, node, SLOT_GLYPH[tostring(slot)])
+ 	end
+ 	if CollectionService:HasTag(node, Attributes.WallyTag) then
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/shared/Net/Attributes.lua two/finds/tree/src/shared/Net/Attributes.lua
+--- ground3/src/shared/Net/Attributes.lua	2026-12-28 05:47:07.061545510 +0000
++++ two/finds/tree/src/shared/Net/Attributes.lua	2026-12-28 06:08:13.853648801 +0000
+@@ -474,6 +474,8 @@
+ 	-- What was on a gun somebody dropped, and the name on it: whoever picks it up has both.
+ 	Build = "FL_Build", -- string, as Attributes.Loadout.PrimaryBuild
+ 	Tag = "FL_Tag", -- string
++	-- On the one golden gun of a Classic round for as long as nobody has had it (Round/FindService).
++	Gold = "FL_Gold", -- boolean
+ 	--[[ On the ones nobody supplied a model for, which the game builds itself: the
+ 	     items in Assets/PickupModels and a gun of its own. Two things on a client
+ 	     go by it. The outline lies lightly over them (Effects/OutlineController),

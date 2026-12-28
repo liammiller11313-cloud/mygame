@@ -34,7 +34,11 @@ return {
 		end, 90, "the second wave is on")
 		S.wait(1)
 		S.expect(ben.get("Player", "Deaths") == 1, "Ben has %s deaths", tostring(ben.get("Player", "Deaths")))
-		S.expect(ben.get("Player", "IncapCount") == 1, "Ben has %s falls", tostring(ben.get("Player", "IncapCount")))
+		S.expect(
+			ben.get("Player", "IncapCount") == 1,
+			"Ben has %s falls",
+			tostring(ben.get("Player", "IncapCount"))
+		)
 		local id = ben.userId
 		S.leave(ben)
 		cat.fire("LeaveMatch")
@@ -66,7 +70,11 @@ return {
 		)
 		S.expect(S.attr(GA.WavePhase) == "Breather", "he came in the %s", tostring(S.attr(GA.WavePhase)))
 		S.expect(ben.get("Player", "Deaths") == 1, "his deaths are %s", tostring(ben.get("Player", "Deaths")))
-		S.expect(ben.get("Player", "IncapCount") == 1, "his falls are %s", tostring(ben.get("Player", "IncapCount")))
+		S.expect(
+			ben.get("Player", "IncapCount") == 1,
+			"his falls are %s",
+			tostring(ben.get("Player", "IncapCount"))
+		)
 		S.expect(
 			math.abs((ben.get("Player", "Health") or 0) - Classic.RespawnHealth) <= 1,
 			"he came back with %s health",

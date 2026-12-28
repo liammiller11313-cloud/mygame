@@ -26,9 +26,9 @@ return {
 		if not tank then
 			return
 		end
-		S.expect(S.till(function()
+		S.till(function()
 			return S.attr("FL_TankActive") == true
-		end, 5, "the round knows that a Tank is on") ~= nil)
+		end, 5, "the round knows that a Tank is on")
 		local full = tank:GetAttribute("FL_MaxHealth") or 0
 		S.log("a Tank with %d health", full)
 		S.expect(full > 1000, "a Tank with %s health", tostring(full))

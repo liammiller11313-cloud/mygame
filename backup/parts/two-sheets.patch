@@ -1,7 +1,7 @@
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Season/SheetBoard.lua two/sheets/tree/src/client/UI/Season/SheetBoard.lua
 --- ground2/src/client/UI/Season/SheetBoard.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/sheets/tree/src/client/UI/Season/SheetBoard.lua	2026-12-28 06:03:12.145457203 +0000
-@@ -0,0 +1,495 @@
++++ two/sheets/tree/src/client/UI/Season/SheetBoard.lua	2026-12-28 06:10:45.041484686 +0000
+@@ -0,0 +1,523 @@
 +--!nonstrict
 +--[[
 +	SheetBoard: the mission sheet of one map on its clipboard (UI/Season/Sheets).
@@ -96,7 +96,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local ok, bounds = pcall(function()
 +		return TextService:GetTextSize(text, size, font, Vector2.new(width, 1000))
 +	end)
-+	return if ok and typeof(bounds) == "Vector2" then bounds.Y else size * 1.2 * math.ceil(#text * size * 0.5 / width)
++	return if ok and typeof(bounds) == "Vector2"
++		then bounds.Y
++		else size * 1.2 * math.ceil(#text * size * 0.5 / width)
 +end
 +
 +local function multiply(a: Color3, b: Color3): Color3
@@ -205,7 +207,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	none.TextWrapped = true
 +	local image = if lines then lines.image else nil
 +	if image then
-+		ImageCheck.verify(image, string.format("the %s mission sheet", if lines then lines.name else self.map))
++		ImageCheck.verify(
++			image,
++			string.format("the %s mission sheet", if lines then lines.name else self.map)
++		)
 +		local picture = Instance.new("ImageLabel")
 +		picture.Name = "Picture"
 +		picture.BackgroundTransparency = 1
@@ -230,12 +235,27 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +end
 +
 +--[[ The sheet's name, and how many are there, on two lines or on one. Answers where it ends. ]]
-+local function title(self, parent: Frame, x: number, y: number, wide: number, count: number, size: number, apart: boolean)
++local function title(
++	self,
++	parent: Frame,
++	x: number,
++	y: number,
++	wide: number,
++	count: number,
++	size: number,
++	apart: boolean
++)
 +	local lines = MapDossier.map(self.map)
 +	local total = #SheetConfig.Stamps
 +	local name = Widgets.label(parent, "Name", FONT.Stencil, size, SMITH.Ink)
 +	name.Text = if lines then lines.name else string.upper(self.map)
-+	local tally = Widgets.label(parent, "Count", FONT.Stencil, size - 4, if count > 0 then SMITH.Better else SMITH.Pencil)
++	local tally = Widgets.label(
++		parent,
++		"Count",
++		FONT.Stencil,
++		size - 4,
++		if count > 0 then SMITH.Better else SMITH.Pencil
++	)
 +	tally.Text = string.format("%d OF %d", count, total)
 +	local tallyWide = ShopTag.width(tally.Text, size - 4, FONT.Stencil) + 4
 +	name.Position = UDim2.fromOffset(x, y + 2)
@@ -332,9 +352,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +
 +--[[ How large what has to be done is written, how much of it each row takes, and how large that leaves the stamps: the
 +     words as large as they may be while the stamps are still worth looking at. ]]
-+local function measure(rows: { { any } }, wide: number, tall: number, most: number): (number, { number }, number)
++local function measure(
++	rows: { { any } },
++	wide: number,
++	tall: number,
++	most: number
++): (number, { number }, number)
 +	local size, needs, ring = 12, {}, RING_LEAST
-+	local want = math.min(math.floor((wide + 8) * 0.86), RING_MOST)
++	local want = math.min(math.floor((wide + 8) * 0.82), RING_MOST)
 +	for try = most, 12, -1 do
 +		local sum = 0
 +		for index, row in rows do
@@ -349,7 +374,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		end
 +		size = try
 +		ring = math.floor((tall - sum) / #rows) - UNDER - 6
-+		if ring >= want * 0.8 then
++		-- Words of 14 are worth a somewhat smaller stamp.
++		if ring >= want * (if try > 14 then 0.8 else 0.62) then
 +			break
 +		end
 +	end
@@ -389,7 +415,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local closedAt: { number }
 +	if flat then
 +		local side = math.floor(math.clamp(wide * 0.27, 150, 250))
-+		local high = math.floor(math.min(side * 0.56, tall * 0.36))
++		local high = math.floor(math.min(side * 0.62, tall * 0.42))
 +		photo(self, written, PAD, 18, side, high)
 +		local under = title(self, written, PAD, 18 + high + 8, side, count, 22, false)
 +		if tall - under >= 84 then
@@ -455,12 +481,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +			end
 +			local inked = sheet[stamp.id] == true and not hidden[stamp.id]
 +			local place = (rowIndex - 1) * #rows[1] + index + self.number * 2
-+			local frame = SheetStamp.draw(written, stamp, ring, inked, paperAt(self, middle), place, cellWide - 4)
++			local frame =
++				SheetStamp.draw(written, stamp, ring, inked, paperAt(self, middle), place, cellWide - 4)
 +			frame.Position = UDim2.fromOffset(left + cellWide / 2, middle)
 +			local scale = Instance.new("UIScale")
 +			scale.Parent = frame
 +			self.prints[stamp.id] = { frame = frame, scale = scale }
-+			local how = Paper.centred(written, "How", FONT.Body, size, if inked then SMITH.Pencil else SMITH.Ink)
++			local how =
++				Paper.centred(written, "How", FONT.Body, size, if inked then SMITH.Pencil else SMITH.Ink)
 +			how.Text = stamp.how
 +			how.TextWrapped = true
 +			how.TextYAlignment = Enum.TextYAlignment.Top
@@ -499,8 +527,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +return SheetBoard
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Season/SheetStamp.lua two/sheets/tree/src/client/UI/Season/SheetStamp.lua
 --- ground2/src/client/UI/Season/SheetStamp.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/sheets/tree/src/client/UI/Season/SheetStamp.lua	2026-12-28 06:03:12.153457503 +0000
-@@ -0,0 +1,308 @@
++++ two/sheets/tree/src/client/UI/Season/SheetStamp.lua	2026-12-28 06:07:08.299012949 +0000
+@@ -0,0 +1,320 @@
 +--!nonstrict
 +--[[
 +	SheetStamp: one place on a mission sheet (UI/Season/SheetBoard): a rubber stamp's print in ink, or the ring somebody
@@ -515,7 +543,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +
 +	── WHY IT LOOKS PRINTED ────────────────────────────────────────────────────
 +	Nobody stamps straight, no pad gives ink evenly, and paper has a grain: each lies askew by a few degrees of its own, the
-+	band thins out toward one end, and a few specks of paper stay bare. All out of fixed tables, by its place on the sheet
++	band thins out toward one end, and a few specks of paper stay bare, though never in a letter. All out of fixed tables, by its place on the sheet
 +	and the sheet's own number, so that nothing changes between two looks at it and no two sheets are the same print.
 +
 +	Two pads: red for the Campaign, blue for Classic. The words over each row say the same, so nobody needs the color.
@@ -544,22 +572,23 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +local SPECKS = {
 +	{ 0.21, 0.24, 0.035 },
 +	{ 0.74, 0.17, 0.026 },
-+	{ 0.88, 0.47, 0.03 },
-+	{ 0.36, 0.70, 0.024 },
-+	{ 0.63, 0.64, 0.032 },
-+	{ 0.12, 0.61, 0.03 },
-+	{ 0.52, 0.92, 0.034 },
-+	{ 0.80, 0.80, 0.028 },
++	{ 0.87, 0.42, 0.03 },
++	{ 0.36, 0.86, 0.024 },
++	{ 0.63, 0.44, 0.03 },
++	{ 0.10, 0.45, 0.03 },
++	{ 0.52, 0.95, 0.034 },
++	{ 0.80, 0.86, 0.028 },
 +	{ 0.45, 0.33, 0.022 },
-+	{ 0.58, 0.05, 0.03 },
++	{ 0.58, 0.04, 0.03 },
 +}
 +local SPECKS_EACH = 6
 +
 +-- Where the band with the name lies, and how tall it is, as shares of the ring.
 +local BAND_AT = 0.69
 +local BAND_TALL = 0.25
-+-- The gaps in a pencil ring: bars of paper laid across it, each of which opens it at both its ends.
-+local GAP_BARS = 7
++-- A pencil ring is so many strokes with a gap after each.
++local DASHES = 18
++local DASH_SHARE = 0.58
 +
 +type Pen = {
 +	ink: Color3,
@@ -629,20 +658,22 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +			pen.box(x, 74, 13, 30, 0, 6, true)
 +		end
 +	end,
++	-- His face: two eyes, the muzzle with its bristles, and the teeth he is known by.
 +	Wally = function(pen)
-+		pen.disc(50, 44, 80)
-+		pen.disc(34, 30, 10, true)
-+		pen.disc(66, 30, 10, true)
-+		pen.disc(37, 52, 32, true)
-+		pen.disc(63, 52, 32, true)
-+		pen.disc(50, 41, 15)
-+		for _, x in { 31, 41, 59, 69 } do
-+			pen.disc(x, 54, 5)
++		pen.disc(50, 40, 78)
++		pen.disc(33, 27, 11, true)
++		pen.disc(67, 27, 11, true)
++		pen.box(41, 80, 13, 40, 4, 5)
++		pen.box(59, 80, 13, 40, -4, 5)
++		pen.box(41, 81, 7, 32, 4, 3, true)
++		pen.box(59, 81, 7, 32, -4, 3, true)
++		pen.box(50, 53, 66, 30, 0, 15, true)
++		pen.box(50, 41, 20, 13, 0, 6)
++		pen.box(50, 54, 3, 18)
++		for _, x in { 27, 37, 63, 73 } do
++			pen.disc(x, 51, 5)
++			pen.disc(x + 3, 60, 5)
 +		end
-+		pen.box(39, 82, 11, 34, 0, 5)
-+		pen.box(61, 82, 11, 34, 0, 5)
-+		pen.box(39, 81, 5, 26, 0, 2, true)
-+		pen.box(61, 81, 5, 26, 0, 2, true)
 +	end,
 +	-- A skull, with horns for the one or the other.
 +	Hard = function(pen)
@@ -688,7 +719,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	end,
 +}
 +
-+local function centred(parent: Instance, name: string, font: Enum.Font, size: number, color: Color3): TextLabel
++local function centred(
++	parent: Instance,
++	name: string,
++	font: Enum.Font,
++	size: number,
++	color: Color3
++): TextLabel
 +	local label = Widgets.label(parent, name, font, size, color)
 +	label.AnchorPoint = Vector2.new(0.5, 0.5)
 +	label.TextXAlignment = Enum.TextXAlignment.Center
@@ -707,7 +744,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	holder.Rotation = ASKEW[(place - 1) % #ASKEW + 1]
 +
 +	local line = math.max(size * 0.04, 2)
-+	local pen = penOn(holder, size, ink, 0.08, paper)
++	local pen = penOn(holder, size, ink, 0, paper)
 +	pen.ring(50, 50, 100, line / size * 100)
 +	pen.ring(50, 50, 86, 1.4)
 +
@@ -716,7 +753,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	small.Position = UDim2.fromOffset(size / 2, size * 0.335)
 +	local across = math.floor(size * 0.42)
 +	small.Size = UDim2.fromOffset(across, across)
-+	CUTS[stamp.id](penOn(small, across, ink, 0.08, paper))
++	CUTS[stamp.id](penOn(small, across, ink, 0, paper))
 +
 +	-- The band with its name, and a line of bare paper round it where it cuts the ring.
 +	local tall = math.floor(size * BAND_TALL + 0.5)
@@ -758,11 +795,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +end
 +
 +local function sketched(holder: Frame, stamp: any, size: number, paper: Color3, room: number)
-+	local pen = penOn(holder, size, SMITH.Pencil, 0.25, paper)
-+	pen.ring(50, 50, 100, 2.4)
-+	for index = 1, GAP_BARS do
-+		pen.box(50, 50, 104, 9, (index - 1) * 180 / GAP_BARS + 8, nil, true)
-+	end
 +	local small = Widgets.frame(holder, "Picture", SMITH.Pencil, 1)
 +	small.AnchorPoint = Vector2.new(0.5, 0.5)
 +	small.Position = UDim2.fromOffset(size / 2, size * 0.34)
@@ -775,10 +807,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local wide = math.max(size + 2, room)
 +	local text = SheetStamp.sizeFor(stamp.name, FONT.Stencil, wide - 8, most, 10)
 +	local ink = ShopTag.width(stamp.name, text, FONT.Stencil)
-+	local bare = Widgets.frame(holder, "Bare", paper, 0)
-+	bare.AnchorPoint = Vector2.new(0.5, 0.5)
-+	bare.Position = UDim2.fromOffset(size / 2, size * BAND_AT)
-+	bare.Size = UDim2.fromOffset(ink + 8, text + 3)
++	--[[ Drawn stroke by stroke, and none where the name stands: nothing has to be covered up again, and paper that is laid
++	     over paper can always be seen. ]]
++	local pen = penOn(holder, size, SMITH.Pencil, 0.2, paper)
++	local long = math.pi * 100 / DASHES * DASH_SHARE
++	for index = 1, DASHES do
++		local angle = (index - 0.5) / DASHES * math.pi * 2
++		local x, y = math.sin(angle) * 49, -math.cos(angle) * 49
++		local beside = math.abs(y + 50 - BAND_AT * 100) * size / 100 > text * 0.5 + 2
++		if beside or math.abs(x) * size / 100 > ink / 2 + 5 then
++			pen.box(50 + x, 50 + y, long, 2.3, math.deg(angle), 1)
++		end
++	end
 +	local name = centred(holder, "Name", FONT.Stencil, text, SMITH.Ink)
 +	-- (The typewriter sits high in its line.)
 +	name.Position = UDim2.fromOffset(size / 2, size * BAND_AT + math.floor(text * 0.1))
@@ -811,8 +851,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +return table.freeze(SheetStamp)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Season/Sheets.lua two/sheets/tree/src/client/UI/Season/Sheets.lua
 --- ground2/src/client/UI/Season/Sheets.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/sheets/tree/src/client/UI/Season/Sheets.lua	2026-12-28 06:02:29.625484092 +0000
-@@ -0,0 +1,486 @@
++++ two/sheets/tree/src/client/UI/Season/Sheets.lua	2026-12-28 06:10:09.679023731 +0000
+@@ -0,0 +1,519 @@
 +--!nonstrict
 +--[[
 +	Sheets: MISSIONS, the second tab of THE STREET (UI/SeasonController). Four mission sheets on their clipboards, one a map.
@@ -827,12 +867,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	MapDossier's.
 +
 +	── THREE LAYOUTS ───────────────────────────────────────────────────────────
-+	  wide    all four beside each other. Nothing to press: it is all there to be read.
++	  wide    all four beside each other, with nothing to press: it is all there to be read. On a tablet, where four would
++	          be too narrow, two and two.
 +	  low     a phone held sideways: one sheet lying on its side, an arrow at each end of it.
 +	  narrow  a phone held upright or half a window: one sheet, and the two arrows under it.
 +
-+	One at a time is turned by an arrow, by a finger drawn across the sheet, or by the arrow keys. A parent that is too small
-+	for four falls back to one, so that nothing is ever written too small to be read.
++	What is not all there is turned by an arrow, by a finger drawn across the sheet, or by the arrow keys.
 +
 +	The finger is heard through UserInputService and not through a clear sheet over the page: one of those eats every press
 +	on an iPad (docs/LOOK.md, "A sheet nobody sees").
@@ -842,7 +882,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	What was there when somebody joined is not new. With Reduce Motion they are simply there.
 +]]
 +
-+local Players = game:GetService("Players")
 +local ReplicatedStorage = game:GetService("ReplicatedStorage")
 +local TweenService = game:GetService("TweenService")
 +local UserInputService = game:GetService("UserInputService")
@@ -876,8 +915,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +}
 +
 +-- An upright sheet needs this much to be read, and is never wider or taller than this.
-+local LEAST_WIDE, LEAST_TALL = 280, 520
++local LEAST_WIDE, LEAST_TALL = 330, 520
 +local MOST_WIDE, MOST_TALL = 430, 900
++-- With fewer than all of them there is more room for each.
++local FEW_WIDE = 490
 +local FLAT_WIDE, FLAT_TALL = 960, 520
 +local GAP = 16
 +
@@ -1028,11 +1069,21 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	trove:add(root)
 +
 +	local boards: { [string]: any } = {}
-+	local paged = layout ~= "wide"
++	-- How many are beside each other, and the first of them.
++	local per = 1
 +	local current = firstSheet()
++	local slides: { Tween } = {}
 +	local alive = true
 +	-- Whether one after the other is being stamped just now.
 +	local stamping = false
++
++	local function isPaged(): boolean
++		return per < #maps
++	end
++
++	local function isOpen(index: number): boolean
++		return index >= current and index < current + per
++	end
 +
 +	local function boardOf(index: number): any
 +		local map = maps[index]
@@ -1084,7 +1135,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local function drawAll()
 +		for index, map in maps do
 +			local board = boards[map]
-+			if board and (not paged or index == current) then
++			if board and isOpen(index) then
 +				board:draw(sheets()[map] or {}, options(map))
 +			end
 +		end
@@ -1097,7 +1148,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		end
 +		local waiting = false
 +		for index, map in maps do
-+			waiting = waiting or ((not paged or index == current) and newOn(map) ~= nil)
++			waiting = waiting or (isOpen(index) and newOn(map) ~= nil)
 +		end
 +		if not waiting then
 +			return
@@ -1108,7 +1159,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +			while alive and isShown(root) do
 +				local map, id
 +				for index, each in maps do
-+					local fresh = if paged and index ~= current then nil else newOn(each)
++					local fresh = if isOpen(index) then newOn(each) else nil
 +					for _, stamp in SheetConfig.Stamps do
 +						if not id and fresh and fresh[stamp.id] then
 +							map, id = each, stamp.id
@@ -1141,21 +1192,50 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +			return
 +		end
 +		local form = if layout == "low" or tall < LEAST_TALL then "flat" else "tall"
-+		local each = (wide - GAP * (#maps + 1)) / #maps
-+		paged = layout ~= "wide" or form == "flat" or each < LEAST_WIDE
-+
-+		if not paged then
-+			local w, h = math.min(each, MOST_WIDE), math.min(tall - 16, MOST_TALL)
-+			local gap = math.min((wide - w * #maps) / (#maps + 1), 40)
-+			local left = (wide - w * #maps - gap * (#maps - 1)) / 2
-+			for index in maps do
-+				local board = boardOf(index)
-+				-- Hung by hand: the second and the fourth a little lower than their neighbors.
-+				local lower = if index % 2 == 0 and tall - h >= 16 then 5 else 0
-+				board:layout(left + (index - 1) * (w + gap), (tall - h) / 2 + 2 + lower - 2, w, h - 5, "tall")
-+				board:show(true)
++		per = 1
++		for _, count in if layout == "wide" and form == "tall" then { #maps, 2 } else {} do
++			if per == 1 and (wide - GAP * (count + 1)) / count >= LEAST_WIDE then
++				per = count
 +			end
-+		elseif form == "flat" then
++		end
++		current = math.floor((current - 1) / per) * per + 1
++		for _, slide in slides do
++			slide:Cancel()
++		end
++		table.clear(slides)
++
++		if form == "tall" then
++			local paged = isPaged()
++			local foot = if paged then FOOT else 0
++			local w = math.min((wide - GAP * (per + 1)) / per, if paged then FEW_WIDE else MOST_WIDE)
++			if per == 1 then
++				w = math.min(wide - 12, FEW_WIDE)
++			end
++			local h = math.min(tall - foot - 14, MOST_TALL)
++			local gap = math.min((wide - w * per) / (per + 1), 40)
++			local left = (wide - w * per - gap * (per - 1)) / 2
++			local top = math.max((tall - foot - h) / 2, 8)
++			for place = 1, per do
++				-- Hung by hand: the second and the fourth a little lower than their neighbors.
++				local lower = if place % 2 == 0 then 5 else 0
++				boardOf(current + place - 1):layout(
++					left + (place - 1) * (w + gap),
++					top + lower,
++					w,
++					h - 5,
++					"tall"
++				)
++			end
++			local right = left + w * per + gap * (per - 1)
++			local middle = top + h + FOOT / 2 + 4
++			for index, button in { back, on } do
++				button.Size = UDim2.fromOffset(96, FOOT - 8)
++				button.Position = UDim2.fromOffset(if index == 1 then left + 48 else right - 48, middle)
++			end
++			for index, pip in pips do
++				pip.Position = UDim2.fromOffset(wide / 2 + (index - (#maps + 1) / 2) * 26, middle)
++			end
++		else
 +			local side = ARROW + 10
 +			local w = math.min(wide - side * 2, FLAT_WIDE)
 +			local h = math.min(tall - 12, FLAT_TALL)
@@ -1166,32 +1246,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +				button.Position =
 +					UDim2.fromOffset(if index == 1 then left - side / 2 else left + w + side / 2, tall / 2)
 +			end
-+		else
-+			local w = math.min(wide - 12, MOST_WIDE + 60)
-+			local h = math.min(tall - FOOT - 14, MOST_TALL)
-+			local left = (wide - w) / 2
-+			local top = math.max((tall - FOOT - h) / 2, 8)
-+			boardOf(current):layout(left, top, w, h, "tall")
-+			local middle = top + h + FOOT / 2 + 4
-+			for index, button in { back, on } do
-+				button.Size = UDim2.fromOffset(96, FOOT - 8)
-+				button.Position = UDim2.fromOffset(if index == 1 then left + 48 else left + w - 48, middle)
-+			end
-+			for index, pip in pips do
-+				pip.Position = UDim2.fromOffset(wide / 2 + (index - (#maps + 1) / 2) * 26, middle)
-+			end
 +		end
-+		back.Visible, on.Visible = paged, paged
++		back.Visible, on.Visible = isPaged(), isPaged()
 +		for index, pip in pips do
-+			pip.Visible = paged and form == "tall"
-+			pip.Size = if index == current then UDim2.fromOffset(16, 22) else UDim2.fromOffset(12, 17)
-+			pip.BackgroundColor3 = if index == current then COLOR.Accent else SMITH.PaperFar
++			pip.Visible = isPaged() and form == "tall"
++			pip.Size = if isOpen(index) then UDim2.fromOffset(16, 22) else UDim2.fromOffset(12, 17)
++			pip.BackgroundColor3 = if isOpen(index) then COLOR.Accent else SMITH.PaperFar
 +		end
-+		if paged then
-+			for index, map in maps do
-+				if boards[map] then
-+					boards[map]:show(index == current)
-+				end
++		for index, map in maps do
++			if boards[map] then
++				boards[map]:show(isOpen(index))
 +			end
 +		end
 +	end
@@ -1214,19 +1278,23 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	end
 +
 +	local function turn(step: number)
-+		if not paged or not alive then
++		if not isPaged() or not alive then
 +			return
 +		end
-+		current = (current - 1 + step) % #maps + 1
++		current = (current - 1 + step * per) % #maps + 1
 +		lastMap = maps[current]
 +		UiSound.play(AudioConfig.UI.MenuPage)
 +		refresh()
 +		if not UiMotion.isReduced() then
-+			-- The new one comes from the side it was fetched from.
-+			local holder = boardOf(current).holder
-+			local rest = holder.Position
-+			holder.Position = rest + UDim2.fromOffset(SLIDE * step, 0)
-+			TweenService:Create(holder, SLIDE_INFO, { Position = rest }):Play()
++			-- What is new comes from the side it was fetched from.
++			for index = current, current + per - 1 do
++				local holder = boardOf(index).holder
++				local rest = holder.Position
++				holder.Position = rest + UDim2.fromOffset(SLIDE * step, 0)
++				local slide = TweenService:Create(holder, SLIDE_INFO, { Position = rest })
++				table.insert(slides, slide)
++				slide:Play()
++			end
 +		end
 +	end
 +
@@ -1248,7 +1316,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local finger: InputObject? = nil
 +	local from, since = Vector3.zero, 0
 +	trove:connect(UserInputService.InputBegan, function(input: InputObject)
-+		if input.UserInputType ~= Enum.UserInputType.Touch or finger or not paged or not isShown(root) then
++		if
++			input.UserInputType ~= Enum.UserInputType.Touch
++			or finger
++			or not isPaged()
++			or not isShown(root)
++		then
 +			return
 +		end
 +		local at, size = root.AbsolutePosition, root.AbsoluteSize
@@ -1273,7 +1346,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		end
 +	end)
 +	trove:connect(UserInputService.InputBegan, function(input: InputObject, taken: boolean)
-+		if taken or not paged or not isShown(root) then
++		if taken or not isPaged() or not isShown(root) then
 +			return
 +		end
 +		if input.KeyCode == Enum.KeyCode.Left then
@@ -1288,7 +1361,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	return {
 +		refresh = refresh,
 +		focus = function(): GuiObject?
-+			return if paged and alive then on else nil
++			return if isPaged() and alive then on else nil
 +		end,
 +		news = Sheets.hasNews,
 +		destroy = function()
@@ -1299,6 +1372,75 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +end
 +
 +return Sheets
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/VoteCaseFile.lua two/sheets/tree/src/client/UI/VoteCaseFile.lua
+--- ground2/src/client/UI/VoteCaseFile.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/sheets/tree/src/client/UI/VoteCaseFile.lua	2026-12-28 06:06:33.801440842 +0000
+@@ -68,11 +68,14 @@
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 
+ local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Registry = require(Shared.Util.Registry)
++local SheetConfig = require(Shared.Config.SheetConfig)
+ local UITheme = require(Shared.Config.UITheme)
+ 
+ local ImageCheck = require(script.Parent.ImageCheck)
+ local MapDossier = require(script.Parent.MapDossier)
+ local PicturePatches = require(script.Parent.PicturePatches)
++local ShopTag = require(script.Parent.ShopTag)
+ local UiMotion = require(script.Parent.UiMotion)
+ local Widgets = require(script.Parent.Widgets)
+ 
+@@ -558,6 +561,28 @@
+ 	return card
+ end
+ 
++--[[ "3 OF 8 STAMPS": how far somebody's own mission sheet of this map is (SheetConfig), or nil where there is none to
++     tell of: another mode than the two they are for, or the server has not said yet. ]]
++local function sheetLine(id: string, mode: string): string?
++	local progression = Registry.find("ProgressionController")
++	if
++		not SheetConfig.Enabled
++		or not SheetConfig.isMap(id)
++		or not progression
++		or typeof(progression.getSheets) ~= "function"
++		or not progression:isReady()
++	then
++		return nil
++	end
++	local count, forMode = 0, mode == ""
++	local sheet = progression:getSheets()[id] or {}
++	for _, stamp in SheetConfig.Stamps do
++		count += if sheet[stamp.id] then 1 else 0
++		forMode = forMode or stamp.mode == mode
++	end
++	return if forMode then string.format("%d OF %d STAMPS", count, #SheetConfig.Stamps) else nil
++end
++
+ --[[
+ 	Puts a vote's map on the shell: `option` is the server's (id, displayName,
+ 	image), `index` its place on the board (the number key), `played` whether
+@@ -581,6 +606,7 @@
+ 	local objective = if lines then lines.strip or "" else ""
+ 	card.objective.Text = objective
+ 	card.objectiveText = objective
++	card.sheetText = sheetLine(id, mode)
+ 
+ 	--[[ The server's copy of MapConfig's picture, or the client's own: the
+ 	     user's card picture either way, never an id typed here. ]]
+@@ -719,6 +745,13 @@
+ 	card.objective.Position = UDim2.fromOffset(border, padY + nameHeight)
+ 	card.objective.Size = UDim2.fromOffset(nameWidth, OBJECTIVE_ROW)
+ 	card.objective.Visible = showObjective and card.objectiveText ~= nil and card.objectiveText ~= ""
++	-- The mission sheet beside the objective, only where both can be read whole.
++	if card.sheetText and card.objective.Visible then
++		local both = card.objectiveText .. "  ·  " .. card.sheetText
++		-- (A Font cannot be measured at once, an Enum.Font can: the same letters, with a tenth for a heavier cut.)
++		local fits = ShopTag.width(both, BOARD.ObjectiveSize, FONT.Body) * 1.1 <= nameWidth
++		card.objective.Text = if fits then both else card.objectiveText
++	end
+ 
+ 	--[[ YOUR PICK across the seam between the photo and the strip, right of
+ 	     centre; NEXT in the middle of the photo. ]]
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Economy/NightPay.lua two/sheets/tree/src/server/Economy/NightPay.lua
 --- ground2/src/server/Economy/NightPay.lua	2026-12-28 05:43:49.035483557 +0000
 +++ two/sheets/tree/src/server/Economy/NightPay.lua	2026-12-28 05:56:19.517349245 +0000
@@ -1319,8 +1461,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	local campaign: any = Registry.find("CampaignService")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/server/Economy/SheetService.lua two/sheets/tree/src/server/Economy/SheetService.lua
 --- ground2/src/server/Economy/SheetService.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/sheets/tree/src/server/Economy/SheetService.lua	2026-12-28 05:56:19.517948371 +0000
-@@ -0,0 +1,493 @@
++++ two/sheets/tree/src/server/Economy/SheetService.lua	2026-12-28 06:07:08.387012955 +0000
+@@ -0,0 +1,504 @@
 +--!nonstrict
 +--[[
 +	SheetService: the mission sheets (Config/SheetConfig). Who has done what on which map, and what it pays.
@@ -1519,7 +1661,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +end
 +
 +-- Every stamp whose sentence this round has made true for them, had already or not.
-+local function earned(player: Player, row: any, mode: string, wave: number, victory: boolean): { [string]: boolean }
++local function earned(
++	player: Player,
++	row: any,
++	mode: string,
++	wave: number,
++	victory: boolean
++): { [string]: boolean }
 +	local out: { [string]: boolean } = {}
 +	if mode == MODES.Campaign then
 +		if victory and ask("CampaignService", "hasEscaped", player) == true then
@@ -1588,7 +1736,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local new = 0
 +	for _, map in SheetConfig.Maps do
 +		local stat = RecordConfig.Campaigns[map]
-+		if stat and (tonumber(record[stat]) or 0) > 0 and not sheetOf(player, map).Out and ink(player, map, "Out") then
++		if
++			stat
++			and (tonumber(record[stat]) or 0) > 0
++			and not sheetOf(player, map).Out
++			and ink(player, map, "Out")
++		then
 +			new += 1
 +		end
 +	end
@@ -1829,8 +1982,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	"Economy/ProgressionService",
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/sheets_campaign.luau two/sheets/tree/tests/rig/scenarios/sheets_campaign.luau
 --- ground2/tests/rig/scenarios/sheets_campaign.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/sheets/tree/tests/rig/scenarios/sheets_campaign.luau	2026-12-28 05:56:47.934976073 +0000
-@@ -0,0 +1,180 @@
++++ two/sheets/tree/tests/rig/scenarios/sheets_campaign.luau	2026-12-28 06:07:08.591012967 +0000
+@@ -0,0 +1,198 @@
 +--[[
 +	sheets_campaign — the mission sheets in Campaign: what an escape is worth to whoever made it (alone, never down, with
 +	Wally, on HARD), that a stamp is paid once, that an old escape counts as a profile comes in, and what Wally dares
@@ -1870,8 +2023,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		S.service("RoundService").roundEnded:connect(function(outcome)
 +			local rows = S.service("StatsService"):snapshot()
 +			for _, player in S.G.services.Players:GetPlayers() do
-+				out.results[player] =
-+					sheets:settleRound(player, rows[player.Name], S.attr("FL_WaveIndex") or 0, outcome == "Victory")
++				out.results[player] = sheets:settleRound(
++					player,
++					rows[player.Name],
++					S.attr("FL_WaveIndex") or 0,
++					outcome == "Victory"
++				)
 +			end
 +		end)
 +	end
@@ -1913,7 +2070,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +			return table.concat(list, " ")
 +		end
 +		local function is(c, map: string, want: string, when: string)
-+			S.expect(has(c, map) == want, "%s, %s: has [%s], should have [%s]", when, c.name, has(c, map), want)
++			S.expect(
++				has(c, map) == want,
++				"%s, %s: has [%s], should have [%s]",
++				when,
++				c.name,
++				has(c, map),
++				want
++			)
 +		end
 +		local function begin(clients, hardness: string)
 +			S.till(function()
@@ -1980,7 +2144,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		ben.fire("RequestMode", "Campaign")
 +		S.wait(8)
 +		S.expect(#said[ben] == 0, "nothing is said in the middle of a round")
-+		S.expect(not sheets:wasAlone(ana.player) or not survivors:isAlive(ben.player), "Ben counts once he is in it")
++		S.expect(
++			not sheets:wasAlone(ana.player) or not survivors:isAlive(ben.player),
++			"Ben counts once he is in it"
++		)
 +		rounds:endRound("Victory")
 +		S.wait(2)
 +		wally.madeIt = old
@@ -2004,7 +2171,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		profiles = S.service("ProfileService")
 +		local back = join("Ana")
 +		S.wait(2)
-+		S.expect(string.find(has(back, "Clinton"), "Out") ~= nil, "an old escape is stamped: [%s]", has(back, "Clinton"))
++		S.expect(
++			string.find(has(back, "Clinton"), "Out") ~= nil,
++			"an old escape is stamped: [%s]",
++			has(back, "Clinton")
++		)
 +		if next(out.granted) then
 +			S.expect(out.granted[back.player] == 30, "%s watts for it", tostring(out.granted[back.player]))
 +		end
@@ -2013,8 +2184,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/sheets_classic.luau two/sheets/tree/tests/rig/scenarios/sheets_classic.luau
 --- ground2/tests/rig/scenarios/sheets_classic.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/sheets/tree/tests/rig/scenarios/sheets_classic.luau	2026-12-28 05:59:57.521333146 +0000
-@@ -0,0 +1,149 @@
++++ two/sheets/tree/tests/rig/scenarios/sheets_classic.luau	2026-12-28 06:07:08.563012965 +0000
+@@ -0,0 +1,154 @@
 +--[[
 +	sheets_classic — the mission sheets in Classic: PISTOLS AND BLADES with a real pistol up to wave 8 and forty kills, the
 +	same with one rifle kill among them, the loot room for whoever was alive as it opened, all fifteen waves for whoever was
@@ -2052,7 +2223,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +			rounds.roundEnded:connect(function(outcome)
 +				local rows = stats:snapshot()
 +				for _, player in S.G.services.Players:GetPlayers() do
-+					sheets:settleRound(player, rows[player.Name], S.attr("FL_WaveIndex") or 0, outcome == "Victory")
++					sheets:settleRound(
++						player,
++						rows[player.Name],
++						S.attr("FL_WaveIndex") or 0,
++						outcome == "Victory"
++					)
 +				end
 +			end)
 +		end
@@ -2166,8 +2342,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/sheets_page.luau two/sheets/tree/tests/rig/scenes/sheets_page.luau
 --- ground2/tests/rig/scenes/sheets_page.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/sheets/tree/tests/rig/scenes/sheets_page.luau	2026-12-28 06:03:12.153721751 +0000
-@@ -0,0 +1,176 @@
++++ two/sheets/tree/tests/rig/scenes/sheets_page.luau	2026-12-28 06:10:45.045461731 +0000
+@@ -0,0 +1,194 @@
 +--[[
 +	sheets_page — MISSIONS, in a panel of the size THE STREET gives it: the four sheets on every device, empty, half full
 +	and full; the arrows, a finger across the sheet and the arrow keys; a new stamp that comes down once and is news until
@@ -2238,7 +2414,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +local had = {
 +	Zombieville = { Out = true, Clean = true, Held = true },
 +	Clinton = {},
-+	Crossroads = { Out = true, Alone = true, Wally = true, Hard = true, Room = true, Quiet = true, Held = true },
++	Crossroads = {
++		Out = true,
++		Alone = true,
++		Wally = true,
++		Hard = true,
++		Room = true,
++		Quiet = true,
++		Held = true,
++	},
 +	Backrooms = full(),
 +}
 +say(had)
@@ -2279,9 +2463,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +end
 +look("first")
 +
-+local one = #boards() == 1
-+expect(one == (layout ~= "wide"), "%d sheets in %s", #boards(), layout)
-+if one then
++local there = #boards()
++local one = there < 4
++expect(if layout == "wide" then there > 1 else there == 1, "%d sheets in %s", there, layout)
++if there == 2 then
++	expect(boards()[1] == "Zombieville" and boards()[2] == "Clinton", "the two with tonight's")
++	tap(page.focus())
++	run(0.5)
++	expect(boards()[1] == "Crossroads" and boards()[2] == "Backrooms", "the other two")
++	look("second")
++	tap(page.focus())
++	run(0.5)
++	expect(boards()[1] == "Zombieville", "round again: %s", boards()[1])
++elseif one then
 +	expect(boards()[1] == "Clinton", "it opens on tonight's: %s", boards()[1])
 +	local on = page.focus()
 +	expect(on ~= nil, "a controller has something to start on")
@@ -2333,7 +2527,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +panel.Visible = true
 +page.refresh()
 +run(0.2)
-+if one then
++if there == 1 then
 +	expect(page.news(), "it is on another sheet")
 +	tap(page.focus())
 +end
@@ -2344,3 +2538,47 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +run(0.2)
 +expect(panel:FindFirstChild("Sheets") == nil, "nothing is left of it")
 +expect(not Sheets.hasNews(), "nothing new without a page either")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/sheets_vote.luau two/sheets/tree/tests/rig/scenes/sheets_vote.luau
+--- ground2/tests/rig/scenes/sheets_vote.luau	1970-01-01 00:00:00.000000000 +0000
++++ two/sheets/tree/tests/rig/scenes/sheets_vote.luau	2026-12-28 06:07:08.145457716 +0000
+@@ -0,0 +1,40 @@
++--[[
++	sheets_vote — the map vote with somebody's mission sheets known: a card says how many stamps its map has, where that
++	fits, and says nothing of them where it does not, or in a copy of the project with SheetConfig.Enabled = false.
++]]
++
++menu()
++local Config = require(moduleAt("shared/Config/SheetConfig"))
++hear("ProgressionSynced", {
++	xp = 0,
++	level = 3,
++	into = 0,
++	cost = 100,
++	scrip = 100,
++	quests = {},
++	weekly = {},
++	sheets = { Zombieville = { Out = true, Clean = true, Held = true } },
++})
++run(0.5)
++votes(20)
++run(2.5)
++local screen = playerGui.FL_MapVote
++local lines = 0
++for _, word in words(screen) do
++	if string.find(word.text, "STAMPS", 1, true) then
++		lines += 1
++		print(word.text)
++		expect(string.find(word.text, "%d OF 8 STAMPS") ~= nil, "it is the whole line: %s", word.text)
++	end
++end
++print("lines", lines)
++expect(Config.Enabled or lines == 0, "nothing with the sheets off")
++expect(not Config.Enabled or DEVICE.w < 1900 or lines == 4, "every card of a large screen has one: %d", lines)
++SHOT("sheets_vote")
++for _, each in spills(screen) do
++	-- (Of this line only: the rest of the board has the scene "vote".)
++	if string.find(tostring(each.text), "STAMPS", 1, true) then
++		expect(false, "%s runs over its box", each.text)
++	end
++end
++checkGlass(screen, "vote")

@@ -4,8 +4,10 @@
 	With stores that work: join, earn, buy, leave, a new server, join again: the same Dollars and the same gun; the lock
 	is taken while they play and let go when they leave; a profile that another server holds is waited for, and loaded
 	as soon as that server lets go; one whose server died is taken after the lock's life.
+	A store that does not answer for a while: they play, and their real profile is not written over.
 	With `datastore=down`: the player plays, buys, and nothing is written anywhere.
 ]]
+-- all also runs it with: datastore=down
 
 local STORE = "FL_Profiles_v1"
 
@@ -126,5 +128,31 @@ return {
 		ready(a, 130, "the profile of a server that died is taken in the end")
 		S.expect(not S.service("ProfileService"):isDegraded(a.player), "and it is one that is saved")
 		S.expect(S.service("ProfileService"):owns(a.player, gun), "%s is gone after the dead server", gun)
+		had = dollars(a)
+		S.leave(a)
+		S.wait(10)
+
+		-- The store does not answer while they join: they play with a profile that is not theirs, and it must never be
+		-- written over the one that is, not even once the store answers again.
+		S.allow("502: API Services rejected request")
+		saved = E.peek(STORE, key)
+		E.dataDown = true
+		a = S.join("Ana")
+		ready(a, 150, "a player whose profile cannot be read has one to play with")
+		S.expect(S.service("ProfileService"):isDegraded(a.player), "a profile that was not read passes for one that was")
+		S.service("ProfileService"):addDollars(a.player, 5)
+		S.wait(20)
+		E.dataDown = false
+		S.service("ProfileService"):addDollars(a.player, 5)
+		S.service("ProfileService"):flush(a.player)
+		S.wait(200)
+		S.leave(a)
+		S.wait(20)
+		local after = E.peek(STORE, key)
+		S.expect(after ~= nil and after.dollars == saved.dollars, "a profile that could not be read was written over")
+		a = S.join("Ana")
+		ready(a, 40, "the next time the store answers")
+		S.expect(dollars(a) == had, "Ana had $%d and has $%d", had, dollars(a))
+		S.expect(S.service("ProfileService"):owns(a.player, gun), "%s is gone after the store was down", gun)
 	end,
 }

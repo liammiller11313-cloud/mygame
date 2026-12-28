@@ -12,11 +12,11 @@ for d in */; do d=${d%/}; case $d in base|base2|ground2|ground3|join|two) contin
 for d in two/*/; do d=${d%/}; n=${d#two/}; [ -d $d/tree ] || continue; B=ground2; [ -f $d/base ] && B=$(cat $d/base)
   nice -n 10 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' $B $d/tree > $ST/backup/parts/two-$n.patch; [ -f $d/NOTES.md ] && cp -f $d/NOTES.md $ST/backup/notes/two-$n.md; done
 cp -f $N/a80/CONTRACT.md $N/a80/CONTRACT2.md $ST/backup/notes/ 2>/dev/null
-cp -f $N/a80/join/merge3.py $N/pcheck.sh $N/backup/backup.sh $ST/backup/notes/ 2>/dev/null
+cp -f $N/a80/join/merge3.py $N/pcheck.sh $N/backup/backup.sh $N/backup/models.py $ST/backup/notes/ 2>/dev/null
 cp -rf $N/rescued/tree/. $ST/backup/rescued/ 2>/dev/null
 mkdir -p $ST/backup/ideas/lamplighter $ST/backup/ideas/july $ST/backup/ground2; cp -f $N/ideas/lamplighter/*.py $N/ideas/lamplighter/SHEET.png $ST/backup/ideas/lamplighter/ 2>/dev/null; cp -f $N/ideas/lamplighter/src/*.py $ST/backup/ideas/lamplighter/ 2>/dev/null; cp -f $N/ideas/july/*.py $N/ideas/july/SHEET.png $ST/backup/ideas/july/ 2>/dev/null
 [ -d base2 ] && nice -n 10 diff -ruN -x __pycache__ -x models base base2 > $ST/backup/parts/quick-merge.patch; [ -d ground2 ] && nice -n 10 diff -ruN -x __pycache__ -x models base2 ground2 > $ST/backup/parts/ground2.patch
-mkdir -p $ST/backup/plans; cp -f $N/b80/*.md $ST/backup/plans/ 2>/dev/null
+nice -n 10 python3 -I $N/backup/models.py $N $ST/backup/models; mkdir -p $ST/backup/plans; cp -f $N/b80/*.md $ST/backup/plans/ 2>/dev/null
 cat > $ST/backup/README.md <<'R'
 # A backup, not a version to play
 
