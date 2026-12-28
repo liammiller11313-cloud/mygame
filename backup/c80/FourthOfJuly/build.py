@@ -18,8 +18,8 @@ OPEN = dict(Mag=.55, Crackers=1, Trigger=1); SPARES = ('Spare1', 'Spare2', 'Spar
 #            the eye             looks at          focal length, in the gun's own studs
 CAMS = {'hero': ((4.9, 7.2, 2.7), (0, 1.52, .52), 62), 'right': ((13, 1.50, .8), (0, 1.50, .42), 92), 'left': ((-13, 1.50, .8), (0, 1.50, .42), 92), 'back34': ((-3.3, -4.4, 2.5), (0, 1.05, .50), 50), 'top': ((-.8, 1.5, 12), (0, 1.5, .6), 92), 'under': ((4.2, 3.6, -4.4), (0, 1.4, .4), 62),
         'nose': ((1.7, 5.9, 1.45), (0, 2.75, .68), 74), 'mouth': ((1.1, 4.6, 1.5), (0, 2.6, .66), 78), 'front': ((0, 9, 1.0), (0, 1, .5), 92), 'tail': ((-1.5, -2.5, 1.35), (.03, .10, .58), 66), 'rear': ((-.05, -3.6, 1.0), (.03, 0, .52), 78), 'tailr': ((2.6, -1.9, 1.3), (.1, .15, .52), 66), 'balls': ((3.0, 1.5, 1.2), (.1, .30, .55), 74), 'tubel': ((-3.2, 1.9, 1.2), (0, 1.55, .6), 66), 'tuber': ((3.4, 2.3, 1.3), (0, 1.6, .5), 60), 'gripl': ((-2.6, -.2, .3), (0, .10, .12), 72),
-        'magside': ((-7, 1.0, 1.4), (0, 2.1, .64), 70), 'magtail': ((-1.6, -1.9, 1.3), (0, 1.7, .62), 70)}
-PIC = dict(hero=('hero', {}), right=('right', {}), left=('left', {}), fp_hip=('hip', {}), fp_aim=('aim', {}), moved=('hero', OPEN), back34=('back34', {}), tail=('tail', {}), nose=('nose', {}), balls=('balls', {}), fp_moved=('hip', dict(Mag=.55)))
+        'moved': ((5.8, 7.6, 2.9), (0, 1.95, .50), 58), 'magside': ((-7, 1.0, 1.4), (0, 2.1, .64), 70), 'magtail': ((-1.6, -1.9, 1.3), (0, 1.7, .62), 70)}
+PIC = dict(hero=('hero', {}), right=('right', {}), left=('left', {}), fp_hip=('hip', {}), fp_aim=('aim', {}), moved=('moved', OPEN), back34=('back34', {}), tail=('tail', {}), nose=('nose', {}), balls=('balls', {}), fp_moved=('hip', dict(Mag=.55)))
 
 def after():
     """What gun.json says beyond the kit."""

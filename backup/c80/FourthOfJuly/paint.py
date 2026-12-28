@@ -118,7 +118,7 @@ fuse = cordlike((.115, .300, .085), 151, .0085, 1.4, .5); green = cordlike((.085
 steel, twine = pipe(5), cordlike((.500, .375, .200), 153, .0100, 1.3, .5)
 kraft = paper(KRAFT, 161, .2, .85); axis = lambda i: (0, 1, 0) if i == 1 else (0, 0, 1)
 def label(i):
-    """On each spare a small picture somebody painted: a star, a moon, a bolt."""
+    """On each spare a small picture somebody painted: a star on two of them, a bolt on the third."""
     c = mk.Canvas(-.05, .05, -.05, .05); mk.drawing(c, ('star', 'star', 'bolt')[i - 1], (0, 0), (.062, .070, .078)[i - 1], w=.004, seed=i)
     if i == 1: d = math.radians(g_.S1['deg']); n = (math.cos(d + .9), 0, math.sin(d + .9)); return mk.painted(c, mk.flat((g_.s1[0] + n[0] * .056, g_.S1['y'] + .235, g_.s1[1] + n[2] * .056), n, (0, 1, 0), depth=.03), BLUE, .2, seed=221)
     x, z = ((.196, .215), (.350, .070))[i - 2]; return mk.painted(c, mk.flat((x - (.012, .018)[i - 2], -.220, g_.Z + z - (.190, .185)[i - 2]), (-.35, -1, 0), UP, depth=.03), ((.05, .12, .42), (.74, .71, .62))[i - 2], .2, seed=220 + i)

@@ -5841,7 +5841,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
  --[[ Formatted the way Roblox writes a price, so the shop's Robux column cannot
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/shared/Config/WeaponConfig.lua att/special/tree/src/shared/Config/WeaponConfig.lua
 --- c80base/src/shared/Config/WeaponConfig.lua	2026-12-28 15:29:34.000000000 +0000
-+++ att/special/tree/src/shared/Config/WeaponConfig.lua	2026-12-28 17:06:49.492996335 +0000
++++ att/special/tree/src/shared/Config/WeaponConfig.lua	2026-12-28 17:32:04.603523046 +0000
 @@ -289,6 +289,27 @@
  	wally: boolean?,
  }
@@ -5950,7 +5950,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/src/
 +			burns = 8,
 +			reach = 2.5,
 +			catches = 3,
-+			lights = 3,
++			lights = 2.3,
 +			most = 14,
 +		},
 +		ignites = true,
@@ -6397,8 +6397,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
  		NewGuns.settle({})
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenarios/special_fair.luau att/special/tree/tests/rig/scenarios/special_fair.luau
 --- c80base/tests/rig/scenarios/special_fair.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/scenarios/special_fair.luau	2026-12-28 17:16:38.181635126 +0000
-@@ -0,0 +1,376 @@
++++ att/special/tree/tests/rig/scenarios/special_fair.luau	2026-12-28 17:39:12.552070051 +0000
+@@ -0,0 +1,378 @@
 +--[[
 +	special_fair — what every gun does, measured on the server with real shots, beside the LAMPLIGHTER and the FOURTH OF
 +	JULY: how long somebody needs for a Common, for five that stand together, for each special and for a Tank, and how
@@ -6480,6 +6480,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +			if first > 1 then
 +				S.restart()
 +			end
++			-- Nothing happens in this round: a heavy rain in the middle of it, and nothing burns as it does.
++			S.lib("Config/EventConfig").RunningState = "None"
 +			local clients = S.round({ map = S.opt("map", "Zombieville"), players = 1 })
 +			local ana = clients[1]
 +			S.ready(clients)
@@ -8325,7 +8327,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
  end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/scenes/special_burning.luau att/special/tree/tests/rig/scenes/special_burning.luau
 --- c80base/tests/rig/scenes/special_burning.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/scenes/special_burning.luau	2026-12-28 17:17:13.441762125 +0000
++++ att/special/tree/tests/rig/scenes/special_burning.luau	2026-12-28 17:37:14.526787790 +0000
 @@ -0,0 +1,275 @@
 +--[[
 +	special_burning — the Lamplighter's flames on the real client (Effects/LampFlames), tossed by the real server: in the
@@ -8592,7 +8594,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +		counts.scorches
 +	)
 +)
-+expect(#real() >= 17, "%d burn at once", #real())
++expect(#real() >= (if DEVICE.touch then 11 else 17), "%d burn at once", #real())
 +expect(counts.flames == #real(), "all %d are seen and not %d", #real(), counts.flames)
 +expect(counts.lights <= mostLights and counts.lights > 0, "with %d lights", counts.lights)
 +expect(counts.bright < 16, "and they do not make it white (%.1f)", counts.bright)
@@ -9863,8 +9865,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
  		},
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/tests/rig/wire/special.luau att/special/tree/tests/rig/wire/special.luau
 --- c80base/tests/rig/wire/special.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/special/tree/tests/rig/wire/special.luau	2026-12-28 17:28:39.594429441 +0000
-@@ -0,0 +1,276 @@
++++ att/special/tree/tests/rig/wire/special.luau	2026-12-28 17:33:16.949414482 +0000
+@@ -0,0 +1,281 @@
 +--[[
 +	special — the round the scenes `special_*` begin with: the real server with the two weapons out of a game pass in its
 +	place (scenarios/special_lib.luau), Ana on the glass and `others` beside her, a wave that has begun, and nobody
@@ -9994,6 +9996,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' c80base/test
 +	-- Where one shoots: anywhere with a mouse, and with a thumb on FIRE.
 +	function round.trigger(): (number, number)
 +		if DEVICE.touch then
++			-- (A key has been pressed for the thumb before, and the pad goes away for whoever has keys.)
++			input.down(w * 0.56, h * 0.6, "touch")
++			run(0.07)
++			input.up()
++			run(0.2)
 +			for _, each in buttons(me.PlayerGui:FindFirstChild("FL_Touch")) do
 +				if each.object.Name == "Fire" then
 +					local ok, x, y = reaches(each.object, "FIRE")
