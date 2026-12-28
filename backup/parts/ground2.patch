@@ -1,0 +1,931 @@
+diff -ruN -x __pycache__ -x models base2/src/client/UI/ProgressionController.lua ground2/src/client/UI/ProgressionController.lua
+--- base2/src/client/UI/ProgressionController.lua	2026-12-28 04:15:40.000000000 +0000
++++ ground2/src/client/UI/ProgressionController.lua	2026-12-28 05:50:30.118953615 +0000
+@@ -138,6 +138,10 @@
+ 	     has said. Only for the words over them (ordersKept): what they pay does
+ 	     not depend on it. ]]
+ 	day = nil :: number?,
++	--[[ Where THE LONG NIGHT stands (SeasonConfig), nil while there is none, and the stamps on the mission sheets.
++	     Both as of the last sync. ]]
++	season = nil :: { id: string, watts: number, taken: number, bought: number, endsAt: number }?,
++	sheets = {} :: { [string]: { [string]: boolean } },
+ 	week = nil :: number?,
+ 	--[[ The gun with the most kills and how many, or nil until there is one. ]]
+ 	favourite = nil :: { id: string, kills: number }?,
+@@ -295,6 +299,23 @@
+ 	return state.lifetime
+ end
+ 
++--[[ THE LONG NIGHT as the server has written it down, or nil: no season, or no sync yet. `taken` and `bought` hold a
++     bit for every lamp (SeasonConfig.has). ]]
++function ProgressionController:getSeason(): {
++	id: string,
++	watts: number,
++	taken: number,
++	bought: number,
++	endsAt: number,
++}?
++	return state.season
++end
++
++-- { [map] = { [stamp] = true } }, never nil.
++function ProgressionController:getSheets(): { [string]: { [string]: boolean } }
++	return state.sheets
++end
++
+ -- The gun with the most kills and how many of them, or nil before there is one.
+ function ProgressionController:getFavourite(): { id: string, kills: number }?
+ 	return state.favourite
+@@ -944,6 +965,35 @@
+ 	return order
+ end
+ 
++-- THE LONG NIGHT and the mission sheets out of a sync. Replaced whole, like the rest: what is not sent is not there.
++local function takeStreet(payload: any)
++	local season = payload.season
++	state.season = if typeof(season) == "table" and typeof(season.id) == "string"
++		then {
++			id = season.id,
++			watts = math.max(math.floor(tonumber(season.watts) or 0), 0),
++			taken = math.max(math.floor(tonumber(season.taken) or 0), 0),
++			bought = math.max(math.floor(tonumber(season.bought) or 0), 0),
++			endsAt = math.max(math.floor(tonumber(season.endsAt) or 0), 0),
++		}
++		else nil
++	local sheets: { [string]: { [string]: boolean } } = {}
++	if typeof(payload.sheets) == "table" then
++		for map, stamps in payload.sheets do
++			if typeof(map) == "string" and typeof(stamps) == "table" then
++				local kept: { [string]: boolean } = {}
++				for id, there in stamps do
++					if typeof(id) == "string" and there == true then
++						kept[id] = true
++					end
++				end
++				sheets[map] = kept
++			end
++		end
++	end
++	state.sheets = sheets
++end
++
+ local function onSynced(payload: any)
+ 	if typeof(payload) ~= "table" then
+ 		return
+@@ -974,6 +1024,8 @@
+ 	questOrder = takeOrders(payload.quests, state.quests)
+ 	weekOrder = takeOrders(payload.weekly, state.weekly)
+ 
++	takeStreet(payload)
++
+ 	--[[ A sync is the server's answer to everything outstanding, including a
+ 	     claim. Clearing it here rather than only in the award handler means a
+ 	     dropped ProgressionAwarded still frees the button. ]]
+diff -ruN -x __pycache__ -x models base2/src/shared/Config/ClassicConfig.lua ground2/src/shared/Config/ClassicConfig.lua
+--- base2/src/shared/Config/ClassicConfig.lua	1970-01-01 00:00:00.000000000 +0000
++++ ground2/src/shared/Config/ClassicConfig.lua	2026-12-28 05:47:58.722365744 +0000
+@@ -0,0 +1,158 @@
++--!strict
++--[[
++	ClassicConfig — what there is to do in a Classic round besides shooting and looting: the six parts of it, what the
++	radio asks for, boards to nail up, a golden gun, and the morning at the end.
++
++	Classic stays what it is: fifteen waves in fifteen minutes (GameModeConfig.Waves) and a loot room. Everything in here
++	is laid over that, each part with a switch of its own, and all of it is Classic's alone: VERSUS measures two teams
++	against the same waves, Campaign has its towers, and in EVERY MAN nobody nails up a door for somebody else. So every
++	service asks isOn(part) and does nothing where that says no.
++
++	Nothing in here is about how hard a night is. The wave budget and the damage know that already (HardnessConfig).
++]]
++
++local Workspace = game:GetService("Workspace")
++
++local ClassicConfig = {}
++
++-- The whole of it.
++ClassicConfig.Enabled = true
++
++export type Stage = { from: number, to: number, name: string }
++
++--[[ The six parts of a round. The name stands on the card of the wave a part begins with; at its end everybody who is
++     not dead gets `Xp` and the break puts supplies out for certain. `Tease` is what somebody says in the break about
++     the wave that comes, by its number: never what it is, because the finale may send another boss than the table. ]]
++ClassicConfig.Stages = table.freeze({
++	Enabled = true,
++	Xp = 30,
++	List = table.freeze({
++		table.freeze({ from = 1, to = 3, name = "PREPARATION" }),
++		table.freeze({ from = 4, to = 6, name = "ESCALATION" }),
++		table.freeze({ from = 7, to = 9, name = "PRESSURE" }),
++		table.freeze({ from = 10, to = 12, name = "SURVIVAL" }),
++		table.freeze({ from = 13, to = 14, name = "FINAL STRETCH" }),
++		table.freeze({ from = 15, to = 15, name = "FINAL STAND" }),
++	}) :: { Stage },
++	Tease = table.freeze({
++		[2] = "More of them have heard you.",
++		[3] = "Something faster is with them.",
++		[4] = "Watch your backs.",
++		[5] = "The ground is shaking.",
++		[6] = "They are not getting tired.",
++		[7] = "Two groups. No break between them.",
++		[8] = "Something big is out there.",
++		[9] = "They come from everywhere now.",
++		[10] = "It will be quiet first. Do not trust it.",
++		[11] = "Heavy steps. Get ready.",
++		[12] = "There is no end to them.",
++		[13] = "Check your flashlights.",
++		[14] = "That is all of them.",
++		[15] = "This is the last one. Hold on.",
++	}) :: { [number]: string },
++})
++
++--[[ Kills in a row. `Window` is UITheme.KillFeedback.StreakWindow, the one the count beside the crosshair goes by; the
++     two belong together. ]]
++ClassicConfig.Runs = table.freeze({
++	Enabled = true,
++	Window = 2.5,
++	Shout = table.freeze({ 25, 50 }),
++})
++
++--[[ Who took the loot room's gun is told to everybody, and in one round out of four a golden gun lies somewhere on the
++     map after wave 6 (after 9 if there was no place) with one of the bosses' enchantments on it. It is the round's and
++     never gets into a profile. ]]
++ClassicConfig.Finds = table.freeze({
++	Enabled = true,
++	GoldChance = 0.25,
++	GoldAfter = table.freeze({ 6, 9 }),
++	Guns = table.freeze({ "M4A1", "AKM", "HK416D", "M24" }),
++	Near = 40,
++	Far = 160,
++})
++
++-- How loud the drums are in each part, and from which wave on there is no soft bed under a wave any more.
++ClassicConfig.Music = table.freeze({
++	Enabled = true,
++	Drums = table.freeze({ 0.8, 0.9, 1, 1.05, 1.1, 1.15 }),
++	NoCalmFrom = 13,
++})
++
++-- After a won round the sky gets light, over so many seconds, and stays so until the lobby.
++ClassicConfig.Morning = table.freeze({ Enabled = true, Seconds = 7 })
++
++--[[ What the radio asks for: three times a round, in the break after these waves, which are the long quiet stretches
++     between two bosses. `Most` is how long there is for each, and none runs into the next boss (`Before`, seconds). Not
++     doing one costs nothing. ]]
++ClassicConfig.Jobs = table.freeze({
++	Enabled = true,
++	After = table.freeze({ 2, 5, 8 }),
++	Most = table.freeze({ 90, 100, 110 }),
++	Before = 6,
++	Dollars = 60,
++	Near = 50,
++	Far = 160,
++	-- Stand in the circle until the signal is through, and the drop lands there.
++	Signal = table.freeze({ Enabled = true, Seconds = 20, Alone = 14, Radius = 6, More = 1.5 }),
++	-- Get the generator running again. Two who hold it are faster.
++	Power = table.freeze({ Enabled = true, Seconds = 8, Each = 0.6, Fastest = 2.2, Light = 45, Ammo = 25 }),
++	-- Clear out a sleeping nest.
++	Nest = table.freeze({ Enabled = true, Alone = 4, Team = 6, Big = 8, BigFrom = 5, Near = 60, Far = 120 }),
++})
++
++--[[ Boards: taken at the workbench while it is quiet, nailed across an opening plank by plank, torn off plank by plank.
++     A set holds six Commons for about six seconds and one for half a minute; a Tank goes through it in one blow. ]]
++ClassicConfig.Boards = table.freeze({
++	Enabled = true,
++	Most = 3,
++	Take = 2,
++	TakeSeconds = 1.5,
++	NailSeconds = 2.4,
++	DownSeconds = 1.2,
++	Planks = 4,
++	Health = 100,
++	Standing = 6,
++	StandingEach = 2, -- for each player over four
++	Narrowest = 3,
++	Widest = 10,
++	Reach = 6,
++	-- What a detour is worth to a zombie against going through one (PathfindingModifier).
++	Cost = 5,
++})
++
++-- A Common at a piece of wood tears at it with both hands, and no more than so many at one plank and at one set.
++ClassicConfig.Tear = table.freeze({ Enabled = true, AtPlank = 3, AtSet = 5 })
++
++--[[ The maps' own loose wood: one door or fence board is made breakable at the moment a zombie is stuck at it. OFF until
++     the owner has seen, for each map, what that would be (studio-scripts/MapAudit.lua lists it). ]]
++ClassicConfig.Wild = table.freeze({
++	Enabled = false,
++	Most = 8,
++	SkipMaps = table.freeze({ Backrooms = true }) :: { [string]: boolean },
++	KeepTag = "FL_Keep",
++})
++
++function ClassicConfig.isClassic(): boolean
++	return Workspace:GetAttribute("FL_Mode") == "Classic"
++end
++
++-- Whether a part of this is there in the round that is on.
++function ClassicConfig.isOn(part: string): boolean
++	local entry = (ClassicConfig :: any)[part]
++	return ClassicConfig.Enabled
++		and typeof(entry) == "table"
++		and entry.Enabled == true
++		and ClassicConfig.isClassic()
++end
++
++function ClassicConfig.stageOf(wave: number): number
++	for index, stage in ClassicConfig.Stages.List do
++		if wave >= stage.from and wave <= stage.to then
++			return index
++		end
++	end
++	return 0
++end
++
++return ClassicConfig
+diff -ruN -x __pycache__ -x models base2/src/shared/Config/FeedbackConfig.lua ground2/src/shared/Config/FeedbackConfig.lua
+--- base2/src/shared/Config/FeedbackConfig.lua	1970-01-01 00:00:00.000000000 +0000
++++ ground2/src/shared/Config/FeedbackConfig.lua	2026-12-28 05:46:27.544478652 +0000
+@@ -0,0 +1,37 @@
++--!strict
++--[[
++	FeedbackConfig — HOW WAS THAT ROUND?: three faces after some of a player's first rounds, a line of text for whoever
++	wants to write one, and TELL SPACECASE201 for everybody at any time.
++
++	What is kept is a face, a line and where they were (mode, map, difficulty, wave). No name, no UserId and no time
++	finer than the day, so that there is nothing of anybody's in it. Only the owners of the game can read it, inside the
++	game (GameConfig.isOwner), and nobody is ever answered: it is no chat.
++]]
++
++local FeedbackConfig = {}
++
++FeedbackConfig.Enabled = true
++
++-- Asked after their first, their fourth and their twelfth finished round, and then never again.
++FeedbackConfig.AskAfter = table.freeze({ 1, 4, 12 })
++-- The marks in SettingsController's memory that it was asked. SHOW TIPS AGAIN leaves them alone.
++FeedbackConfig.Mark = "felt"
++
++FeedbackConfig.Faces = table.freeze({ "GOOD", "OK", "BAD" })
++
++FeedbackConfig.Letters = 160
++FeedbackConfig.Bytes = 640
++-- One text a minute is Roblox's own rule for what a player writes; it is shared with a gun's name.
++FeedbackConfig.TextEvery = 60
++FeedbackConfig.TextsADay = 3
++-- More than this share of it filtered away, and nothing of it is kept.
++FeedbackConfig.MostFiltered = 0.5
++
++FeedbackConfig.Store = "FL_Feedback_v1"
++-- So many servers can write into the same day at once.
++FeedbackConfig.Shards = 8
++FeedbackConfig.WriteEvery = 60
++FeedbackConfig.NotesKept = 100
++FeedbackConfig.DaysBack = 60
++
++return table.freeze(FeedbackConfig)
+diff -ruN -x __pycache__ -x models base2/src/shared/Config/GunsmithConfig.lua ground2/src/shared/Config/GunsmithConfig.lua
+--- base2/src/shared/Config/GunsmithConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ ground2/src/shared/Config/GunsmithConfig.lua	2026-12-28 05:47:08.290941617 +0000
+@@ -76,6 +76,10 @@
+ 	pattern: string,
+ 	first: Color3,
+ 	second: Color3,
++	--[[ It lies under a lamp of THE LONG NIGHT (SeasonConfig) and is not sold at the bench. `like` is the pattern it
++	     wears until its own has been imported (models/Paint-3.glb). ]]
++	season: boolean?,
++	like: string?,
+ }
+ 
+ export type Charm = {
+@@ -83,6 +87,7 @@
+ 	name: string,
+ 	price: number, -- in Scrip, as a paint's
+ 	level: number,
++	season: boolean?, -- as a paint's
+ }
+ 
+ local GunsmithConfig = {}
+@@ -363,6 +368,30 @@
+ 	})
+ end
+ 
++--[[ One that comes from the street. The lamp was its level, so any gun wears it; the price is what it will cost when
++     it comes back one day, and must not be 0: what has no price is thrown away on load (ProfileService). ]]
++local function seasonPaint(
++	id: string,
++	name: string,
++	price: number,
++	pattern: string,
++	like: string,
++	first: Color3,
++	second: Color3
++): Paint
++	return table.freeze({
++		id = id,
++		name = name,
++		price = price,
++		level = 1,
++		pattern = pattern,
++		first = first,
++		second = second,
++		season = true,
++		like = like,
++	})
++end
++
+ GunsmithConfig.Paints = table.freeze({
+ 	-- The cheapest thing there is, for whoever sits down there for the first time.
+ 	Bone = paint("Bone", "BONE", 20, 1, "Solid", rgb(232, 222, 200)),
+@@ -390,6 +419,54 @@
+ 	--[[ The dearest, and on a gun that has reached the last level and on no other: whoever is seen with it
+ 	     has paid for it and has done that as well. ]]
+ 	Gold = paint("Gold", "GOLD", 350, 20, "Gold", rgb(232, 182, 72)),
++
++	-- (No pattern's name may begin with another's: ImportedSmith tells the coats apart by how they begin.)
++	RainPaint = seasonPaint("RainPaint", "RAIN", 180, "Rain", "Tiger", rgb(126, 148, 166), rgb(34, 42, 54)),
++	StaticPaint = seasonPaint(
++		"StaticPaint",
++		"STATIC",
++		200,
++		"Static",
++		"Blotch",
++		rgb(214, 218, 220),
++		rgb(38, 40, 44)
++	),
++	CrackedPaint = seasonPaint(
++		"CrackedPaint",
++		"CRACKED",
++		200,
++		"Cracks",
++		"Tiger",
++		rgb(176, 92, 62),
++		rgb(40, 26, 22)
++	),
++	EditionPaint = seasonPaint(
++		"EditionPaint",
++		"LATE EDITION",
++		220,
++		"Edition",
++		"Blotch",
++		rgb(222, 212, 186),
++		rgb(52, 46, 40)
++	),
++	WaxPaint = seasonPaint(
++		"WaxPaint",
++		"CANDLE WAX",
++		260,
++		"Drips",
++		"Blotch",
++		rgb(238, 220, 176),
++		rgb(96, 48, 40)
++	),
++	LampsPaint = seasonPaint(
++		"LampsPaint",
++		"STREET LAMPS",
++		300,
++		"Pools",
++		"Blotch",
++		rgb(250, 198, 96),
++		rgb(26, 30, 44)
++	),
+ }) :: { [string]: Paint }
+ 
+ -- In the order the cans stand on the shelf.
+@@ -412,6 +489,12 @@
+ 	"WallyNight",
+ 	"Toxic",
+ 	"Gold",
++	"RainPaint",
++	"StaticPaint",
++	"CrackedPaint",
++	"EditionPaint",
++	"WaxPaint",
++	"LampsPaint",
+ })
+ 
+ -- ── charms ──────────────────────────────────────────────────────────────────
+@@ -420,6 +503,11 @@
+ 	return table.freeze({ id = id, name = name, price = price, level = level })
+ end
+ 
++-- As a paint of the season is.
++local function seasonCharm(id: string, name: string, price: number): Charm
++	return table.freeze({ id = id, name = name, price = price, level = 1, season = true })
++end
++
+ GunsmithConfig.Charms = table.freeze({
+ 	LuckyRound = charm("LuckyRound", "LUCKY ROUND", 60, 2),
+ 	DogTags = charm("DogTags", "DOG TAGS", 40, 3),
+@@ -429,6 +517,15 @@
+ 	Bulb = charm("Bulb", "LIGHT BULB", 140, 6),
+ 	RocketWally = charm("RocketWally", "ROCKET WALLY", 200, 10),
+ 	GoldWally = charm("GoldWally", "GOLD WALLY", 250, 15),
++
++	Matchbox = seasonCharm("Matchbox", "MATCHBOX", 80),
++	Candle = seasonCharm("Candle", "CANDLE", 90),
++	Cassette = seasonCharm("Cassette", "CASSETTE", 100),
++	LittleFlashlight = seasonCharm("LittleFlashlight", "LITTLE FLASHLIGHT", 110),
++	OldKey = seasonCharm("OldKey", "OLD KEY", 110),
++	LittleTv = seasonCharm("LittleTv", "LITTLE TV", 130),
++	StreetLamp = seasonCharm("StreetLamp", "STREET LAMP", 160),
++	SleepyWally = seasonCharm("SleepyWally", "SLEEPY WALLY", 200),
+ }) :: { [string]: Charm }
+ 
+ -- In the order they hang on the nails.
+@@ -441,6 +538,14 @@
+ 	"Bulb",
+ 	"RocketWally",
+ 	"GoldWally",
++	"Matchbox",
++	"Candle",
++	"Cassette",
++	"LittleFlashlight",
++	"OldKey",
++	"LittleTv",
++	"StreetLamp",
++	"SleepyWally",
+ })
+ 
+ -- What a gun is known by on its way up, in the order of their levels: the clipboard's own page.
+diff -ruN -x __pycache__ -x models base2/src/shared/Config/LookConfig.lua ground2/src/shared/Config/LookConfig.lua
+--- base2/src/shared/Config/LookConfig.lua	2026-12-28 04:15:40.000000000 +0000
++++ ground2/src/shared/Config/LookConfig.lua	2026-12-28 05:47:08.146941609 +0000
+@@ -17,7 +17,7 @@
+ 
+ export type Look = {
+ 	id: string,
+-	-- "Card" or "Color".
++	-- "Card", "Color", "Light" (the flashlight's color) or "Callsign".
+ 	kind: string,
+ 	name: string,
+ 	-- The level it opens at, and its price in Scrip. Both 0 for one that is earned.
+@@ -28,9 +28,14 @@
+ 	     be. "Alpha" is everybody who plays before Beta. ]]
+ 	earn: { stat: string, count: number }?,
+ 	how: string?,
++	--[[ It lies under a lamp of THE LONG NIGHT (SeasonConfig) and is had there and nowhere else while that goes on.
++	     Its level and its price are what it will cost when it comes back one day. ]]
++	season: boolean?,
+ }
+ 
+-LookConfig.Kinds = table.freeze({ "Card", "Color" })
++--[[ What one can put on, one of each. A row of kind "Callsign" is a name for the old callsign's place (ProgressionConfig,
++     PASS_TRACK) and is put on there. ]]
++LookConfig.Kinds = table.freeze({ "Card", "Color", "Light" })
+ 
+ local function card(id: string, name: string, level: number, price: number): Look
+ 	return table.freeze({ id = id, kind = "Card", name = name, level = level, price = price })
+@@ -67,6 +72,28 @@
+ 	})
+ end
+ 
++-- Under a lamp of THE LONG NIGHT.
++local function season(
++	kind: string,
++	id: string,
++	name: string,
++	level: number,
++	price: number,
++	tone: Color3?
++): Look
++	return table.freeze({
++		id = id,
++		kind = kind,
++		name = name,
++		level = level,
++		price = price,
++		color = tone,
++		season = true,
++	})
++end
++
++local rgb = Color3.fromRGB
++
+ LookConfig.List = table.freeze({
+ 	card("CardStreetSign", "STREET SIGN", 5, 60),
+ 	card("CardEvidenceTag", "EVIDENCE TAG", 8, 80),
+@@ -89,6 +116,26 @@
+ 	color("ColorSwamp", "SWAMP", 21, 80, 150, 200, 92),
+ 	color("ColorDawnPink", "DAWN PINK", 25, 90, 242, 154, 166),
+ 	color("ColorBrick", "BRICK", 30, 100, 226, 96, 78),
++
++	season("Card", "CardRainyWindow", "RAINY WINDOW", 10, 160),
++	season("Card", "CardLastBus", "LAST BUS", 18, 200),
++	season("Card", "CardDiner", "ALL NIGHT DINER", 24, 240),
++	season("Card", "CardLongNight", "THE LONG NIGHT", 30, 300),
++	season("Color", "ColorHoney", "HONEY", 4, 50, rgb(244, 196, 110)),
++	season("Color", "ColorMoonlight", "MOONLIGHT", 8, 60, rgb(186, 206, 236)),
++	season("Color", "ColorGreenLight", "GREEN LIGHT", 12, 70, rgb(122, 214, 122)),
++	season("Color", "ColorStorm", "STORM", 16, 80, rgb(150, 164, 186)),
++	season("Color", "ColorSignPink", "SIGN PINK", 20, 90, rgb(246, 124, 178)),
++	--[[ Pale on purpose. A flashlight in a color must light a wall as well as the plain one does, and no better
++	     (Effects/FlashlightController works out how much stronger each has to be). ]]
++	season("Light", "LightCandle", "CANDLELIGHT", 6, 90, rgb(255, 206, 140)),
++	season("Light", "LightTv", "COLD TV", 10, 110, rgb(190, 218, 255)),
++	season("Light", "LightMoon", "MOON", 14, 120, rgb(224, 232, 255)),
++	season("Light", "LightDarkroom", "DARKROOM", 20, 160, rgb(255, 150, 130)),
++	season("Light", "LightSunrise", "SUNRISE", 26, 160, rgb(255, 214, 206)),
++	season("Callsign", "NameNightOwl", "NIGHT OWL", 5, 80),
++	season("Callsign", "NameLastAwake", "LAST ONE AWAKE", 15, 120),
++	season("Callsign", "NameKeepsLights", "KEEPS THE LIGHTS ON", 25, 160),
+ }) :: { Look }
+ 
+ local byId: { [string]: Look } = {}
+@@ -124,6 +171,7 @@
+ 
+ --[[ What is worn, as attributes on the player: Attributes.Player.WornCard and WornColor. "" is the plain card, and the
+      color the card has of its own. ]]
+-LookConfig.Attribute = table.freeze({ Card = "FL_WornCard", Color = "FL_WornColor" }) :: { [string]: string }
++LookConfig.Attribute =
++	table.freeze({ Card = "FL_WornCard", Color = "FL_WornColor", Light = "FL_WornLight" }) :: { [string]: string }
+ 
+ return table.freeze(LookConfig)
+diff -ruN -x __pycache__ -x models base2/src/shared/Config/SeasonConfig.lua ground2/src/shared/Config/SeasonConfig.lua
+--- base2/src/shared/Config/SeasonConfig.lua	1970-01-01 00:00:00.000000000 +0000
++++ ground2/src/shared/Config/SeasonConfig.lua	2026-12-28 05:50:30.090498405 +0000
+@@ -0,0 +1,233 @@
++--!strict
++--[[
++	SeasonConfig — THE LONG NIGHT: a dark street with thirty lamps that light up as one plays, and what lies under each.
++
++	It is the battle pass, and it costs nothing. On screen it is THE LONG NIGHT, its page is THE STREET and what lights
++	the lamps is WATTS; never "battle pass", because CAREER has THE PASS (ProgressionConfig.PassTrack, the old one, which
++	stays exactly as it is) and the shop's PASSES are bought with Robux.
++
++	── TWO ROWS ────────────────────────────────────────────────────────────────
++	`gift` is there for whoever has lit the lamp: one press, and it is theirs. `more` lies beside it and is paid for in
++	Scrip once the lamp is lit: first one gets there, then one pays, as with everything one wears in this game.
++	What was lit and not taken when the season ends is given by itself.
++
++	── A SEASON NEEDS A DAY ────────────────────────────────────────────────────
++	`StartsAt` 0 is no season: nothing is shown, nothing is promised and nothing is counted. The next one gets a new `Id`
++	and new rows; an id is never used again.
++
++	The arithmetic is all here, as plain functions both sides ask, so that the page and the pay cannot disagree.
++]]
++
++local SeasonConfig = {}
++
++SeasonConfig.Enabled = true
++
++SeasonConfig.Id = "LongNight1"
++-- os.time() of the first second, UTC. 0: no season.
++SeasonConfig.StartsAt = 0
++-- At least so many. It ends on the first Monday, 00:00 UTC, after them, when the weekly orders turn over as well.
++SeasonConfig.Weeks = 8
++
++SeasonConfig.Watts = table.freeze({
++	Wave = 2, -- for every wave reached, in Classic and in Campaign
++	Win = 25, -- times the difficulty's `win`
++	Rivals = 20, -- a VERSUS or an EVERY MAN to its end
++	RivalsWin = 15,
++	RivalsLeast = 180, -- seconds it has to have lasted
++	FirstRound = 50, -- the first finished round of a day
++	Order = 20,
++	Week = 40,
++	Stamp = 30,
++	Dare = 15,
++})
++
++--[[ Whoever stands in a corner for fifteen waves has done nothing for them: so many kills, or one of the other things
++     a round counts (a revive, a tower's light, healing), and the round pays its watts. ]]
++SeasonConfig.LeastKills = 8
++
++export type Gift = {
++	kind: string, -- "Scrip", "Paint", "Charm" or "Look"
++	id: string?,
++	amount: number?,
++	price: number?, -- in Scrip, in the second row
++}
++
++export type Lamp = {
++	cost: number,
++	gift: Gift,
++	also: Gift?,
++	more: Gift?,
++}
++
++local function scrip(amount: number): Gift
++	return table.freeze({ kind = "Scrip", amount = amount })
++end
++
++local function thing(kind: string, id: string, price: number?): Gift
++	return table.freeze({ kind = kind, id = id, price = price })
++end
++
++local ROWS: { { gift: Gift, also: Gift?, more: Gift? } } = {
++	{ gift = scrip(30) },
++	{ gift = thing("Look", "NameNightOwl"), more = thing("Charm", "Candle", 40) },
++	{ gift = thing("Charm", "Matchbox") },
++	{ gift = scrip(40), more = thing("Look", "ColorHoney", 40) },
++	{ gift = thing("Look", "LightCandle") },
++	{ gift = thing("Look", "ColorMoonlight"), more = thing("Look", "LightTv", 60) },
++	{ gift = scrip(40) },
++	{ gift = thing("Paint", "RainPaint") },
++	{ gift = scrip(40) },
++	{ gift = thing("Look", "CardRainyWindow"), more = thing("Charm", "LittleFlashlight", 80) },
++	{ gift = scrip(50) },
++	{ gift = thing("Charm", "Cassette"), more = thing("Paint", "EditionPaint", 140) },
++	{ gift = thing("Look", "ColorGreenLight") },
++	{ gift = scrip(50) },
++	{ gift = thing("Paint", "StaticPaint") },
++	{ gift = thing("Look", "LightMoon"), more = thing("Look", "ColorStorm", 60) },
++	{ gift = scrip(50) },
++	{ gift = thing("Charm", "OldKey"), more = thing("Charm", "LittleTv", 100) },
++	{ gift = scrip(50) },
++	{ gift = thing("Look", "CardLastBus") },
++	{ gift = scrip(60) },
++	{ gift = thing("Look", "ColorSignPink"), more = thing("Look", "NameLastAwake", 80) },
++	{ gift = thing("Paint", "CrackedPaint") },
++	{ gift = scrip(60), more = thing("Look", "LightDarkroom", 120) },
++	{ gift = thing("Charm", "StreetLamp") },
++	{ gift = thing("Look", "NameKeepsLights"), more = thing("Charm", "SleepyWally", 160) },
++	{ gift = scrip(70) },
++	{ gift = thing("Look", "LightSunrise"), more = thing("Look", "CardDiner", 180) },
++	{ gift = scrip(80) },
++	{
++		gift = thing("Paint", "LampsPaint"),
++		also = thing("Look", "CardLongNight"),
++		more = thing("Paint", "WaxPaint", 260),
++	},
++}
++
++--[[ The first lamp is lit for everybody, the next two are one round each, however it went. From there on every lamp
++     takes a little more than the one before: 3,840 watts in all, six weeks of three evenings with three rounds. ]]
++local function costOf(index: number): number
++	return if index == 1 then 0 elseif index == 2 then 20 elseif index == 3 then 40 else 75 + 5 * (index - 4)
++end
++
++local lamps: { Lamp } = {}
++for index, row in ROWS do
++	lamps[index] = table.freeze({ cost = costOf(index), gift = row.gift, also = row.also, more = row.more })
++end
++SeasonConfig.Lamps = table.freeze(lamps)
++
++-- What somebody gets in place of a thing they have already.
++SeasonConfig.Instead = 40
++
++local DAY = 86400
++-- os.time() 0 was a Thursday: this is the first Monday after it.
++local MONDAY = 4 * DAY
++
++function SeasonConfig.endsAt(): number
++	if SeasonConfig.StartsAt <= 0 then
++		return 0
++	end
++	local least = SeasonConfig.StartsAt + SeasonConfig.Weeks * 7 * DAY
++	return MONDAY + math.ceil((least - MONDAY) / (7 * DAY)) * 7 * DAY
++end
++
++function SeasonConfig.isOn(now: number): boolean
++	return SeasonConfig.Enabled
++		and SeasonConfig.StartsAt > 0
++		and now >= SeasonConfig.StartsAt
++		and now < SeasonConfig.endsAt()
++end
++
++function SeasonConfig.isOver(now: number): boolean
++	return SeasonConfig.StartsAt > 0 and now >= SeasonConfig.endsAt()
++end
++
++-- Whether a lamp's bit is there, in `taken` or in `bought`, and the number with it.
++function SeasonConfig.has(bits: number, lamp: number): boolean
++	return bit32.btest(bits, bit32.lshift(1, lamp - 1))
++end
++
++function SeasonConfig.with(bits: number, lamp: number): number
++	return bit32.bor(bits, bit32.lshift(1, lamp - 1))
++end
++
++-- How many lamps so many watts have lit.
++function SeasonConfig.litBy(watts: number): number
++	local left, lit = watts, 0
++	for index, lamp in SeasonConfig.Lamps do
++		if left < lamp.cost then
++			break
++		end
++		left -= lamp.cost
++		lit = index
++	end
++	return lit
++end
++
++-- The next lamp, how much of it there is, and how much it takes. With all of them lit: the last one, full.
++function SeasonConfig.into(watts: number): (number, number, number)
++	local left = watts
++	for index, lamp in SeasonConfig.Lamps do
++		if left < lamp.cost then
++			return index, left, lamp.cost
++		end
++		left -= lamp.cost
++	end
++	local last = #SeasonConfig.Lamps
++	return last, SeasonConfig.Lamps[last].cost, SeasonConfig.Lamps[last].cost
++end
++
++export type Facts = {
++	mode: string,
++	waves: number,
++	won: boolean,
++	winScale: number, -- the difficulty's `win`
++	did: boolean, -- see LeastKills
++	seconds: number,
++	first: boolean, -- the first finished round of the day
++	orders: number,
++	weekly: number,
++	stamps: number,
++	dare: boolean,
++}
++
++export type Line = { id: string, watts: number }
++
++--[[ What a round lights, and out of what: the lines of the card that says so, in their order. ]]
++function SeasonConfig.wattsFor(facts: Facts): (number, { Line })
++	local W = SeasonConfig.Watts
++	local lines: { Line } = {}
++	local total = 0
++	local function add(id: string, watts: number)
++		local whole = math.floor(watts + 0.5)
++		if whole > 0 then
++			total += whole
++			table.insert(lines, { id = id, watts = whole })
++		end
++	end
++	if facts.did then
++		if facts.mode == "Classic" or facts.mode == "Campaign" then
++			add("Waves", math.clamp(facts.waves, 0, 60) * W.Wave)
++			if facts.won then
++				add("Win", W.Win * facts.winScale)
++			end
++		elseif facts.seconds >= W.RivalsLeast then
++			add("Rivals", W.Rivals)
++			if facts.won then
++				add("Win", W.RivalsWin)
++			end
++		end
++		if facts.first then
++			add("First", W.FirstRound)
++		end
++	end
++	add("Orders", facts.orders * W.Order)
++	add("Week", facts.weekly * W.Week)
++	add("Stamps", facts.stamps * W.Stamp)
++	if facts.dare then
++		add("Dare", W.Dare)
++	end
++	return total, lines
++end
++
++return SeasonConfig
+diff -ruN -x __pycache__ -x models base2/src/shared/Config/SheetConfig.lua ground2/src/shared/Config/SheetConfig.lua
+--- base2/src/shared/Config/SheetConfig.lua	1970-01-01 00:00:00.000000000 +0000
++++ ground2/src/shared/Config/SheetConfig.lua	2026-12-28 05:46:27.543250428 +0000
+@@ -0,0 +1,63 @@
++--!strict
++--[[
++	SheetConfig — a mission sheet for every map: eight stamps for eight ways to play it, each once.
++
++	A reason to go back to a map one knows. None of them needs a friend and none is about being fast. What each asks for
++	is decided by the server (Economy/SheetService); `how` is what a player reads, so the two have to say the same.
++	A stamp pays watts while there is a season (SeasonConfig.Watts.Stamp) and Scrip always.
++]]
++
++local SheetConfig = {}
++
++SheetConfig.Enabled = true
++
++export type Stamp = {
++	id: string,
++	name: string,
++	how: string,
++	mode: string,
++}
++
++local function stamp(id: string, name: string, mode: string, how: string): Stamp
++	return table.freeze({ id = id, name = name, mode = mode, how = how })
++end
++
++SheetConfig.Stamps = table.freeze({
++	stamp("Out", "ESCAPED", "Campaign", "Escape."),
++	stamp("Clean", "NEVER DOWN", "Campaign", "Escape without going down once."),
++	stamp("Alone", "ALL BY YOURSELF", "Campaign", "Escape with nobody else in the round."),
++	stamp("Wally", "WALLY CAME TOO", "Campaign", "Escape with Wally in one piece."),
++	stamp("Hard", "HARD OR DEVIL", "Campaign", "Escape on HARD or on DEVIL."),
++	stamp("Held", "ALL 15 WAVES", "Classic", "Hold out to the last wave."),
++	stamp("Room", "THE LOOT ROOM", "Classic", "Be there when the loot room opens."),
++	stamp(
++		"Quiet",
++		"PISTOLS AND BLADES",
++		"Classic",
++		"Reach wave 8 with 40 kills, all of them with pistols and blades."
++	),
++}) :: { Stamp }
++
++SheetConfig.Maps = table.freeze({ "Zombieville", "Clinton", "Crossroads", "Backrooms" })
++
++-- Scrip for a stamp, and once for a full sheet.
++SheetConfig.Scrip = 10
++SheetConfig.Full = 60
++
++-- For PISTOLS AND BLADES.
++SheetConfig.Quiet = table.freeze({ Wave = 8, Kills = 40 })
++
++local byId: { [string]: Stamp } = {}
++for _, entry in SheetConfig.Stamps do
++	byId[entry.id] = entry
++end
++
++function SheetConfig.get(id: any): Stamp?
++	return if typeof(id) == "string" then byId[id] else nil
++end
++
++function SheetConfig.isMap(id: any): boolean
++	return typeof(id) == "string" and table.find(SheetConfig.Maps, id) ~= nil
++end
++
++return table.freeze(SheetConfig)
+diff -ruN -x __pycache__ -x models base2/src/shared/Net/Attributes.lua ground2/src/shared/Net/Attributes.lua
+--- base2/src/shared/Net/Attributes.lua	2026-12-28 04:15:40.000000000 +0000
++++ ground2/src/shared/Net/Attributes.lua	2026-12-28 05:47:07.061545510 +0000
+@@ -232,6 +232,8 @@
+ 	WornCard = "FL_WornCard", -- string, a LookConfig id or ""
+ 	WornColor = "FL_WornColor", -- string, a LookConfig id or ""
+ 	WornBadges = "FL_WornBadges", -- string, BadgeConfig ids
++	WornLight = "FL_WornLight", -- string, a LookConfig id or "": the color of their flashlight, for everybody
++	Boards = "FL_Boards", -- integer, the boards on their back in Classic (Level/BoardService), 0 to ClassicConfig.Boards.Most
+ 	--[[ Three more facts about a player that other players' screens draw: the gun
+ 	     they have the most kills with, how many campaigns they have escaped and
+ 	     how many marks their service record has. Written by ProfileService from
+@@ -437,6 +439,8 @@
+ 	     its own has thrown. Every change is one, and each screen draws it (client
+ 	     Effects/InfectedMotion). A count and not a flag, so two in a row are two. ]]
+ 	Claw = "FL_Claw",
++	-- integer, counted up like Claw, for a Common that tears at wood (InfectedMotion.tear).
++	Tear = "FL_Tear",
+ 	--[[ Vector3: the way a shove threw it, flat, as long as the seconds it stumbles for.
+ 	     Written by InfectedService:stagger; each screen draws the body reel. ]]
+ 	Shoved = "FL_Shoved",
+@@ -719,6 +723,18 @@
+ 	HushUntil = "FL_HushUntil", -- number, server time until which nobody new is sent and the music holds its breath
+ 	RoundEndsAt = "FL_RoundEndsAt", -- number, server time the whole round ends
+ 	Difficulty = "FL_Difficulty", -- string, a HardnessConfig id: Easy, Medium, Hard, Devil
++	--[[ The one stamp of a mission sheet Wally asks for tonight (SheetConfig), as "Zombieville:Clean", or "". ]]
++	Dare = "FL_Dare", -- string
++	-- Classic: which of its six parts the round is in (ClassicConfig.Stages), 0 outside of it.
++	Stage = "FL_Stage", -- integer
++	--[[ Classic: what the radio asks for (Events/JobService). JobId is "" while it asks for nothing; the counter under
++	     the clock (EventController) shows the rest: "SIGNAL 4 / 20 SECONDS". ]]
++	JobId = "FL_JobId", -- string
++	JobName = "FL_JobName", -- string
++	JobNoun = "FL_JobNoun", -- string
++	JobCount = "FL_JobCount", -- integer
++	JobTarget = "FL_JobTarget", -- integer
++	JobEndsAt = "FL_JobEndsAt", -- number, server time
+ 	CurrentMap = "FL_CurrentMap", -- string, MapConfig map id
+ 	MapPhase = "FL_MapPhase", -- string, "Ready" | "Unload" | "Load"
+ 	--[[
+@@ -892,6 +908,19 @@
+ 	Open = "FL_BenchOpen", -- boolean
+ })
+ 
++--[[ Something one holds USE at, that is none of the kinds SurvivorService knows by itself (Round/WorkHolds): the
++     prompt reads what it says from the thing. With Waits it is only words. ]]
++Attributes.Work = table.freeze({
++	Verb = "FL_WorkVerb", -- string
++	Subject = "FL_WorkSubject", -- string
++	Note = "FL_WorkNote", -- string
++	Waits = "FL_WorkWaits", -- boolean
++})
++Attributes.BoardStackTag = "FL_BoardStack" -- the planks at the workbench
++Attributes.BoardsTag = "FL_Boards" -- a set of planks across an opening
++Attributes.JobStationTag = "FL_JobStation" -- THE POWER's generator
++Attributes.JobGoalTag = "FL_JobGoal" -- where the radio's job is, for the sign over it
++
+ Attributes.EnchantBookTag = "FL_EnchantBook"
+ Attributes.EnchantBook = table.freeze({
+ 	Id = "FL_EnchantId", -- string, Enums.Enchant
+diff -ruN -x __pycache__ -x models base2/src/shared/Net/Remotes.lua ground2/src/shared/Net/Remotes.lua
+--- base2/src/shared/Net/Remotes.lua	2026-12-28 05:43:49.044087282 +0000
++++ ground2/src/shared/Net/Remotes.lua	2026-12-28 05:47:07.058281846 +0000
+@@ -349,6 +349,20 @@
+ 	--[[ Puts one on, or takes it off with "". `kind` is one of LookConfig.Kinds, or "Badges" with up to
+ 	     BadgeConfig.Worn ids and commas between them. Everybody sees it by the attributes. ]]
+ 	"WearLook", -- C->S (kind: string, id: string)
++	--[[ THE LONG NIGHT (Config/SeasonConfig). A client says which lamp it presses and no more: whether it is lit, what
++	     lies there and what it costs is the server's to know. Where the street stands comes in ProgressionSynced, as
++	     `season` = {id, watts, taken, bought, endsAt} (taken and bought: a bit for every lamp) and `sheets` =
++	     {[map]: {[stamp]: true}}; what a round lit, in ProgressionAwarded, as `season` = {watts, before, after,
++	     lines: {{id, watts}}, stamps: {id}, dare: boolean}. ]]
++	"TakeGift", -- C->S (lamp: number)
++	"BuyGift", -- C->S (lamp: number)
++	"GiftTaken", -- S->C {lamp: number, more: boolean, ok: boolean, reason: string?, gift: {kind, id?, amount?}?}
++	--[[ How a round was, and TELL SPACECASE201 (Config/FeedbackConfig). `from` is "Round" or "Menu". The page is
++	     answered to an owner of the game and to nobody else. ]]
++	"SendFeedback", -- C->S {face: number?, text: string?, from: string}
++	"FeedbackAnswer", -- S->C {ok: boolean, reason: string?}
++	"AskFeedback", -- C->S (daysBack: number)
++	"FeedbackPage", -- S->C {back: number, day: string, faces: {number}, by: {{mode, map, faces: {number}}}, notes: {{face?, text, mode, map, difficulty?, wave, won, first, phone}}}
+ 	"BadgeEarned", -- S->C {ids: {string}, before: boolean} — before: done before there were badges, all in one
+ 
+ 	-- ── Global leaderboards ─────────────────────────────────────────────────

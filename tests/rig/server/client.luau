@@ -606,6 +606,16 @@ return function(core: any, G: any)
 				)
 			end
 		end)
+		-- The vote on how hard it is to be: a card, a moment to read it, a press.
+		c.on("DifficultyVoteState", function(state)
+			if type(state) == "table" and state.open and c.hardness and not c.hardnessSaid then
+				c.hardnessSaid = true
+				S.sleep(0.8)
+				c.fire("CastDifficultyVote", c.hardness)
+			elseif type(state) == "table" and not state.open then
+				c.hardnessSaid = nil
+			end
+		end)
 		if not (options and options.keepFilm) then
 			S.task.spawn(function()
 				local done

@@ -184,6 +184,16 @@ end
 function X.service(name: string): any
 	return G.lib("Util/Registry").get(name)
 end
+--[[ A library that lies beside the scenarios: `S.use("bots")`. It is made once for each run. ]]
+local used: { [string]: any } = {}
+function X.use(name: string): any
+	if used[name] == nil then
+		local text = readfile(rig .. "/scenarios/" .. name .. ".luau")
+		assert(text, "no library scenarios/" .. name .. ".luau")
+		used[name] = assert(loadchunk(text, "=" .. name .. ".luau"))()(X)
+	end
+	return used[name]
+end
 function X.attr(name: string, ...): any
 	local world = G.services.Workspace
 	if select("#", ...) > 0 then
@@ -229,6 +239,22 @@ function X.errors(): number
 	return #S.errors + #caught
 end
 
+--[[ How hard the round is, once it runs: what the vote made of it, or, on a tree from before the vote, the Director's
+     own switch. Says which of them did it, or nil when this tree knows no difficulty of that name. ]]
+local function setHardness(name: string): string?
+	local GA = G.lib("Net/Attributes").Game
+	if X.attr(GA.Difficulty) == name then
+		return "vote"
+	end
+	local presets = G.lib("Config/DirectorConfig").Difficulty
+	local director = X.service("DirectorService")
+	if type(presets) == "table" and presets[name] and type(director.setDifficulty) == "function" then
+		director:setDifficulty(name)
+		return if X.attr(GA.Difficulty) == name then "director" else nil
+	end
+	return nil
+end
+
 --[[
 	A round that runs, the way players get there: they join, pick the mode, vote for the map, and the countdown runs
 	out. `options`: map, mode, players (a number, or names), difficulty, clients (who are here already).
@@ -255,11 +281,11 @@ function X.round(options: any?): { any }
 		return true
 	end, 20, "every client has loaded")
 	local GA = G.lib("Net/Attributes").Game
+	-- Trees that ask how hard it is to be (Config/HardnessConfig) are told by a vote, as the map is.
 	if options.difficulty then
 		for _, c in clients do
-			c.fire("SetDifficulty", options.difficulty)
+			c.hardness = options.difficulty
 		end
-		S.sleep(0.3)
 	end
 	for _, c in clients do
 		c.fire("RequestMode", mode)
@@ -300,6 +326,9 @@ function X.round(options: any?): { any }
 			tostring(X.attr(GA.CurrentMap)),
 			options.map
 		)
+	end
+	if options.difficulty then
+		X.hardness = setHardness(options.difficulty)
 	end
 	return clients
 end

@@ -105,8 +105,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/AR
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/DIFFICULTY.md hardness/tree/docs/DIFFICULTY.md
 --- base/docs/DIFFICULTY.md	1970-01-01 00:00:00.000000000 +0000
-+++ hardness/tree/docs/DIFFICULTY.md	2026-12-28 05:12:33.841441372 +0000
-@@ -0,0 +1,86 @@
++++ hardness/tree/docs/DIFFICULTY.md	2026-12-28 05:46:33.135647913 +0000
+@@ -0,0 +1,109 @@
 +# How hard a night is
 +
 +EASY, MEDIUM, HARD and DEVIL, in Classic and Campaign. The team votes on it before the round, once the
@@ -185,7 +185,30 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/DI
 +| a wall waits for you | under 52 health | under 64 health, for up to 10 seconds |
 +| medkits | by the dice | a restock puts one out first when none lies about |
 +
-+MEASURED
++### Measured
++
++Whole Classic rounds on the test engine's Zombieville, by simple bots: they shoot at what they see and hit with
++about 45 of 100 shots, step back, walk out of acid, pick up medkits and tear themselves free. They do not know what
++a Tank is. **They are no people**, and they are only good for comparing one line with the next.
++
++| | rounds | won | the wave they got to, on average |
++|---|---|---|---|
++| one player, alpha 79z | 16 | 0 | 10.5 |
++| one player, EASY | 35 | 15 | 14.1 |
++| one player, MEDIUM | 16 | 4 | 11.8 |
++| one player, HARD | 12 | 0 | 9.5 |
++| one player, DEVIL | 12 | 0 | 7.4 |
++| four, all with an M4A1, EASY | 8 | 4 | 15.0 |
++| four, all with an M4A1, MEDIUM | 8 | 0 | 11.9 |
++| four, worse shots with the first gun, EASY | 10 | 2 | 13.7 |
++| the same four, MEDIUM | 10 | 0 | 11.0 |
++| the same four, HARD | 10 | 0 | 8.1 |
++| the same four, DEVIL | 8 | 0 | 6.0 |
++
++What was aimed at, for average players: a team wins two in three on EASY, two in five on MEDIUM, one in six on HARD
++and one in twenty or less on DEVIL, and somebody alone about half on EASY. Alone on EASY is close to it. MEDIUM for a team
++is the game as it was, and none of these bots won that: whether people do is for people to say. If MEDIUM is to be
++won more often, that is a change to the waves and not to this table.
 +
 +## To change something
 +
@@ -2365,8 +2388,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/sha
  	"MapLoading", -- {mapId: string, phase: string}  "Unload" | "Load" | "Ready"
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/hardness_alone.luau hardness/tree/tests/rig/scenarios/hardness_alone.luau
 --- base/tests/rig/scenarios/hardness_alone.luau	1970-01-01 00:00:00.000000000 +0000
-+++ hardness/tree/tests/rig/scenarios/hardness_alone.luau	2026-12-28 04:48:45.880381524 +0000
-@@ -0,0 +1,138 @@
++++ hardness/tree/tests/rig/scenarios/hardness_alone.luau	2026-12-28 05:47:51.058944160 +0000
+@@ -0,0 +1,151 @@
 +--[[
 +	hardness_alone — one player through a whole Classic round (GameModeConfig.Alone), who is kept up by the server so that
 +	every wave is seen. What comes at him is written down as it is put into the world, and held against what he was
@@ -2413,7 +2436,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +							close += 1
 +						end
 +						if promised then
-+							S.expect(S.now() - lastHolder >= rules.HolderGap - 1, "wave %d: a %s %.0f s after the last one who holds", wave, kind, S.now() - lastHolder)
++							S.expect(
++								S.now() - lastHolder >= rules.HolderGap - 1,
++								"wave %d: a %s %.0f s after the last one who holds",
++								wave,
++								kind,
++								S.now() - lastHolder
++							)
 +							S.expect(wave >= Modes.headcountRow(1).holdersFrom, "a %s in wave %d", kind, wave)
 +						end
 +					end
@@ -2501,14 +2530,21 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		end
 +		S.log(
 +			"%d players: %d specials in the round, %d of them hold (%d within 20 s of another), up to %d at once and %d holding; %.1f Commons up on average; %d kills",
-+			players, specials, holders, close, most, together, up / math.max(looks, 1), me.get("Player", "RoundKills") or 0
++			players,
++			specials,
++			holders,
++			close,
++			most,
++			together,
++			up / math.max(looks, 1),
++			me.get("Player", "RoundKills") or 0
 +		)
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/hardness_campaign.luau hardness/tree/tests/rig/scenarios/hardness_campaign.luau
 --- base/tests/rig/scenarios/hardness_campaign.luau	1970-01-01 00:00:00.000000000 +0000
-+++ hardness/tree/tests/rig/scenarios/hardness_campaign.luau	2026-12-28 05:33:47.606894022 +0000
-@@ -0,0 +1,53 @@
++++ hardness/tree/tests/rig/scenarios/hardness_campaign.luau	2026-12-28 05:47:51.054944159 +0000
+@@ -0,0 +1,58 @@
 +--[[
 +	hardness_campaign — a Campaign round alone and on DEVIL, as it is voted: the vote after the map's, the round on what
 +	was picked, its towers and its first waves with nobody tripping over the new numbers, and no special who holds
@@ -2540,7 +2576,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		S.till(function()
 +			return me.root() ~= nil
 +		end, 60, "a body")
-+		S.expect(S.attr("FL_Mode") == "Campaign" and S.attr("FL_Difficulty") == "Devil", "%s on %s", S.attr("FL_Mode"), S.attr("FL_Difficulty"))
++		S.expect(
++			S.attr("FL_Mode") == "Campaign" and S.attr("FL_Difficulty") == "Devil",
++			"%s on %s",
++			S.attr("FL_Mode"),
++			S.attr("FL_Difficulty")
++		)
 +		local survivors, infected = S.service("SurvivorService"), S.service("InfectedService")
 +		me.fight({ home = me.root().Position, sway = 1.5 })
 +		S.ready({ me }, 120)
@@ -2564,8 +2605,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/hardness_numbers.luau hardness/tree/tests/rig/scenarios/hardness_numbers.luau
 --- base/tests/rig/scenarios/hardness_numbers.luau	1970-01-01 00:00:00.000000000 +0000
-+++ hardness/tree/tests/rig/scenarios/hardness_numbers.luau	2026-12-28 04:45:39.878310273 +0000
-@@ -0,0 +1,259 @@
++++ hardness/tree/tests/rig/scenarios/hardness_numbers.luau	2026-12-28 05:47:51.066944160 +0000
+@@ -0,0 +1,326 @@
 +--[[
 +	hardness_numbers — every number of every row of HardnessConfig, at the place where it is spent.
 +
@@ -2619,12 +2660,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		function moods:getPopulationScale()
 +			return 1
 +		end
-+		moods.getSpawnRateScale, moods.getSpecialIntervalScale = moods.getPopulationScale, moods.getPopulationScale
++		moods.getSpawnRateScale, moods.getSpecialIntervalScale =
++			moods.getPopulationScale, moods.getPopulationScale
 +		function moods:shouldFlank()
 +			return false
 +		end
 +		local form = S.module("Round/TeamForm")
-+		S.log("the team's form is %s, and of its specials %s", tostring(form.now()), tostring(form.special("Health")))
++		S.log(
++			"the team's form is %s, and of its specials %s",
++			tostring(form.now()),
++			tostring(form.special("Health"))
++		)
 +
 +		local headcount = 1
 +		function survivors:getRosterCount()
@@ -2653,14 +2699,22 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +					distance = 3,
 +				})
 +			)
-+			local lost = before[1] + before[2] - survivor:GetAttribute(PA.Health) - (survivor:GetAttribute(PA.TempHealth) or 0)
++			local lost = before[1]
++				+ before[2]
++				- survivor:GetAttribute(PA.Health)
++				- (survivor:GetAttribute(PA.TempHealth) or 0)
 +			survivors:heal(survivor, 100)
 +			return lost
 +		end
 +
 +		for _, name in names do
 +			director:setDifficulty(name)
-+			S.expect(S.attr("FL_Difficulty") == name, "the attribute says %s and not %s", tostring(S.attr("FL_Difficulty")), name)
++			S.expect(
++				S.attr("FL_Difficulty") == name,
++				"the attribute says %s and not %s",
++				tostring(S.attr("FL_Difficulty")),
++				name
++			)
 +			S.wait(2.1) -- (79z kept what a hit costs for two seconds)
 +
 +			-- ── the Director ──
@@ -2694,10 +2748,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +						say(name, at .. " target " .. state, director:_populationTarget())
 +					end
 +					say(name, at .. " specials at once", director:getWaveBudget().maxSpecialsAlive)
-+					say(name, at .. " special wait", director:_specialIntervalMultiplier() * director:getWaveBudget().specialInterval)
++					say(
++						name,
++						at .. " special wait",
++						director:_specialIntervalMultiplier() * director:getWaveBudget().specialInterval
++					)
 +					director:beginShape(wave.duration, wave.shape, false, 1)
 +					local shape = director:getShape()
-+					say(name, at .. " special wait in its shape", director:_specialIntervalMultiplier() * director:getWaveBudget().specialInterval)
++					say(
++						name,
++						at .. " special wait in its shape",
++						director:_specialIntervalMultiplier() * director:getWaveBudget().specialInterval
++					)
 +					say(name, at .. " walls", shape.walls)
 +					local now = director:_now()
 +					shape.step, shape.at = "Warn", now - 100
@@ -2713,7 +2775,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +					director._shape = nil
 +				end
 +				local panic = director._panic
-+				panic.active, panic.wavesLeft, panic.nextWaveAt, panic.endsAt = true, 1, 0, director:_now() + 60
++				panic.active, panic.wavesLeft, panic.nextWaveAt, panic.endsAt =
++					true, 1, 0, director:_now() + 60
 +				panic.position, panic.toldAt, queued = vector.zero, 1, 0
 +				director:_updatePanic(director:_now())
 +				say(name, players .. "p a panic's wave", queued)
@@ -2724,17 +2787,40 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			-- ── health ──
 +			for players = 1, 8 do
 +				headcount = players
-+				for _, kind in { "Common", "Hunter", "Jockey", "Charger", "Tongue", "Boomer", "Spitter", "Witch", "Tank", "Metallic", "BacteriaMonster" } do
++				for _, kind in
++					{
++						"Common",
++						"Hunter",
++						"Jockey",
++						"Charger",
++						"Tongue",
++						"Boomer",
++						"Spitter",
++						"Witch",
++						"Tank",
++						"Metallic",
++						"BacteriaMonster",
++					}
++				do
 +					for _, tier in { "", "Apex", "Harbinger" } do
 +						if tier ~= "" and kind ~= "Tank" and kind ~= "BacteriaMonster" then
 +							continue
 +						end
-+						local model = infected:spawn(kind, vector.create(900, 20, 900), nil, if tier ~= "" then tier else nil)
++						local model = infected:spawn(
++							kind,
++							vector.create(900, 20, 900),
++							nil,
++							if tier ~= "" then tier else nil
++						)
 +						if not S.expect(model, "no %s", kind) then
 +							continue
 +						end
 +						if kind ~= "Common" then
-+							say(name, string.format("%dp %s%s health", players, tier, kind), model.Humanoid.MaxHealth)
++							say(
++								name,
++								string.format("%dp %s%s health", players, tier, kind),
++								model.Humanoid.MaxHealth
++							)
 +						end
 +						infected:despawnAll()
 +					end
@@ -2783,7 +2869,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +				return got[own .. name] / got[medium .. name]
 +			end
 +			local function near(name: string, wanted: number, slack: number)
-+				S.expect(math.abs(ratio(name) - wanted) <= slack, "%s, %s: %.3f of MEDIUM's, and the row says %.3f", row.id, name, ratio(name), wanted)
++				S.expect(
++					math.abs(ratio(name) - wanted) <= slack,
++					"%s, %s: %.3f of MEDIUM's, and the row says %.3f",
++					row.id,
++					name,
++					ratio(name),
++					wanted
++				)
 +			end
 +			near("4p w10 target SustainPeak", row.populationScale, 0.03)
 +			near("4p w10 a wall", row.populationScale, 0.03)
@@ -2799,8 +2892,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			near("a hit of 20 from a Hunter", row.infectedDamage, 0.03)
 +			near("20 from the world", row.infectedDamage, 0.03)
 +			near("20 from his own blast", row.friendlyFire / Hard.get("Medium").friendlyFire, 0.03)
-+			S.expect(math.abs(ratio("supplies") - row.supplies) <= 0.08, "%s: supplies %.2f, and the row says %.2f", row.id, ratio("supplies"), row.supplies)
-+			local eased = got[own .. "a hit of 20 at PERSONAL DIFFICULTY RELAXED"] / got[own .. "a hit of 20 from a Hunter"]
++			S.expect(
++				math.abs(ratio("supplies") - row.supplies) <= 0.08,
++				"%s: supplies %.2f, and the row says %.2f",
++				row.id,
++				ratio("supplies"),
++				row.supplies
++			)
++			local eased = got[own .. "a hit of 20 at PERSONAL DIFFICULTY RELAXED"]
++				/ got[own .. "a hit of 20 from a Hunter"]
 +			S.expect(
 +				math.abs(eased - (if Hard.NoPersonal[row.id] then 1 else 0.45)) < 0.03,
 +				"%s: PERSONAL DIFFICULTY leaves %.2f of a hit",
@@ -2809,7 +2909,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			)
 +			-- Somebody alone: one special at a time in any wave, and at most three more Commons at once than on EASY.
 +			for _, wave in Modes.Waves do
-+				S.expect(got[own .. "1p w" .. wave.index .. " specials at once"] <= 1, "%s: two specials for one player in wave %d", row.id, wave.index)
++				S.expect(
++					got[own .. "1p w" .. wave.index .. " specials at once"] <= 1,
++					"%s: two specials for one player in wave %d",
++					row.id,
++					wave.index
++				)
 +			end
 +			S.log(
 +				"%s alone in wave 10: %d up at once, a wall of %d, a special after %.0f s; a team of four: %d, %d, %.0f s",
@@ -2822,13 +2927,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +				got[own .. "4p w10 special wait in its shape"]
 +			)
 +		end
-+		S.expect(not director:setDifficulty("God") and director:getDifficulty() == "Devil", "the Director takes a difficulty that does not exist")
++		S.expect(
++			not director:setDifficulty("God") and director:getDifficulty() == "Devil",
++			"the Director takes a difficulty that does not exist"
++		)
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/hardness_off.luau hardness/tree/tests/rig/scenarios/hardness_off.luau
 --- base/tests/rig/scenarios/hardness_off.luau	1970-01-01 00:00:00.000000000 +0000
-+++ hardness/tree/tests/rig/scenarios/hardness_off.luau	2026-12-28 04:52:15.660847965 +0000
-@@ -0,0 +1,51 @@
++++ hardness/tree/tests/rig/scenarios/hardness_off.luau	2026-12-28 05:47:51.058944160 +0000
+@@ -0,0 +1,59 @@
 +--[[
 +	hardness_off — HardnessConfig.Enabled = false: the lobby, the round and its pay are alpha 79z's. For a copy of the tree
 +	in which it is off, and for 79z itself; with the vote on it has nothing to look at and says so.
@@ -2837,7 +2945,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +return {
 +	seconds = 900,
 +	run = function(S)
-+		local on = S.lib("Util/Registry").find("DifficultyVoteService") ~= nil and S.lib("Config/HardnessConfig").Enabled
++		local on = S.lib("Util/Registry").find("DifficultyVoteService") ~= nil
++			and S.lib("Config/HardnessConfig").Enabled
 +		if on then
 +			S.log("the difficulties are on in this tree: nothing to see here")
 +			return
@@ -2861,7 +2970,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		end, 60, "the round starts")
 +		S.log("it started after %.1f s, on %s", S.now() - from, tostring(S.attr("FL_Difficulty")))
 +		S.expect(math.abs(S.now() - from - 20) < 1, "the countdown was %.1f s", S.now() - from)
-+		S.expect(S.attr("FL_Difficulty") == "Medium" or S.attr("FL_Difficulty") == "Normal", "it is %s", tostring(S.attr("FL_Difficulty")))
++		S.expect(
++			S.attr("FL_Difficulty") == "Medium" or S.attr("FL_Difficulty") == "Normal",
++			"it is %s",
++			tostring(S.attr("FL_Difficulty"))
++		)
 +		S.ready(all, 120)
 +		S.till(function()
 +			return S.attr("FL_WavePhase") == "Active"
@@ -2871,7 +2984,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		S.wait(3)
 +		local paid = all[1].last.RoundPayout[1]
 +		S.log("a win paid %d + %d", paid.kills, paid.bonus)
-+		S.expect(paid.night == nil and all[1].last.ProgressionAwarded[1].night == nil, "there is a night in what was paid")
++		S.expect(
++			paid.night == nil and all[1].last.ProgressionAwarded[1].night == nil,
++			"there is a night in what was paid"
++		)
 +		S.till(function()
 +			return S.attr("FL_RoundState") == "Starting"
 +		end, 80, "the next round")
@@ -2882,8 +2998,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/hardness_pay.luau hardness/tree/tests/rig/scenarios/hardness_pay.luau
 --- base/tests/rig/scenarios/hardness_pay.luau	1970-01-01 00:00:00.000000000 +0000
-+++ hardness/tree/tests/rig/scenarios/hardness_pay.luau	2026-12-28 04:47:46.613483607 +0000
-@@ -0,0 +1,143 @@
++++ hardness/tree/tests/rig/scenarios/hardness_pay.luau	2026-12-28 05:47:51.070944160 +0000
+@@ -0,0 +1,227 @@
 +--[[
 +	hardness_pay — what a won round pays for how hard it was, to whom, and once: Dollars, XP and Scrip as they arrive in
 +	the profile, and what the client is told. Rounds are begun as players begin them and ended by RoundService's own end.
@@ -2906,7 +3022,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			end
 +			first = false
 +			local director = S.service("DirectorService")
-+			local all = S.round({ map = "Crossroads", mode = options.mode or "Classic", players = options.players or 2 })
++			local all = S.round({
++				map = "Crossroads",
++				mode = options.mode or "Classic",
++				players = options.players or 2,
++			})
 +			director:setDifficulty(id)
 +			-- Nobody is hurt and nothing dies: what is paid is the round's end alone.
 +			S.service("DamageService").applyDamage = function()
@@ -2924,7 +3044,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			local profiles = S.service("ProfileService")
 +			local before = {}
 +			for _, c in all do
-+				before[c] = { profiles:getDollars(c.player), profiles:getScrip(c.player), profiles:getXp(c.player) }
++				before[c] =
++					{ profiles:getDollars(c.player), profiles:getScrip(c.player), profiles:getXp(c.player) }
 +				c.last.RoundPayout, c.last.ProgressionAwarded = nil, nil
 +			end
 +			S.service("RoundService"):endRound(outcome)
@@ -2955,8 +3076,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +
 +		night("Medium", "Victory") -- the first win of the day, which pays more
 +		local medium = night("Medium", "Victory")
-+		S.expect(medium.Ana.dollars == Economy.VictoryBonus + 2 * Economy.WaveBonus, "MEDIUM pays $%d", medium.Ana.dollars)
-+		S.expect(medium.Ana.paid.night.hardness == "Medium" and medium.Ana.paid.night.extra == 0, "and says it has no extra")
++		S.expect(
++			medium.Ana.dollars == Economy.VictoryBonus + 2 * Economy.WaveBonus,
++			"MEDIUM pays $%d",
++			medium.Ana.dollars
++		)
++		S.expect(
++			medium.Ana.paid.night.hardness == "Medium" and medium.Ana.paid.night.extra == 0,
++			"and says it has no extra"
++		)
 +
 +		for _, id in { "Easy", "Hard", "Devil" } do
 +			local row = Hard.get(id)
@@ -2965,21 +3093,70 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			local xp = math.floor(XP.Victory * row.win + 0.5) - XP.Victory
 +			for _, name in { "Ana", "Ben" } do
 +				local one, plain = got[name], medium[name]
-+				S.expect(one.dollars - plain.dollars == dollars, "%s: %s has $%+d of it, and not $%+d", id, name, one.dollars - plain.dollars, dollars)
-+				S.expect(one.xp - plain.xp == xp, "%s: %s has %+d XP of it, and not %+d", id, name, one.xp - plain.xp, xp)
++				S.expect(
++					one.dollars - plain.dollars == dollars,
++					"%s: %s has $%+d of it, and not $%+d",
++					id,
++					name,
++					one.dollars - plain.dollars,
++					dollars
++				)
++				S.expect(
++					one.xp - plain.xp == xp,
++					"%s: %s has %+d XP of it, and not %+d",
++					id,
++					name,
++					one.xp - plain.xp,
++					xp
++				)
 +				local levels = one.award.scrip - one.award.night.scrip
-+				S.expect(one.scrip - levels == row.scrip, "%s: %s has %d Scrip of it", id, name, one.scrip - levels)
-+				S.expect(one.scrip == one.award.scrip, "%s: the card says %d Scrip, and %d came", id, one.award.scrip, one.scrip)
-+				S.expect(one.paid.night.hardness == id and one.paid.night.extra == dollars and one.paid.night.scrip == row.scrip, "%s: what RoundPayout says", id)
-+				S.expect(one.award.night.hardness == id and one.award.night.extra == xp, "%s: what ProgressionAwarded says", id)
-+				S.expect(one.paid.total == one.dollars, "%s: the total on the card is $%d and $%d came", id, one.paid.total, one.dollars)
++				S.expect(
++					one.scrip - levels == row.scrip,
++					"%s: %s has %d Scrip of it",
++					id,
++					name,
++					one.scrip - levels
++				)
++				S.expect(
++					one.scrip == one.award.scrip,
++					"%s: the card says %d Scrip, and %d came",
++					id,
++					one.award.scrip,
++					one.scrip
++				)
++				S.expect(
++					one.paid.night.hardness == id
++						and one.paid.night.extra == dollars
++						and one.paid.night.scrip == row.scrip,
++					"%s: what RoundPayout says",
++					id
++				)
++				S.expect(
++					one.award.night.hardness == id and one.award.night.extra == xp,
++					"%s: what ProgressionAwarded says",
++					id
++				)
++				S.expect(
++					one.paid.total == one.dollars,
++					"%s: the total on the card is $%d and $%d came",
++					id,
++					one.paid.total,
++					one.dollars
++				)
 +			end
 +			S.log("%s: $%+d, %+d XP, %d Scrip", id, dollars, xp, row.scrip)
 +		end
 +
 +		-- Lost: nothing for DEVIL.
 +		local lost, plain = night("Devil", "TeamWipe"), night("Medium", "TeamWipe")
-+		S.expect(lost.Ana.dollars == plain.Ana.dollars and lost.Ana.xp == plain.Ana.xp and lost.Ana.scrip == plain.Ana.scrip, "a lost DEVIL pays $%d, and a lost MEDIUM $%d", lost.Ana.dollars, plain.Ana.dollars)
++		S.expect(
++			lost.Ana.dollars == plain.Ana.dollars
++				and lost.Ana.xp == plain.Ana.xp
++				and lost.Ana.scrip == plain.Ana.scrip,
++			"a lost DEVIL pays $%d, and a lost MEDIUM $%d",
++			lost.Ana.dollars,
++			plain.Ana.dollars
++		)
 +		S.expect(lost.Ana.paid.night.extra == 0 and lost.Ana.paid.night.scrip == 0, "and says so")
 +
 +		-- Won, with one of them dead and one on the floor.
@@ -2992,15 +3169,28 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +				S.expect(all[1].state() == "Dead", "Ana is %s", all[1].state())
 +			end,
 +		})
-+		S.expect(got.Ana.dollars == medium.Ana.dollars and got.Ana.paid.night.scrip == 0, "whoever is dead has an ordinary win: $%d", got.Ana.dollars)
-+		S.expect(got.Ben.dollars > medium.Ben.dollars, "and whoever is not has all of it: $%d", got.Ben.dollars)
++		S.expect(
++			got.Ana.dollars == medium.Ana.dollars and got.Ana.paid.night.scrip == 0,
++			"whoever is dead has an ordinary win: $%d",
++			got.Ana.dollars
++		)
++		S.expect(
++			got.Ben.dollars > medium.Ben.dollars,
++			"and whoever is not has all of it: $%d",
++			got.Ben.dollars
++		)
 +		got = night("Easy", "Victory", {
 +			act = function(all)
 +				S.service("SurvivorService"):kill(all[1].player)
 +				S.wait(1)
 +			end,
 +		})
-+		S.expect(got.Ana.dollars == got.Ben.dollars, "on EASY dying pays no more than living: $%d and $%d", got.Ana.dollars, got.Ben.dollars)
++		S.expect(
++			got.Ana.dollars == got.Ben.dollars,
++			"on EASY dying pays no more than living: $%d and $%d",
++			got.Ana.dollars,
++			got.Ben.dollars
++		)
 +
 +		-- Came for the last wave.
 +		got = night("Devil", "Victory", {
@@ -3018,19 +3208,29 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +				table.insert(all, late)
 +			end,
 +		})
-+		S.expect(got.Late.dollars == Economy.VictoryBonus + 6 * Economy.WaveBonus, "who came for the last wave has today's win and no more: $%d", got.Late.dollars)
++		S.expect(
++			got.Late.dollars == Economy.VictoryBonus + 6 * Economy.WaveBonus,
++			"who came for the last wave has today's win and no more: $%d",
++			got.Late.dollars
++		)
 +		S.expect(got.Late.paid.night.scrip == 0 and got.Late.award.night.scrip == 0, "and no Scrip")
-+		S.expect(got.Ana.paid.night.extra > 0 and got.Ana.paid.night.scrip == Hard.get("Devil").scrip, "and the others have theirs")
++		S.expect(
++			got.Ana.paid.night.extra > 0 and got.Ana.paid.night.scrip == Hard.get("Devil").scrip,
++			"and the others have theirs"
++		)
 +
 +		-- EVERY MAN FOR THEMSELVES has no difficulty, even if something had written one.
 +		got = night("Devil", "Victory", { mode = "EveryMan", waves = 1 })
-+		S.expect(got.Ana.paid.night == nil and got.Ana.award.night == nil, "there is no night in EVERY MAN FOR THEMSELVES")
++		S.expect(
++			got.Ana.paid.night == nil and got.Ana.award.night == nil,
++			"there is no night in EVERY MAN FOR THEMSELVES"
++		)
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/hardness_tear.luau hardness/tree/tests/rig/scenarios/hardness_tear.luau
 --- base/tests/rig/scenarios/hardness_tear.luau	1970-01-01 00:00:00.000000000 +0000
-+++ hardness/tree/tests/rig/scenarios/hardness_tear.luau	2026-12-28 05:13:48.046344686 +0000
-@@ -0,0 +1,64 @@
++++ hardness/tree/tests/rig/scenarios/hardness_tear.luau	2026-12-28 05:47:51.062944160 +0000
+@@ -0,0 +1,83 @@
 +--[[
 +	hardness_tear — somebody alone and held tears himself free by SHOVE, for GameModeConfig.Alone's TearCost, and can do
 +	it again TearAgain seconds later; the last one up of a team of two has GameConfig's 25 health and 90 seconds.
@@ -3060,7 +3260,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			-- Held by hand, as every special does it, by one who stands still.
 +			local function pin()
 +				local hunter = infected:spawn("Hunter", me.root().Position + vector.create(6, -2.8, 0))
-+				S.expect(survivors:setPinned(me.player, hunter) ~= false and me.state() == "Pinned", "%s is %s", me.name, me.state())
++				S.expect(
++					survivors:setPinned(me.player, hunter) ~= false and me.state() == "Pinned",
++					"%s is %s",
++					me.name,
++					me.state()
++				)
 +				S.wait(0.3)
 +				return hunter
 +			end
@@ -3076,8 +3281,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +				S.wait(0.15)
 +			end
 +			S.expect(me.state() == "Healthy", "after six taps %s is %s", me.name, me.state())
-+			S.log("%d players: torn free for %.0f health", players, before - me.player:GetAttribute(PA.Health))
-+			S.expect(math.abs(before - me.player:GetAttribute(PA.Health) - cost) < 6, "it cost %.0f and not %d", before - me.player:GetAttribute(PA.Health), cost)
++			S.log(
++				"%d players: torn free for %.0f health",
++				players,
++				before - me.player:GetAttribute(PA.Health)
++			)
++			S.expect(
++				math.abs(before - me.player:GetAttribute(PA.Health) - cost) < 6,
++				"it cost %.0f and not %d",
++				before - me.player:GetAttribute(PA.Health),
++				cost
++			)
 +			infected:despawnAll()
 +			local torn = S.now()
 +			survivors:heal(me.player, 100)
@@ -3085,7 +3299,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			pin()
 +			S.expect(left() == 0, "at once again: %d taps are asked for", left())
 +			S.wait(math.max(math.min(again, 20) - (S.now() - torn) + 0.5, 0))
-+			S.expect((left() > 0) == (again <= 20), "%.0f s later %d taps are asked for", S.now() - torn, left())
++			S.expect(
++				(left() > 0) == (again <= 20),
++				"%.0f s later %d taps are asked for",
++				S.now() - torn,
++				left()
++			)
 +			infected:despawnAll()
 +			survivors:clearPinned(me.player)
 +		end
@@ -3097,8 +3316,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/hardness_vote.luau hardness/tree/tests/rig/scenarios/hardness_vote.luau
 --- base/tests/rig/scenarios/hardness_vote.luau	1970-01-01 00:00:00.000000000 +0000
-+++ hardness/tree/tests/rig/scenarios/hardness_vote.luau	2026-12-28 04:46:26.078576235 +0000
-@@ -0,0 +1,265 @@
++++ hardness/tree/tests/rig/scenarios/hardness_vote.luau	2026-12-28 05:47:51.082944161 +0000
+@@ -0,0 +1,314 @@
 +--[[
 +	hardness_vote — the vote on the difficulty (Round/DifficultyVoteService), through the remotes a client has, in all its
 +	cases. Each case has a server of its own. `case=<part of its name>` runs one of them.
@@ -3194,19 +3413,28 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			local from = S.now()
 +			W.ask({ a })
 +			local now = W.told(a)
-+			S.expect(now.alone and now.voters == 1 and #now.votes == 0 and now.winner == nil, "what is told as it opens")
++			S.expect(
++				now.alone and now.voters == 1 and #now.votes == 0 and now.winner == nil,
++				"what is told as it opens"
++			)
 +			S.expect(math.abs(W.left(a) - Hard.Vote.Seconds) < 0.6, "it is open for %.1f s", W.left(a))
 +			W.vote(a, "Devil")
 +			now = W.told(a)
 +			S.expect(not now.open and now.winner == "Devil", "the first press settles it")
-+			S.expect(#now.votes == 1 and now.votes[1].id == "Devil" and now.votes[1].userId == a.userId, "and says whose it was")
++			S.expect(
++				#now.votes == 1 and now.votes[1].id == "Devil" and now.votes[1].userId == a.userId,
++				"and says whose it was"
++			)
 +			W.start()
 +			S.expect(S.now() - from > 19 and S.now() - from < 22, "it started after %.1f s", S.now() - from)
 +			S.expect(S.attr("FL_Difficulty") == "Devil", "the round is %s", tostring(S.attr("FL_Difficulty")))
 +			S.wait(20)
 +			local late = S.join("Ben")
 +			S.wait(3)
-+			S.expect(S.attr("FL_Difficulty") == "Devil" and W.told(late) == nil, "somebody who comes late meets the same, and is not asked")
++			S.expect(
++				S.attr("FL_Difficulty") == "Devil" and W.told(late) == nil,
++				"somebody who comes late meets the same, and is not asked"
++			)
 +		end)
 +
 +		case("nobody votes", function()
@@ -3215,7 +3443,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			S.wait(1)
 +			local said = W.lobby().endsAt
 +			W.start()
-+			S.expect(math.abs(S.world():GetServerTimeNow() - said) < 1.5, "the clock was off by %.1f s", S.world():GetServerTimeNow() - said)
++			S.expect(
++				math.abs(S.world():GetServerTimeNow() - said) < 1.5,
++				"the clock was off by %.1f s",
++				S.world():GetServerTimeNow() - said
++			)
 +			S.expect(S.attr("FL_Difficulty") == "Medium", "it is %s", tostring(S.attr("FL_Difficulty")))
 +		end)
 +
@@ -3236,7 +3468,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			S.till(function()
 +				return not W.open(all[1])
 +			end, 5, "it closes")
-+			S.expect(S.now() - from > 1.8 and S.now() - from < 2.8, "both have voted, and it closed %.1f s later", S.now() - from)
++			S.expect(
++				S.now() - from > 1.8 and S.now() - from < 2.8,
++				"both have voted, and it closed %.1f s later",
++				S.now() - from
++			)
 +			W.start()
 +			S.expect(S.attr("FL_Difficulty") == "Hard", "it is %s", tostring(S.attr("FL_Difficulty")))
 +		end)
@@ -3251,7 +3487,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			S.till(function()
 +				return not W.open(all[1])
 +			end, 5, "it closes")
-+			S.expect(W.told(all[1]).winner == "Medium", "a tie of DEVIL and MEDIUM is %s", tostring(W.told(all[1]).winner))
++			S.expect(
++				W.told(all[1]).winner == "Medium",
++				"a tie of DEVIL and MEDIUM is %s",
++				tostring(W.told(all[1]).winner)
++			)
 +		end)
 +
 +		case("one joins and one leaves", function()
@@ -3267,7 +3507,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			S.leave(d)
 +			S.leave(all[2])
 +			S.wait(0.6)
-+			S.expect(W.told(all[1]).voters == 2 and #W.told(all[1]).votes == 1, "both are gone, and Ben's vote with him")
++			S.expect(
++				W.told(all[1]).voters == 2 and #W.told(all[1]).votes == 1,
++				"both are gone, and Ben's vote with him"
++			)
 +			W.start()
 +			S.expect(S.attr("FL_Difficulty") == "Hard", "it is %s", tostring(S.attr("FL_Difficulty")))
 +		end)
@@ -3282,11 +3525,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			end
 +			S.wait(1.2)
 +			local now = W.told(all[1])
-+			S.expect(W.lobby().mode == "Versus" and not now.open and now.winner == nil, "it closed with no winner")
++			S.expect(
++				W.lobby().mode == "Versus" and not now.open and now.winner == nil,
++				"it closed with no winner"
++			)
 +			local from = S.now()
 +			W.start()
 +			S.expect(S.now() - from < 21, "VERSUS waited %.1f s", S.now() - from)
-+			S.expect(S.attr("FL_Mode") == "Versus" and S.attr("FL_Difficulty") == "Medium", "%s on %s", S.attr("FL_Mode"), S.attr("FL_Difficulty"))
++			S.expect(
++				S.attr("FL_Mode") == "Versus" and S.attr("FL_Difficulty") == "Medium",
++				"%s on %s",
++				S.attr("FL_Mode"),
++				S.attr("FL_Difficulty")
++			)
 +		end)
 +
 +		case("EVERY MAN asks nothing", function()
@@ -3296,7 +3547,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			end
 +			local took = W.start()
 +			S.expect(took < 22, "it started after %.1f s", took)
-+			S.expect(W.told(all[1]) == nil and S.attr("FL_Difficulty") == "Medium", "nobody was asked, and it is MEDIUM")
++			S.expect(
++				W.told(all[1]) == nil and S.attr("FL_Difficulty") == "Medium",
++				"nobody was asked, and it is MEDIUM"
++			)
 +		end)
 +
 +		case("a forced start", function()
@@ -3335,7 +3589,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			end, 15, "it closes")
 +			S.log("and was over after %.1f s", S.now() - from)
 +			W.start()
-+			S.expect(S.now() - from < 52, "the next round began %.1f s after the last, and it was 50", S.now() - from)
++			S.expect(
++				S.now() - from < 52,
++				"the next round began %.1f s after the last, and it was 50",
++				S.now() - from
++			)
 +			S.expect(S.attr("FL_Difficulty") == "Easy", "it is %s", tostring(S.attr("FL_Difficulty")))
 +		end)
 +
@@ -3345,7 +3603,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			S.wait(0.5)
 +			S.expect(W.told(all[1]) == nil, "a vote while there is none does nothing")
 +			W.ask(all)
-+			for _, bad in { "God", "", "devil", 5, 0 / 0, true, { "Devil" }, string.rep("x", 50000), "__index" } do
++			for _, bad in
++				{ "God", "", "devil", 5, 0 / 0, true, { "Devil" }, string.rep("x", 50000), "__index" }
++			do
 +				W.vote(all[1], bad)
 +			end
 +			all[1].fire("CastDifficultyVote")
@@ -3356,11 +3616,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +				all[1].fire("CastDifficultyVote", if i % 2 == 0 then "Hard" else "Devil")
 +			end
 +			S.wait(0.3)
-+			S.expect(all[2].count.DifficultyVoteState - before <= 1, "300 votes at once were sent on %d times", all[2].count.DifficultyVoteState - before)
++			S.expect(
++				all[2].count.DifficultyVoteState - before <= 1,
++				"300 votes at once were sent on %d times",
++				all[2].count.DifficultyVoteState - before
++			)
 +			S.service("RoundService"):startRound("Classic")
 +			all[1].fire("CastDifficultyVote", "Easy")
 +			S.wait(1)
-+			S.expect(S.attr("FL_Difficulty") == "Devil", "a vote in the round changes nothing: %s", tostring(S.attr("FL_Difficulty")))
++			S.expect(
++				S.attr("FL_Difficulty") == "Devil",
++				"a vote in the round changes nothing: %s",
++				tostring(S.attr("FL_Difficulty"))
++			)
 +		end)
 +	end,
 +}

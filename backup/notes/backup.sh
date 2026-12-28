@@ -5,11 +5,13 @@ N=/tmp/claude-0/s/685061719814/scratchpad; A=/home/user/mygame/.claude/worktrees
 ST=$N/backup/stage; IX=$N/backup/index; rm -f "$IX"; mkdir -p $ST/backup/parts $ST/backup/notes $ST/backup/rescued
 # what each builder has changed so far, as a patch against the shared base
 cd $N/a80 || exit 1
-for d in */; do d=${d%/}; case $d in base|join) continue;; esac
+for d in */; do d=${d%/}; case $d in base|base2|ground2|join) continue;; esac
   if [ -d $d/tree ]; then B=base; case $d in attack-*) B=joined/tree;; esac
     [ -d $B ] && nice -n 10 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' $B $d/tree > $ST/backup/parts/$d.patch; fi; done
 cp -f $N/a80/join/merge3.py $N/pcheck.sh $N/backup/backup.sh $ST/backup/notes/ 2>/dev/null
 cp -rf $N/rescued/tree/. $ST/backup/rescued/ 2>/dev/null
+mkdir -p $ST/backup/ideas/lamplighter $ST/backup/ideas/july $ST/backup/ground2; cp -f $N/ideas/lamplighter/*.py $N/ideas/lamplighter/SHEET.png $ST/backup/ideas/lamplighter/ 2>/dev/null; cp -f $N/ideas/lamplighter/src/*.py $ST/backup/ideas/lamplighter/ 2>/dev/null; cp -f $N/ideas/july/*.py $N/ideas/july/SHEET.png $ST/backup/ideas/july/ 2>/dev/null
+[ -d base2 ] && nice -n 10 diff -ruN -x __pycache__ -x models base base2 > $ST/backup/parts/quick-merge.patch; [ -d ground2 ] && nice -n 10 diff -ruN -x __pycache__ -x models base2 ground2 > $ST/backup/parts/ground2.patch
 mkdir -p $ST/backup/plans; cp -f $N/b80/*.md $ST/backup/plans/ 2>/dev/null
 cat > $ST/backup/README.md <<'R'
 # A backup, not a version to play

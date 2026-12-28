@@ -136,6 +136,8 @@ return function(core: any, G: any)
 		return if target:IsA("Model") then target:GetPivot().Position else target.Position
 	end
 
+	Z.rows = rows -- what a tower's puzzle has put into the world: {target, row}
+
 	--[[ The towers as models, by their number. ]]
 	function Z.towers(): { any }
 		local tag = G.lib("Net/Attributes").LightTowerTag
