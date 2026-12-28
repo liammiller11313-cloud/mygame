@@ -118,8 +118,8 @@ return {
 			return 0
 		end
 
-		-- No season, as it is before its day.
-		S.expect(S.lib("Config/SeasonConfig").StartsAt == 0, "SeasonConfig.StartsAt is not 0 in this tree")
+		-- No season, whatever day the config of this tree says.
+		S.lib("Config/SeasonConfig").StartsAt = 0
 		local got = night({ waves = 1, outcome = "TeamWipe", act = did })
 		S.expect(
 			got.Ana.award ~= nil and (got.Ana.lit == nil or got.Ana.lit.watts == 0),

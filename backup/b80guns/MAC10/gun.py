@@ -64,8 +64,8 @@ def well(b):
     y = WY + WD; bead(b, [(-.070, y - .001, ZB - .001), (.070, y - .001, ZB - .001)], .0085, seed=7)
     for s in (1, -1): bead(b, [(s * (WX - .002), y - .022, ZB - .001), (s * (WX - .001), -.040, ZB - .001)], .0085, seed=8 + s)
     # the backstrap
-    P = sh.spline([(-.2380, .1625), (-.2420, .1480), (-.2300, .1200), (-.2060, .0850), (-.1900, .0400), (-.1845, -.0300), (-.1880, -.1100), (-.1980, -.1900), (-.2100, -.2600), (-.2130, -.2950), (-.2070, -.3130)], 13)
-    k = b.mark(); sh.prism(b, np.r_[P, [(-.1000, -.3130), (-.1000, .1625)]], sh.through('x'), [(.034, -.0965), (.014, -.0900), (.003, -.0760), (0, -.0560), (0, .0560), (.003, .0760), (.014, .0900), (.034, .0965)], 'backstrap', dens=1.15, longest=.8)
+    P = sh.spline([(-.2380, .1625), (-.2410, .1430), (-.2290, .1160), (-.2060, .0850), (-.1900, .0400), (-.1845, -.0300), (-.1880, -.1100), (-.1980, -.1900), (-.2100, -.2600), (-.2130, -.2950), (-.2070, -.3130)], 13)
+    k = b.mark(); sh.prism(b, np.r_[P, [(-.1000, -.3130), (-.1000, .1625)]], sh.through('x'), [(.021, -.0965), (.010, -.0915), (.0025, -.0780), (0, -.0580), (0, .0580), (.0025, .0780), (.010, .0915), (.021, .0965)], 'backstrap', dens=1.15, longest=.8)
     sh.box(b, (-.0905, -.150, -.315), (.0905, -.090, .1630), 'backstrap', .004, 'z', seg=1, dens=.7)
     for s in (1, -1):
         for z in (.1050, -.2700): sh.screw(b, (s * .0900, -.1250, z), (s, 0, 0), .0150, 30 if z > 0 else 100, h=.0062, seg=12)
@@ -125,8 +125,8 @@ def label(b):
 ID = (-.315, .4400)
 def number_plate(b):
     """A small etched plate on the right flank, held by four drive pins, one of them gone."""
-    y, z = ID; sh.prism(b, sh.rect(.2700, .0860, .010, 3, ID), side(1, WU), [(0, -.0010), (0, .0030), (.0014, .0044)], 'idplate', caps=(False, True), dens=1.5)
-    for i, (a, c) in enumerate(((-1, -1), (1, -1), (1, 1), (-1, 1))): i != 1 and knob(b, (WU + .0040, y + a * .1230, z + c * .0315), RIGHT, .0060, .0025, 7)
+    y, z = ID; sh.prism(b, sh.rect(.2700, .1060, .010, 3, ID), side(1, WU), [(0, -.0010), (0, .0030), (.0014, .0044)], 'idplate', caps=(False, True), dens=1.5)
+    for i, (a, c) in enumerate(((-1, -1), (1, -1), (1, 1), (-1, 1))): i != 1 and knob(b, (WU + .0040, y + a * .1230, z + c * .0410), RIGHT, .0060, .0025, 7)
 def body():
     b = sh.Obj('Body'); receiver(b); well(b); guard(b); sights(b); controls(b); label(b); number_plate(b); return b
 
@@ -163,7 +163,7 @@ def magazine():
     # pressed ribs: two long ones a side, and one across at the height where it stops against the well
     for s in (1, -1):
         f = m.side(s)
-        for c in (-.050, .050): sh.stamp(g, sh.stadium((.715, c), (long - .075, c), .0125, 4), f, 'mag', .0055, .0070, 1.0)
+        for c in (-.0680, .0680): sh.stamp(g, sh.stadium((.715, c), (long - .075, c), .0125, 4), f, 'mag', .0055, .0070, 1.0)
         sh.prism(g, sh.rect(.012, d * .72, .004, 2, (.6830, 0)), f, [(0, -.002), (.002, .0050)], 'mag', caps=(False, True), dens=.9)
     # its foot
     sh.prism(g, sh.rect(w + .026, d + .034, .024, 3, (0, WY + .004)), floor(0), edge(MAGLOW - .0170, MAGLOW + .0080, .0045, seg=1), 'magfoot', dens=1.0); sh.prism(g, sh.rect(.0560, .0700, .010, 2, (0, WY)), lambda a, c, h: A(a, c, MAGLOW - .0170 - h), [(0, -.002), (.002, .0040)], 'magfoot', caps=(False, True), dens=.8)

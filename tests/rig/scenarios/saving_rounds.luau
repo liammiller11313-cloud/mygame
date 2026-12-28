@@ -197,14 +197,34 @@ return {
 			stamps,
 			after.scrip
 		)
+		-- While a season is on, each of those stamps lights a bit of the street as well. Without one nothing of it is written.
+		local Season = S.lib("Config/SeasonConfig")
+		local clock = S.G.core.S
+		local on = Season.isOn(math.floor(clock.epoch + clock.now))
+		local street = after.season
+		if on then
+			S.expect(
+				street
+					and street.id == Season.Id
+					and street.watts == stamps * Season.Watts.Stamp
+					and street.taken == 0
+					and street.bought == 0,
+				"the street after a visit: %s watts",
+				tostring(street and street.watts)
+			)
+			S.expect(kept and kept.season ~= nil, "the season is not in the spare place")
+		else
+			S.expect(street == nil, "a street was written without a season")
+		end
 		for key in kept or {} do
 			S.expect(
-				key == "badges" or key == "sheets" or key == "counts",
+				key == "badges" or key == "sheets" or key == "counts" or (on and key == "season"),
 				"the spare place has %s as well",
 				key
 			)
 		end
 		after.badges, after.sheets, after.scrip, after.smith.guns.Keepsakes = OLD.badges, nil, OLD.scrip, nil
+		after.season = nil
 		-- What the record counts since then is there from the first visit on, and starts at nothing.
 		for key, value in after.lifetime do
 			if OLD.lifetime[key] == nil then

@@ -3735,8 +3735,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests/rig/scenes/newguns_hands.luau att/guns/tree/tests/rig/scenes/newguns_hands.luau
 --- t9base/tests/rig/scenes/newguns_hands.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/guns/tree/tests/rig/scenes/newguns_hands.luau	2026-12-28 09:58:37.784885755 +0000
-@@ -0,0 +1,323 @@
++++ att/guns/tree/tests/rig/scenes/newguns_hands.luau	2026-12-28 10:09:24.705454106 +0000
+@@ -0,0 +1,355 @@
 +--[[
 +	newguns_hands — the five guns that come with their own file (Shared/Util/NewGuns) in a player's own hands and in
 +	somebody else's, on the real client with the real server behind it (wire/live.luau). boot=0.
@@ -3796,6 +3796,38 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t9base/tests
 +till(function()
 +	return #game:GetService("Players"):GetPlayers() == 2
 +end, 20, "Ben is here")
++-- At the workbench: each of the five lies there and can be built on, or none of its parts would fit.
++live.behind(function()
++	local profiles = server.service("ProfileService")
++	server.till(function()
++		return profiles:isReady(live.ana.player)
++	end, 30, "a profile")
++	for _, id in lib.IDS do
++		profiles:grant(live.ana.player, id)
++	end
++	return true
++end)
++run(1)
++local Bench = Registry.find("GunsmithController")
++for _, id in lib.IDS do
++	Bench:open(id)
++	run(2.5)
++	local none, named = false, false
++	for _, gui in playerGui:GetChildren() do
++		if gui:IsA("ScreenGui") and gui.Enabled then
++			for _, word in words(gui, true) do
++				none = none or string.find(word.text, "NO PARTS", 1, true) ~= nil
++				named = named or string.upper(word.text) == string.upper(Weapons.Definitions[id].displayName)
++			end
++		end
++	end
++	expect(named, "%s lies on the bench", id)
++	expect(not none, "%s takes parts", id)
++	SHOT("bench_" .. id)
++	Bench:close()
++	run(1)
++end
++
 +live.behind(function()
 +	for _, c in { live.ana, ben } do
 +		c.fire("RequestMode", "Classic")

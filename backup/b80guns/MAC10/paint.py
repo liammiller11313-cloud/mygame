@@ -5,7 +5,7 @@ from surface import S, V, nz, mix
 from gun import A, WU, WL, ZB, ZT, SEAM, B, MUZ, BREECH, Y0, Y1, SY, PY, AIM, KY, KR, WX, WY, WD, WZ, PORT, MAGLOW, SEL, HING, TAPE, ID, TH
 L = su.look; f32 = np.float32; LEFT, RIGHT, UP, DOWN, BACK, FRONT = (-1, 0, 0), (1, 0, 0), (0, 0, 1), (0, 0, -1), (0, -1, 0), (0, 1, 0)
 STEEL, BLACK, OLIVE, POLISH = (.430, .420, .395), (.011, .010, .0095), (.150, .135, .072), (.560, .050, .045)
-HANDS = [((0, -.02, -.02), .185), ((0, .80, -.08), .15), ((0, KY, .64), .07)]; ALONE = ('Bolt', 'Mag', 'Trigger', 'Strap')
+HANDS = [((0, -.02, -.02), .185), ((0, .80, -.08), .15), ((0, KY, .64), .07)]; ALONE = ('Bolt', 'Mag', 'Trigger', 'Strap', 'Barrel')
 
 def tell(f, kind, colour=None): f.kind, f.colour = kind, colour; return f
 def blob(p, c, r): return np.exp(-(((p - np.asarray(c, f32)) / np.asarray(r, f32)) ** 2).sum(1))
@@ -65,7 +65,7 @@ LEVER = words([('ONE', (-.0980, .0000), .0290), ('ALL', (.1560, .0000), .0290)],
 TALLY = mk.Canvas(-.09, .09, -.14, .14); [TALLY.stroke([(-.052 + i * .0165 + e, .036), (-.055 + i * .0165 - e, -.008 + e)], .0030, .0016, 1, True) for i, e in enumerate((.001, -.001, .002, 0))]; TALLY.stroke([(-.066, .002), (.012, .030)], .0030, .0014, 1, True); [TALLY.stroke([(.026 + i * .017, .034), (.024 + i * .017, -.006 - e)], .0030, .0016, 1, True) for i, e in enumerate((.002, -.003))]
 
 upper = over(sheet((.082, .086, .084), 3), MAKER, SERIAL, mk.cut(PROOF, left(.7450, .4400), .0022, .14), sooty(lambda p: S(p[:, 1], .74, Y1) * S(np.abs(p[:, 2] - B), .20, .05), .42, 5), sooty(lambda p: (p[:, 0] > .10) * blob(p, (WU, PORT[0] - .02, .44), (.1, .075, .055)), .55, 8))
-lower = over(sheet((.066, .070, .072), 23, 1.05, .7), LEVER, words([('M4T', (0, 0), .0300)], right(.0900, .2460, WL), seed=21, worn=.7))
+lower = over(sheet((.066, .070, .072), 23, 1.05, .7), LEVER, words([('INSP 12', (0, 0), .0290)], right(.0950, .2460, WL), seed=21, worn=.7))
 well = over(sheet((.070, .074, .074), 43, 1.1, .6, 40, along=(0, 0, 1)), scratched(TALLY, mk.flat((WX, .0350, -.2250), RIGHT)))
 plate = over(sheet((.074, .077, .076), 63, .9, .9, 20), sooty(lambda p: S(p[:, 1], .7, .8) * (1 - S(np.hypot(p[:, 0], p[:, 2] - B), .07, .20)), .85, 9))
 def weld(g, k):
@@ -86,9 +86,9 @@ PEN = mk.Canvas(-.24, .24, -.06, .06); mk.text(PEN, 'LET GO AT 3', (0, .0010), .
 tell(label, 'polymer', (.56, .49, .325))
 def idplate(g, k):
     """Etched aluminum: the ground black, the writing and a rim bright."""
-    p, n = g.P[k], g.N[k]; m = su.stainless(g, k, 101, .72, 1.0, .5, 30); q = S(n[:, 0], .7, .9); u, v = p[:, 1] - ID[0], p[:, 2] - ID[1]; inner = (1 - S(np.maximum(np.abs(u) - .1230, np.abs(v) - .0310), -.0018, .0010)) * q; w = mk.on(IDTEXT, mk.flat((WU + .004, *ID), RIGHT))(g, k); hole = [np.hypot(u - a * .1230, v - c * .0315) for a in (-1, 1) for c in (-1, 1)]; inner = inner * S(np.min(hole, 0), .0085, .0110)
-    worn = S(nz(p, (16, 9, 16), 4, 102) + .8 * g.halo[k], .45, 1.0); a = inner * (1 - S(w, .15, .5)) * (1 - .75 * worn); m.c = mix(m.c, (.016, .016, .018), .95 * a); m.m *= 1 - .7 * a; m.r = mix(m.r, .55, a); m.h -= (.0012 * a).astype(f32); d = 1 - S(np.hypot(u - .1230, v + .0315), .0048, .0062); m.c = mix(m.c, BLACK, d * q); m.r = mix(m.r, .8, d * q); return m          # the pin that is gone leaves a hole
-IDTEXT = mk.Canvas(-.14, .14, -.05, .05); mk.text(IDTEXT, 'NORTH 4', (-.0360, .0150), .0290, middle=True, w=.0032, unsteady=.1); mk.text(IDTEXT, 'NO 0417', (.0100, -.0170), .0290, middle=True, w=.0032, unsteady=.5, seed=4); mk.drawing(IDTEXT, 'house', (.0830, .0140), .0310, .0028)
+    p, n = g.P[k], g.N[k]; m = su.stainless(g, k, 101, .72, 1.0, .5, 30); q = S(n[:, 0], .7, .9); u, v = p[:, 1] - ID[0], p[:, 2] - ID[1]; inner = (1 - S(np.maximum(np.abs(u) - .1230, np.abs(v) - .0410), -.0018, .0010)) * q; w = mk.on(IDTEXT, mk.flat((WU + .004, *ID), RIGHT))(g, k); hole = [np.hypot(u - a * .1230, v - c * .0410) for a in (-1, 1) for c in (-1, 1)]; inner = inner * S(np.min(hole, 0), .0085, .0110)
+    worn = S(nz(p, (16, 9, 16), 4, 102) + .8 * g.halo[k], .45, 1.0); a = inner * (1 - S(w, .30, .65)) * (1 - .55 * worn); m.c = mix(m.c, (.016, .016, .018), .95 * a); m.m *= 1 - .7 * a; m.r = mix(m.r, .55, a); m.h -= (.0012 * a).astype(f32); d = 1 - S(np.hypot(u - .1230, v + .0410), .0048, .0062); m.c = mix(m.c, BLACK, d * q); m.r = mix(m.r, .8, d * q); return m          # the pin that is gone leaves a hole
+IDTEXT = mk.Canvas(-.14, .14, -.05, .05); mk.text(IDTEXT, 'NORTH 4', (-.0330, .0200), .0265, middle=True, w=.0027, unsteady=.1); mk.text(IDTEXT, 'NO 0417', (0, -.0200), .0265, middle=True, w=.0027, unsteady=.4, seed=4); mk.drawing(IDTEXT, 'house', (.0700, .0200), .0290, .0024)
 tell(idplate, 'stainless')
 def post(g, k):
     """Nail polish, put on thick and chipped at its top."""
@@ -116,9 +116,9 @@ bolt = over(L('bright', seed=151, light=.92, stain=.55, dirt=.7, scratches=60, w
 def mag(g, k):
     """Once blue, now gray along both sides where the well has drawn it a hundred times; brass behind seven round windows, every ten counted."""
     p, n = g.P[k], g.N[k]; m = su.blued(g, k, 161, 1.9, 1.15, .7, 44, (0, 0, 1), .45); gray(m, .60); w = S(np.abs(n[:, 0]), .7, .9); z = p[:, 2]; run = nz(V(p[:, 1] * 95, z * 3.0, p[:, 0] * 95), 1, 3, 162); a = S(run + .45 * nz(p, 7, 3, 163), .10, .85) * (1 - S(z, WZ - .02, WZ + .05) * .3) * S(z, MAGLOW + .02, -.55); m.c = mix(m.c, (.205, .200, .190), .62 * a); m.r = mix(m.r, .33, .6 * a)
-    for i in range(6): c = -.455 - i * .092; d = np.hypot(p[:, 1] - WY, z - c); hole = S(.0140 - d, 0, .0022) * w; b = S(.0115 - d, 0, .0030) * w; m.c = mix(m.c, BLACK, hole); m.c = mix(m.c, A(.62, .40, .14) * (.40 + .60 * S(d, .0005, .0100))[:, None], b); m.h -= (.0030 * hole).astype(f32); m.r = mix(m.r, .28, hole)
-    su.engrave(m, g, k, np.maximum(mk.on(COUNT, mk.flat((.077, WY, -.685), RIGHT))(g, k), mk.on(COUNT, mk.flat((-.077, WY, -.685), LEFT))(g, k)), .0020, .1); return m
-COUNT = mk.Canvas(-.10, .10, -.30, .30); [mk.text(COUNT, t, (.0300, .230 - i * .092), .0260, middle=True, w=.0027, unsteady=.6, seed=i) for i, t in ((1, '10'), (3, '20'), (5, '30'))]
+    for i in range(6): c = -.455 - i * .092; d = np.hypot(p[:, 1] - WY + .0250, z - c); hole = S(.0140 - d, 0, .0022) * w; b = S(.0115 - d, 0, .0030) * w; m.c = mix(m.c, BLACK, hole); m.c = mix(m.c, A(.62, .40, .14) * (.40 + .60 * S(d, .0005, .0100))[:, None], b); m.h -= (.0030 * hole).astype(f32); m.r = mix(m.r, .28, hole)
+    q = np.maximum(mk.on(COUNT, mk.flat((.077, WY + .0200, -.685), RIGHT))(g, k), mk.on(COUNT, mk.flat((-.077, WY + .0200, -.685), LEFT))(g, k)); su.engrave(m, g, k, q, .0020, .1); su.fill(m, g, k, q, (.50, .48, .42), .45); return m
+COUNT = mk.Canvas(-.10, .10, -.30, .30); [mk.text(COUNT, t, (0, .230 - i * .092), .0300, middle=True, w=.0030, unsteady=.5, seed=i) for i, t in ((1, '10'), (3, '20'), (5, '30'))]
 tell(mag, 'blued')
 
 # ── stock and strap ──────────────────────────────────────────────────────────
@@ -142,8 +142,8 @@ def _sew():
         for i in range(n): j = rng.normal(size=2) * .0012; SEWN.stroke([a + (b - a) * (i + .16) / n + j, a + (b - a) * (i + .80) / n + j * .5], .0026, .0026, 1, True)
 _sew()
 
-LOOKS = dict(upper=upper, lower=lower, well=well, plate=plate, guard=sheet((.062, .065, .066), 203, 1.1, .6, 20, .8), band=sheet((.060, .063, .065), 207, 1.0, .8, 12, .7), sight=sheet((.058, .061, .063), 211, .85, .7, 14, .5), inside=L('dark', light=2.2), wellin=L('dark', light=2.0), port=L('bright', seed=5, light=.80, dirt=.6), slotedge=L('bright', seed=6, light=.72, dirt=.6), weld=weld,
+LOOKS = dict(upper=upper, lower=lower, well=well, plate=plate, guard=sheet((.062, .065, .066), 203, 1.1, .6, 20, .8), band=sheet((.060, .063, .065), 207, 1.0, .8, 12, .7), sight=sheet((.058, .061, .063), 211, .85, .7, 14, .5), inside=L('dark', light=4.6), wellin=L('dark', light=2.0), port=L('bright', seed=5, light=.80, dirt=.6), slotedge=L('bright', seed=6, light=.72, dirt=.6), weld=weld,
              backstrap=backstrap, screw=L('bright', seed=12, light=.62), catch=dull(sheet((.050, .052, .056), 215, 1.0, .7, 10, 0, welded=False), .8), pin=dull(L('bright', seed=13, light=.58, stain=.8), .7), lever=dull(sheet((.042, .044, .048), 219, 1.1, .6, 10, 0, welded=False), .75), post=post, label=label, labeledge=tell(lambda g, k: label(g, k), 'polymer', (.56, .49, .325)), idplate=idplate,
-             barrel=barrel, collar=collar, thread=thread, crown=crown, bore=L('bore', mouth=(0, MUZ, B), deep=.16, light=1.2), chamber=L('dark', light=2.0), bolt=bolt, boltcut=L('bright', seed=153, light=.45, dirt=.9), extractor=L('bright', seed=154, light=.75), neck=L('bright', seed=155, light=.70), knob=knob, groove=L('bright', seed=157, light=.62, scratches=30, dirt=.6),
+             barrel=barrel, collar=collar, thread=thread, crown=crown, bore=L('bore', mouth=(0, MUZ, B), deep=.16, light=1.2), chamber=L('dark', light=3.5), bolt=bolt, boltcut=L('bright', seed=153, light=.45, dirt=.9), extractor=L('bright', seed=154, light=.75), neck=L('bright', seed=155, light=.70), knob=knob, groove=L('bright', seed=157, light=.62, scratches=30, dirt=.6),
              mag=mag, maginside=L('dark', light=1.8), magfoot=sheet((.050, .052, .056), 165, 1.2, .8, 24, 0, welded=False), case=L('brass', seed=166, polish=.7), bullet=L('copper', seed=167, polish=.75), trigger=L('bright', seed=168, light=.66, along=(0, 0, 1), wear=1.1), rod=rod, hinge=dull(tell(lambda g, k: su.sheet(g, k, 173, (.030, .031, .033), 1.0, .7, .7, 20, (.060, .050, .042)), 'sheet', (.030, .031, .033)), .7), braze=braze, wire=L('copper', seed=178, polish=.45),
              strap=canvas(), strapend=canvas(True), buckle=L('bright', seed=191, light=.62, stain=1.0))

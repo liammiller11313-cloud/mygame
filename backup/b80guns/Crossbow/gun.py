@@ -119,7 +119,7 @@ def stock(b):
     loft(b, [(-1.324, .1090, -.1190, .6080, .088), (-1.350, .1090, -.1200, .6070, .088)], A, 'spacer', 1.0, ends=(True, False)); loft(b, [(-1.348, .1130, -.1240, .6110, .09), (-1.440, .1150, -.1290, .6070, .09), (-1.470, .1090, -.1220, .5990, .086), (-1.482, .0880, -.1020, .5780, .07)], A, 'pad', 1.1, ends=(True, True))
     # cloth tape round the fore-end where it once split, and the cap on the grip
     T = lambda y, r: [(x * q, y + d, .372 + (z - .372) * q) for x, z, q, d in _round_fore(y, r)]
-    k = b.mark(); G = np.array([T(y, r) for y, r in ((1.180, .000), (1.183, .010), (1.262, .0115), (1.345, .010), (1.349, .000))]); sh.grid(b, G.transpose(1, 0, 2), 'tape', closed=False, dens=1.1); f = b.f[k[1]]; sh.normal_of([b.v[i] for i in f])[0] < 0 and flip(b, k)
+    k = b.mark(); G = np.array([T(y, r) for y, r in ((1.180, -.008), (1.183, .010), (1.262, .0115), (1.345, .010), (1.349, -.008))]); sh.grid(b, G.transpose(1, 0, 2), 'tape', closed=False, dens=1.1); f = b.f[k[1]]; sh.normal_of([b.v[i] for i in f])[0] < 0 and flip(b, k)
     sh.prism(b, sh.rounded([(-.098, -.115), (.098, -.115), (.098, .150), (-.098, .150)], (.06, .06, .07, .07), 3), lambda a, y, h: A3(a, y + .008 - .0, -.374 - .03 * (y - .0) * 0 - h), [(0, -.020), (.002, .020), (.012, .030)], 'gripcap', dens=.9, caps=(False, True)); plug(b, (0, .02, -.404), DOWN, .024, .004)
     for y, z in ((-1.02, -.098), (1.93, .218)): sh.turned(b, [(-.02, .021), (.012, .021), (.018, .013), (.040, .013)], 'stud', (0, y, z), DOWN, 8, caps=(False, True))
     for y, z in ((.30, .33), (1.05, .30)): [plug(b, (s * float(wide(np.array([y]), np.array([z]))[0]), y, z), (s, 0, 0), .024, .004, low=True) for s in (1, -1)]
@@ -127,7 +127,7 @@ def _round_fore(y, up):
     """Round the fore-end at y, from the rail's right side under it to its left: (x, z, how much further out, 0)."""
     out = []; lo = float(np.interp(y, [1.02, 1.24, 1.52], [.214, .196, .184])); W = lambda z: float(wide(np.array([y]), np.array([z]))[0])
     side = [(W(z), z) for z in (.5505, .538, .490, .440, .375, .310)] + [(W(.27) * .88, .248), (W(.24) * .56, lo + .006)]
-    for x, z in side + [(0, lo - .001)] + [(-x, z) for x, z in side[::-1]]: d = np.array([x, (z - .372) * (1.0 if z < .372 else .35)]); l = np.linalg.norm(d); e = abs(x) > .02 and z > .55; out.append((x, z, .985 if e else 1 + (up + .0025 * (up > 0)) / max(l, .05), 0))
+    for x, z in side + [(0, lo - .001)] + [(-x, z) for x, z in side[::-1]]: d = np.array([x, (z - .372) * (1.0 if z < .372 else .35)]); l = np.linalg.norm(d); e = abs(x) > .02 and z > .55; up = up if up > -.004 or not e else 0; out.append((x, z, .970 if e else 1 + (up + .0025 * (up > 0)) / max(l, .05), 0))
     return out
 
 # ── the rail and what stands on it ───────────────────────────────────────────
@@ -232,7 +232,7 @@ def string(name, state):
 def one_bolt(o, F, long, seg, head=True, light=False):
     """A bolt along F's first axis: F(along, side, up) -> point. Its end (the nock), three vanes, the shaft, the head."""
     ax = F(1, 0, 0) - F(0, 0, 0); up = F(0, 0, 1) - F(0, 0, 0); T = lambda line, pid, sg, **kw: sh.turned(o, line, pid, F(0, 0, 0), ax, sg, up=up, **kw); r = SHAFT; body = long - (.330 if head else .30)
-    T([(.0, r * .74), (.014, r * .94), (.064, r * .98)] if light else [(.0, r * .62), (.012, r * .92), (.052, r * .98), (.058, r * .80), (.066, r * .80)], 'nock', seg, caps=(True, False), dens=1.0); T([(.064, r), (.440, r)], 'shaftwrap', seg, caps=(True, False), dens=1.0); T([(.440, r * .985), (body, r * .985)], 'shaft', seg, caps=(False, False), dens=.9)
+    T([(.0, r * .74), (.014, r * .94), (.064, r * .98)] if light else [(.0, r * .62), (.012, r * .92), (.052, r * .98), (.058, r * .80), (.066, r * .80)], 'nock', seg, caps=(True, False), dens=1.0); T([(.064, r), (.440, r)], 'shaftwrap', seg, caps=(True, False), dens=1.0); T([(.440, r), (body, r)], 'shaft', seg, caps=(False, False), dens=.9)
     for i, deg in enumerate((-90, 30, 150)):
         c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg)); V = lambda a, b, h, c=c, s=s: F(a, c * b - s * h, s * b + c * h)
         root = r * .72; pts = [(.085, root), (.085, r + .058), (.115, r + .078), (.170, r + .076), (.300, r + .034), (.390, root)]; pts = pts if not light else [pts[0], pts[1], pts[2], pts[4], pts[5]]; sh.prism(o, pts, V, [(0, -.0040), (0, .0040)], 'vanedark' if i == 0 else 'vane', dens=1.0)
