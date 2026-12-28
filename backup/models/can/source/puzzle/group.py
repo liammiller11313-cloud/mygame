@@ -77,6 +77,7 @@ def shoot(out, cams, size=(640, 360), samples=16):
     import bpy; from mathutils import Vector
     s = bpy.context.scene; s.render.resolution_x, s.render.resolution_y = size; s.cycles.samples = samples; s.render.image_settings.file_format = 'PNG'; cam = bpy.data.objects.new('ST_Cam', bpy.data.cameras.new('c')); s.collection.objects.link(cam); s.camera = cam
     for name, (eye, to, lens) in cams.items():
+        for f in [f for f in s.objects if f.name == 'ST_Floor']: f.hide_render = eye[2] < f.location[2]    # from below: nothing in the way
         cam.location = eye; cam.data.lens = lens; cam.data.clip_start = .01; cam.rotation_euler = (Vector(to) - Vector(eye)).to_track_quat('-Z', 'Y').to_euler(); s.render.filepath = f'{out}_{name}.png'; t = time.time(); bpy.ops.render.render(write_still=True); print(f'{name}: {time.time() - t:.0f} s', flush=True)
 
 

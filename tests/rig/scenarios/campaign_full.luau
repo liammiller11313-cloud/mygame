@@ -5,7 +5,7 @@
 ]]
 
 return {
-	seconds = 2400,
+	seconds = 1500,
 	run = function(S)
 		local bots, checks = S.use("bots"), S.use("checks")
 		local books, watch, stop
@@ -16,7 +16,7 @@ return {
 			players = S.opt("players", 3),
 			difficulty = S.opt("difficulty", nil),
 			skill = S.opt("skill", 0.6),
-			limit = 2000,
+			limit = 1000, -- the usual one takes six minutes: a round without an end is not worth more of the machine
 			started = function(team)
 				books = checks.books(team.clients)
 				watch = checks.watch(team.clients)

@@ -19,14 +19,14 @@ def knocked(seed, n, radius=(.012, .05), depth=(.0008, .0045)):
     return f
 
 
-def scraped(places, seed=31, color=BARE):
+def scraped(places, seed=31, color=BARE, thick=1.0):
     """Long scratches in one direction, down to the metal (`color`). places: (middle, how far round it, direction, how many)."""
     def f(m, g, k):
         p, n = g.P[k], g.N[k]
         for i, (c, r, d, count) in enumerate(places):
             on = np.flatnonzero(((p - np.asarray(c, f32)) ** 2).sum(1) < r * r)
             if not len(on): continue
-            rng = np.random.default_rng(seed + i); L = su.scatter(rng, p[on], n[on], count, (.03, .20), (.0014, .0032), (.0004, .0016), d, .16, .03); s, w = su.strokes(p, n, L); q = S(s, .0001, .0010); m.h -= s; m.c = mix(m.c, np.asarray(color) * (.7 + .1 * i), .85 * q); m.m = np.maximum(m.m, .85 * q); m.r = mix(m.r, .36, q)
+            rng = np.random.default_rng(seed + i); L = su.scatter(rng, p[on], n[on], count, (.03, .20), (.0014 * thick, .0032 * thick), (.0004 * thick, .0016 * thick), d, .16, .03); s, w = su.strokes(p, n, L); q = S(s, .0001 * thick, .0010 * thick); m.h -= s; m.c = mix(m.c, np.asarray(color) * (.7 + .1 * i), .85 * q); m.m = np.maximum(m.m, .85 * q); m.r = mix(m.r, .36, q)
     return f
 
 
@@ -83,5 +83,5 @@ def raised(lines, at, look, up=(0, 0, 1), high=.0100, slope=.007, size=(1.0, .4)
         for _ in range(2): cv.a = sum(np.roll(cv.a, i, ax) for i in range(-n, n + 1)) / (2 * n + 1)
     where = mk.flat(at, look, up, depth, .45)
     def f(m, g, k):
-        q = mk.on(cv, where)(g, k); t = S(q, .12, .80); m.h += high * t; e = 4 * t * (1 - t); m.c *= (1 - .62 * np.clip(e, 0, 1))[:, None]; m.c = mix(m.c, m.c * 1.7 + .030, bright * S(q, .8, 1) * S(nz(g.P[k], 25, 3, 5) + .4, 0, .7)); m.r = mix(m.r, .42, .5 * S(q, .8, 1))
+        q = mk.on(cv, where)(g, k); t = S(q, .12, .80); m.h += high * t; e = 4 * t * (1 - t); m.c *= (1 - .45 * np.clip(e, 0, 1))[:, None]; m.c = mix(m.c, m.c * 1.9 + .040, bright * S(t, .75, 1) * S(nz(g.P[k], 25, 3, 5) + .6, 0, .7)); m.r = mix(m.r, .42, .5 * S(q, .8, 1))
     return f

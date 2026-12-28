@@ -179,7 +179,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +return KilledBy
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/LessonController.lua two/killer/tree/src/client/UI/LessonController.lua
 --- ground2/src/client/UI/LessonController.lua	2026-12-28 05:43:49.096135102 +0000
-+++ two/killer/tree/src/client/UI/LessonController.lua	2026-12-28 06:32:48.501531840 +0000
++++ two/killer/tree/src/client/UI/LessonController.lua	2026-12-28 06:50:10.221531086 +0000
 @@ -28,6 +28,11 @@
  	panel, a wave's card, a boss's card, the message wheel or a film puts it away, and what
  	is left of its time comes after.
@@ -213,8 +213,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  local PHONE = table.freeze({ say = 24, why = 18, cap = 46, word = 18 })
  local PAD = 12
  local GAP = 12
-+-- A tip while you wait: its type, at most and at least, and the space over and under it.
-+local TIP = table.freeze({ most = 18, least = 16, pad = 9 })
++-- A tip while you wait: its type, at most and at least, its rows, and the space over and under it.
++local TIP = table.freeze({ most = 18, least = 16, rows = 2, pad = 9 })
  -- A picture of a strip: its tile, the drawing in it, the arrow between two, the space over its word.
  local STRIP = table.freeze({ tile = 58, picture = 40, arrow = 22, over = 5 })
  -- How see-through the card is, how long it takes to come and go, and how far it comes from.
@@ -227,7 +227,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  			top += 46
  		end
  	end
-@@ -879,6 +889,49 @@
+@@ -879,6 +889,51 @@
  	ui.wide, ui.tall = x + PAD, PAD * 2 + tile + STRIP.over + size.word + 4
  end
  
@@ -256,11 +256,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	local size, rows = TIP.most, 1
 +	while true do
 +		rows = TouchLayout.textRows(plain, size, FONT.Body, widest)
-+		if rows <= 2 or size <= TIP.least then
++		if rows <= TIP.rows or size <= TIP.least then
 +			break
 +		end
 +		size -= 1
 +	end
++	-- Between the health bars and the thumb of a phone held upright there is nothing left at all.
++	ui.fits = widest > 0 and rows <= TIP.rows
 +	-- A line drawn at three quarters can come out a hair wider than it measured, and break once more.
 +	local words = if rows > 1
 +		then widest
@@ -277,7 +279,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  -- What is on the key: a warning's mark, the pad's picture, the verb's key, or words of the lesson's own.
  local function signOf(lesson: any, way: any, mode: string): KeyCap.Sign?
  	if lesson.threat then
-@@ -899,6 +952,9 @@
+@@ -899,6 +954,9 @@
  	local lesson = state.now
  	if not lesson then
  		return
@@ -287,7 +289,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	end
  	local screen = TouchLayout.now()
  	local mode = scheme()
-@@ -970,6 +1026,45 @@
+@@ -970,6 +1028,45 @@
  	paint(state.shown)
  end
  
@@ -314,8 +316,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +     watch. There is not always that much, and then there is no tip. A larger screen has a
 +     place for it that nothing else is in. ]]
 +local function isClear(): boolean
-+	if not TouchLayout.now().short then
-+		return true
++	if not (ui.fits and TouchLayout.now().short) then
++		return ui.fits
 +	end
 +	local gap = LAYOUT.ElementGap
 +	local right, bottom = ui.x + ui.wide / 2, ui.y + ui.tall / 2
@@ -333,7 +335,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  -- ── one tip, from its coming to its going ───────────────────────────────────
  
  -- On the pad, the button it is about, until it is pressed or the tip is gone.
-@@ -988,6 +1083,13 @@
+@@ -988,6 +1085,13 @@
  	state.now, state.who, state.press = lesson, who, press
  	state.clock, state.lapsed, state.done, state.leaving, state.shown = 0, 0, false, false, 0
  	state.left = if lesson.read and not lesson.strip then LessonConfig.HoldRead else LessonConfig.Hold
@@ -347,7 +349,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	tried[lesson.id] = (tried[lesson.id] or 0) + 1
  	shownAt[lesson.id] = os.clock()
  	ui.pop:settle()
-@@ -1004,6 +1106,10 @@
+@@ -1004,6 +1108,10 @@
  	if not lesson or state.leaving or state.done then
  		return
  	end
@@ -358,7 +360,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	glow(false)
  	if done then
  		mark(lesson.id)
-@@ -1050,6 +1156,67 @@
+@@ -1050,6 +1158,73 @@
  		and not infected
  end
  
@@ -410,14 +412,20 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		if lesson then
 +			waiting.nextAt = now + config.Every
 +			put(lesson)
-+			if not isClear() then
-+				state.now = nil
-+				waiting.index -= 1
-+			elseif waiting.index == 1 then
++			if isClear() then
 +				-- Only the first of them is heard.
-+				UiSound.play(AudioConfig.UI.PromptAppear)
++				if waiting.index == 1 then
++					UiSound.play(AudioConfig.UI.PromptAppear)
++				end
++				break
 +			end
-+			break
++			state.now = nil
++			if ui.fits then
++				-- The place is taken for now: this one is the next to be asked for. One that is
++				-- too long for the place never fits, and the one after it may.
++				waiting.index -= 1
++				break
++			end
 +		end
 +	end
 +	return true
@@ -426,7 +434,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  -- What the player has done since the last look, whether or not anything is being taught.
  local function watch(root: BasePart?)
  	local at = root and root.Position
-@@ -1078,11 +1245,18 @@
+@@ -1078,11 +1253,18 @@
  	readRecord()
  	state.hidden = isCovered()
  	if not root or not isPlaying() then
@@ -446,7 +454,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  
  	local mode = scheme()
  	local now = os.clock()
-@@ -1265,7 +1439,11 @@
+@@ -1265,7 +1447,11 @@
  		touch = nil
  		local still = (input.Position - from).Magnitude <= TAP_SLACK and os.clock() - at <= TAP_TIME
  		if still and lesson and lesson == state.now and not state.done then
@@ -1108,8 +1116,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/killer_best.luau two/killer/tree/tests/rig/scenes/killer_best.luau
 --- ground2/tests/rig/scenes/killer_best.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/killer/tree/tests/rig/scenes/killer_best.luau	2026-12-28 06:00:34.510989542 +0000
-@@ -0,0 +1,267 @@
++++ two/killer/tree/tests/rig/scenes/killer_best.luau	2026-12-28 06:49:24.331163699 +0000
+@@ -0,0 +1,273 @@
 +--[[
 +	killer_best: YOUR BEST and NEW BEST on the results poster, on every screen: where each is said, where nothing is,
 +	that the line runs into nothing beside it, and the one stamp a new one is heard with.
@@ -1285,7 +1293,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +results()
 +run(6)
 +look("beaten", "new", "NEW BEST   WAVE 9")
-+expect(stamps == plain + 1, "one stamp more than without it (%d after %d)", stamps, plain)
++local still = CFG.extra.reduced == "1"
++expect(
++	stamps == plain + (if still then 0 else 1),
++	"one stamp more, and none under Reduce Motion (%d after %d)",
++	stamps,
++	plain
++)
 +
 +-- What the server has written down comes while the poster is up, and changes nothing on it.
 +lifetime({ rounds = 13, bestWave = 9 })
@@ -1430,8 +1444,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +print("tips seen: " .. shown)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/killer_death.luau two/killer/tree/tests/rig/scenes/killer_death.luau
 --- ground2/tests/rig/scenes/killer_death.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/killer/tree/tests/rig/scenes/killer_death.luau	2026-12-28 06:15:09.402578655 +0000
-@@ -0,0 +1,321 @@
++++ two/killer/tree/tests/rig/scenes/killer_death.luau	2026-12-28 06:51:40.338565724 +0000
+@@ -0,0 +1,334 @@
 +--[[
 +	killer_death: what got you, on the death card, and the tips while you wait. Every kind there is as the killer, the
 +	word before the death and after it, who is never named, the longest name; then the tip's place on every glass: not
@@ -1572,6 +1586,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +local function clear(tag: string)
 +	local x, y, w, h = absolute(card)
 +	local mine = { x, y, w, h }
++	expect(w > 100 and h > 20, "%s: it is a card (%.0f x %.0f)", tag, w, h)
 +	for _, screen in playerGui:GetChildren() do
 +		if screen:IsA("ScreenGui") and screen.Enabled and screen.Name ~= "FL_Lesson" then
 +			for _, list in { words(screen), buttons(screen) } do
@@ -1619,6 +1634,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	end
 +	run(0.3)
 +	return tip()
++end
++
++-- On a phone held upright, or half an iPad, the health bars and the thumb share the whole width: no room, so no tip.
++if DEVICE.h > DEVICE.w and DEVICE.w < 700 then
++	fall()
++	feed("Tank")
++	for _ = 1, 25 do
++		run(1)
++		expect(tip() == "", "no tip where it has no room: %s", tip())
++	end
++	SHOT("upright")
++	return
 +end
 +
 +local sentBefore = #sent

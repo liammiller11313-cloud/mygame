@@ -587,8 +587,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +return FeedbackCard
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/FeedbackController.lua two/feedback/tree/src/client/UI/FeedbackController.lua
 --- ground2/src/client/UI/FeedbackController.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/feedback/tree/src/client/UI/FeedbackController.lua	2026-12-28 06:30:09.358399125 +0000
-@@ -0,0 +1,891 @@
++++ two/feedback/tree/src/client/UI/FeedbackController.lua	2026-12-28 06:49:43.533510373 +0000
+@@ -0,0 +1,895 @@
 +--!nonstrict
 +--[[
 +	FeedbackController — Wally asks HOW WAS THAT ROUND?, and TELL SPACECASE201 is there for everybody at any time.
@@ -660,6 +660,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +-- How long the question stays with nobody pressing anything, and what comes after it.
 +local ASKS = 25
 +local OFFERS = 5
++-- With a controller's highlight on that offer.
++local OFFERS_PAD = 10
 +local THANKED = 2.6
 +-- Not in the last seconds before a round takes everybody.
 +local TOO_LATE = 15
@@ -1254,10 +1256,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		then ASKS
 +		elseif state.kind == "Thanks" and canWrite() then OFFERS
 +		else THANKED
-+	--[[ A finger or a pointer on it, or a controller's highlight, is somebody who is about to press. ]]
++	-- A controller's highlight was put on the offer for them, and it takes a moment more to see that.
 +	local at = GuiService.SelectedObject
-+	local near = state.kind ~= "Sent" and at ~= nil and at:IsDescendantOf(card.sheet)
-+	if state.at >= (if near then ASKS else lasts) then
++	if lasts == OFFERS and at and at:IsDescendantOf(card.sheet) then
++		lasts = OFFERS_PAD
++	end
++	if state.at >= lasts then
 +		hide()
 +	end
 +end
@@ -3350,8 +3354,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	-- ── Global leaderboards ─────────────────────────────────────────────────
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/feedback_server.luau two/feedback/tree/tests/rig/scenarios/feedback_server.luau
 --- ground2/tests/rig/scenarios/feedback_server.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/feedback/tree/tests/rig/scenarios/feedback_server.luau	2026-12-28 05:56:59.787063643 +0000
-@@ -0,0 +1,290 @@
++++ two/feedback/tree/tests/rig/scenarios/feedback_server.luau	2026-12-28 06:55:55.487186950 +0000
+@@ -0,0 +1,337 @@
 +--[[
 +	feedback_server — what players say of a round: what is taken, what is not, what is kept of it, and who may read it.
 +
@@ -3451,7 +3455,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		end
 +		for index, c in crowd do
 +			ready(c)
-+			played(c, "Classic", if index % 2 == 0 then "Clinton" else "Zombieville", index % 15, false, "Medium")
++			played(
++				c,
++				"Classic",
++				if index % 2 == 0 then "Clinton" else "Zombieville",
++				index % 15,
++				false,
++				"Medium"
++			)
 +		end
 +		for index, c in crowd do
 +			c.fire("SendFeedback", { face = 1 + index % 3, from = "Round", phone = index % 4 == 0 })
@@ -3462,7 +3473,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +			ok += if c.last.FeedbackAnswer and c.last.FeedbackAnswer[1].ok then 1 else 0
 +		end
 +		S.expect(ok == 40, "%d of 40 faces were taken", ok)
-+		S.expect(say(crowd[1], { face = 1, from = "Round" }).ok == false, "a second face for the same round was taken")
++		S.expect(
++			say(crowd[1], { face = 1, from = "Round" }).ok == false,
++			"a second face for the same round was taken"
++		)
 +		S.till(function()
 +			return #pages() > 0
 +		end, 130, "the first write")
@@ -3501,9 +3515,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		S.wait(3)
 +		S.expect(answers(bad) == calls, "nonsense was answered %d times", answers(bad) - calls)
 +		S.wait(12)
-+		S.expect(say(bad, { text = string.rep("a", 10000), from = "Menu" }).ok == false, "10,000 letters were taken")
-+		S.expect(say(bad, { text = string.rep("ä", 161), from = "Menu" }).ok == false, "161 letters were taken")
-+		S.expect(say(bad, { text = "\255\254 broken", from = "Menu" }).ok == false, "what is no UTF-8 was taken")
++		S.expect(
++			say(bad, { text = string.rep("a", 10000), from = "Menu" }).ok == false,
++			"10,000 letters were taken"
++		)
++		S.expect(
++			say(bad, { text = string.rep("ä", 161), from = "Menu" }).ok == false,
++			"161 letters were taken"
++		)
++		S.expect(
++			say(bad, { text = "\255\254 broken", from = "Menu" }).ok == false,
++			"what is no UTF-8 was taken"
++		)
 +		S.expect(say(bad, { text = "  \n\t ", from = "Menu" }).ok == false, "nothing at all was taken")
 +		S.wait(12)
 +		local long = string.rep("ä", 160)
@@ -3536,12 +3559,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		S.expect(say(ana, { text = "the third", from = "Menu" }).ok, "the third line")
 +		S.wait(61)
 +		local fourth = say(ana, { text = "the fourth", from = "Menu" })
-+		S.expect(not fourth.ok and string.find(fourth.reason, "TOMORROW"), "a fourth line on one day was taken")
++		S.expect(
++			not fourth.ok and string.find(fourth.reason, "TOMORROW"),
++			"a fourth line on one day was taken"
++		)
 +		S.leave(ana)
 +		S.wait(2)
 +		ana = S.join("Ana")
 +		ready(ana)
-+		S.expect(not say(ana, { text = "back again", from = "Menu" }).ok, "leaving and coming back is a way round")
++		S.expect(
++			not say(ana, { text = "back again", from = "Menu" }).ok,
++			"leaving and coming back is a way round"
++		)
 +
 +		-- ── the filter ──
 +		local ben = S.join("Ben")
@@ -3550,7 +3579,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +			return string.rep("#", #text)
 +		end
 +		local rude = say(ben, { text = "something rude", from = "Menu", face = 2 })
-+		S.expect(not rude.ok and string.find(rude.reason, "FRIENDLY"), "#### was kept: %s", tostring(rude.reason))
++		S.expect(
++			not rude.ok and string.find(rude.reason, "FRIENDLY"),
++			"#### was kept: %s",
++			tostring(rude.reason)
++		)
 +		S.wait(61)
 +		E.filter = function(text)
 +			return (string.gsub(text, "Kevin", "#####"))
@@ -3566,7 +3599,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		end
 +		E.filterDown = true
 +		local later = say(ben, { text = "nobody could read this", from = "Menu" }, 12)
-+		S.expect(later and not later.ok and string.find(later.reason, "AGAIN"), "without a filter it was kept")
++		S.expect(
++			later and not later.ok and string.find(later.reason, "AGAIN"),
++			"without a filter it was kept"
++		)
 +		E.filterDown = false
 +		S.expect(say(ben, { text = "now it works", from = "Menu" }).ok, "their turn was not given back")
 +
@@ -3587,13 +3623,21 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		page = look(0)
 +		S.expect(page.missing == 0 and page.back == 0, "the page for today")
 +		-- Forty and Ana's and Ben's, who sent a face with a line that was refused.
-+		S.expect(page.faces[1] + page.faces[2] + page.faces[3] == 42, "%d faces on the page", page.faces[1] + page.faces[2] + page.faces[3])
++		S.expect(
++			page.faces[1] + page.faces[2] + page.faces[3] == 42,
++			"%d faces on the page",
++			page.faces[1] + page.faces[2] + page.faces[3]
++		)
 +		S.expect(#page.notes == 6 and page.told == 6, "%d lines on the page", #page.notes)
 +		S.expect(page.notes[1].text == "now it works", "the newest is not on top: %s", page.notes[1].text)
 +		local found
 +		for _, note in page.notes do
 +			found = if note.text == "The turret is great" then note else found
-+			S.expect(not string.find(note.text, "rude") and not string.find(note.text, "Kevin"), "kept: %s", note.text)
++			S.expect(
++				not string.find(note.text, "rude") and not string.find(note.text, "Kevin"),
++				"kept: %s",
++				note.text
++			)
 +		end
 +		S.expect(found ~= nil, "the cleaned line is not there")
 +		if found then
@@ -3629,7 +3673,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		S.expect(say(cat, { text = "said while it was down", from = "Menu" }).ok, "a line without a store")
 +		S.wait(130)
 +		page = look(1)
-+		S.expect(page.missing == 8, "the page does not say that it could not be read (%s)", tostring(page.missing))
++		S.expect(
++			page.missing == 8,
++			"the page does not say that it could not be read (%s)",
++			tostring(page.missing)
++		)
 +		E.dataDown = false
 +		-- And it is written as the server closes, at the latest.
 +		local dan = S.join("Dan")
@@ -3639,12 +3687,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		S.restart()
 +		written = S.G.services.HttpService:JSONEncode(pages())
 +		S.expect(string.find(written, "said while it was down", 1, true), "what waited for the store is lost")
-+		S.expect(string.find(written, "the last word", 1, true), "what waited for the end of the server is lost")
++		S.expect(
++			string.find(written, "the last word", 1, true),
++			"what waited for the end of the server is lost"
++		)
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/feedback_card.luau two/feedback/tree/tests/rig/scenes/feedback_card.luau
 --- ground2/tests/rig/scenes/feedback_card.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/feedback/tree/tests/rig/scenes/feedback_card.luau	2026-12-28 06:30:09.382786611 +0000
++++ two/feedback/tree/tests/rig/scenes/feedback_card.luau	2026-12-28 06:49:43.537424905 +0000
 @@ -0,0 +1,339 @@
 +--[[
 +	feedback_card — HOW WAS THAT ROUND? as a player has it: when Wally asks and when he does not, a face, a line written
@@ -3892,8 +3943,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	tap(sheet.Face1)
 +	run(0.5)
 +	expect(up() == "Thanks", "THANKS")
-+	run(5)
-+	expect(up() == nil, "WANT TO SAY WHY? goes after five seconds")
++	run(if DEVICE.pad then 10 else 5)
++	expect(up() == nil, "WANT TO SAY WHY? goes after five seconds, ten with a controller")
 +	played(24)
 +	run(6)
 +	expect(up() == nil, "never again")

@@ -1,7 +1,18 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/scripts/screen_edges.py two/boards/tree/scripts/screen_edges.py
+--- ground3/scripts/screen_edges.py	2026-12-28 05:44:20.419105724 +0000
++++ two/boards/tree/scripts/screen_edges.py	2026-12-28 06:53:29.342562332 +0000
+@@ -142,6 +142,7 @@
+     "FL_Hitmarkers": (WORDS, "hit marks, and damage numbers placed from WorldToViewportPoint"),
+     "FL_Hud": (WORDS, "the HUD"),
+     "FL_Notes": (WORDS, "the tile of papers the team has read, and a new one's name"),
++    "FL_BoardsHud": (WORDS, "how many boards one carries in Classic, beside the slots; nothing to press"),
+     "FL_ImageCheck": (WORDS, "two labels 2 px across that find out whether an image loads"),
+     "FL_InfectedPicker": (WORDS, "the class picker, a panel with no scrim"),
+     "FL_InventoryNote": (WORDS, "one strip of tape: IN YOUR INVENTORY, and what is"),
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/client/UI/BoardsController.lua two/boards/tree/src/client/UI/BoardsController.lua
 --- ground3/src/client/UI/BoardsController.lua	2026-12-28 06:01:31.860094703 +0000
-+++ two/boards/tree/src/client/UI/BoardsController.lua	2026-12-28 06:47:15.467060142 +0000
-@@ -1,23 +1,432 @@
++++ two/boards/tree/src/client/UI/BoardsController.lua	2026-12-28 06:50:54.689451410 +0000
+@@ -1,23 +1,430 @@
  --!strict
  --[[
 -	BoardsController — the boards on this screen.
@@ -419,9 +430,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +		local verb = string.upper(tostring(payload.verb or ""))
 +		if payload.visible then
 +			state.holding = OURS[verb] == true
-+			if state.holding then
-+				state.began = verb
-+			end
++			state.began = verb
 +		else
 +			state.holding = false
 +			-- At once, and not at the next look: the key may still be down.
@@ -726,7 +735,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  return BarricadeService
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Level/BoardService.lua two/boards/tree/src/server/Level/BoardService.lua
 --- ground3/src/server/Level/BoardService.lua	2026-12-28 05:54:32.467887959 +0000
-+++ two/boards/tree/src/server/Level/BoardService.lua	2026-12-28 06:17:04.911048414 +0000
++++ two/boards/tree/src/server/Level/BoardService.lua	2026-12-28 06:51:35.649451361 +0000
 @@ -1,17 +1,1037 @@
 ---!strict
 +--!nonstrict
@@ -808,6 +817,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +local GONE_AFTER = 3
 +-- Further than this from what they are nailing at, somebody has walked off.
 +local LEASH = 3
++-- How much of a gap has to be free for a plank in a set that is there already.
++local SLIT = 0.5
 +-- After a hold has come to its end the next one waits: a finger that is still down must not undo what it has done.
 +local AGAIN = 0.7
 +-- The stack is within reach of an arm, and not from the other end of the bench.
@@ -974,17 +985,28 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +	return part
 +end
 +
-+local function isMarked(at: Vector3, why: string): boolean
-+	for _, part in CollectionService:GetTagged(Attributes.NoBoardsTag) do
-+		if
-+			part:IsA("BasePart")
-+			and part:GetAttribute(BOARDS.Why) == why
-+			and (part.Position - at).Magnitude < 1
-+		then
-+			return true
-+		end
++local function placeOf(instance: Instance): Vector3?
++	if instance:IsA("BasePart") then
++		return instance.Position
++	elseif instance:IsA("Model") then
++		return instance:GetPivot().Position
 +	end
-+	return false
++	return nil
++end
++
++-- What each mark is there for, so that it goes with a thing that is carried off or taken away.
++local markOf: { [Instance]: BasePart } = {}
++
++local function markThing(thing: Instance, reach: number, why: string)
++	local at = if thing:IsDescendantOf(Workspace) then placeOf(thing) else nil
++	local part = markOf[thing]
++	if at and part and part.Parent then
++		if (part.Position - at).Magnitude > 0.5 then
++			part.Position = at
++		end
++	elseif at then
++		markOf[thing] = mark(at, reach, why)
++	end
 +end
 +
 +local OBJECTIVE = {
@@ -996,46 +1018,32 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +	PuzzleConfig.BeaconTag,
 +}
 +
-+local function placeOf(instance: Instance): Vector3?
-+	if instance:IsA("BasePart") then
-+		return instance.Position
-+	elseif instance:IsA("Model") then
-+		return instance:GetPivot().Position
-+	end
-+	return nil
-+end
-+
 +--[[ The start, whatever belongs to the objective, and the workbench. Looked at again once a second, for a puzzle is
-+     armed and a bench is put up in their own time; what is marked already stays. ]]
++     armed and a bench is put up in their own time, and some of it is carried off. ]]
 +local function markPlaces()
 +	local level = Registry.find("LevelService")
 +	if level and startsMarked ~= round then
-+		startsMarked = round
 +		for _, spot in (level:getStarts()) do
-+			if not isMarked(spot, WHY.Start) then
-+				mark(spot, RULES.FromStart, WHY.Start)
-+			end
++			startsMarked = round
++			mark(spot, RULES.FromStart, WHY.Start)
++		end
++	end
++	for thing, part in markOf do
++		if not thing:IsDescendantOf(Workspace) then
++			part:Destroy()
++			markOf[thing] = nil
 +		end
 +	end
 +	for _, tag in OBJECTIVE do
 +		for _, thing in CollectionService:GetTagged(tag) do
-+			local at = if thing:IsDescendantOf(Workspace) then placeOf(thing) else nil
-+			if at and not isMarked(at, WHY.Goal) then
-+				mark(at, RULES.FromGoal, WHY.Goal)
-+			end
++			markThing(thing, RULES.FromGoal, WHY.Goal)
 +		end
 +	end
 +	for _, door in CollectionService:GetTagged(PuzzleConfig.DoorwayTag) do
-+		local at = if door:IsDescendantOf(Workspace) then placeOf(door) else nil
-+		if at and not isMarked(at, WHY.Goal) then
-+			mark(at, RULES.FromGate, WHY.Goal)
-+		end
++		markThing(door, RULES.FromGate, WHY.Goal)
 +	end
 +	for _, bench in CollectionService:GetTagged(Attributes.GunBenchTag) do
-+		local at = placeOf(bench)
-+		if at and not isMarked(at, WHY.Bench) then
-+			mark(at, RULES.FromBench + BoardModel.End / 2, WHY.Bench)
-+		end
++		markThing(bench, RULES.FromBench + BoardModel.End / 2, WHY.Bench)
 +	end
 +	-- And wherever the team's arrow points: the loot room's gate, and the way out at the end.
 +	local way = Workspace:GetAttribute(GA.WaypointPosition)
@@ -1261,7 +1269,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +		if set.goneAt or not Openings.reaches(set.model, root.Position, task) then
 +			return nil
 +		end
-+		if task ~= "Down" and not Openings.isClear(set.opening) then
++		if task ~= "Down" and not Openings.isClear(set.opening, nil, SLIT) then
 +			return nil
 +		end
 +		return { task = task, set = set, opening = nil, wasOpen = nil, begun = 0, blows = 0 }
@@ -1311,7 +1319,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +	if set and set.done and hold.task == "Nail" then
 +		return false -- somebody else has finished it
 +	end
-+	return Openings.isClear(opening)
++	return Openings.isClear(opening, nil, if set then SLIT else nil)
 +end
 +
 +local function secondsFor(task: string): number
@@ -1415,7 +1423,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +	local most = #set.pieces
 +	local up = standing(set)
 +	if up < most and set.share >= (up + 0.5) / most then
-+		if not Openings.isClear(set.opening) or not pay(player, set) then
++		if not Openings.isClear(set.opening, nil, SLIT) or not pay(player, set) then
 +			set.share = up / most
 +			return set.share
 +		end
@@ -1575,6 +1583,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +		part:Destroy()
 +	end
 +	wayMark = nil
++	table.clear(markOf)
 +	for _, stack in CollectionService:GetTagged(Attributes.BoardStackTag) do
 +		stack:Destroy()
 +	end
@@ -1868,8 +1877,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/shared/Util/Openings.lua two/boards/tree/src/shared/Util/Openings.lua
 --- ground3/src/shared/Util/Openings.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/boards/tree/src/shared/Util/Openings.lua	2026-12-28 06:42:20.385468041 +0000
-@@ -0,0 +1,441 @@
++++ two/boards/tree/src/shared/Util/Openings.lua	2026-12-28 06:50:54.681446623 +0000
+@@ -0,0 +1,442 @@
 +--!strict
 +--[[
 +	Openings — where boards can be nailed up (Classic: Level/BoardService, UI/BoardsController).
@@ -2019,12 +2028,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +bodyParams.RespectCanCollide = true
 +bodyParams.MaxParts = 1
 +
-+--[[ Whether nobody, living or infected, stands in the gap. ]]
-+function Openings.isClear(opening: Opening, but: Player?): boolean
++--[[ Whether nobody, living or infected, stands in the gap. `deep` is how much of it is asked about: who claws at
++     planks from behind is right behind them, and must not keep anybody from mending those. ]]
++function Openings.isClear(opening: Opening, but: Player?, deep: number?): boolean
 +	bodyParams.FilterDescendantsInstances = bodies(but)
 +	local found = Workspace:GetPartBoundsInBox(
 +		opening.frame * CFrame.new(0, HIGH / 2, 0),
-+		Vector3.new(opening.width, HIGH, DEEP),
++		Vector3.new(opening.width, HIGH, deep or DEEP),
 +		bodyParams
 +	)
 +	return #found == 0
@@ -2607,8 +2617,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/boards_off.luau two/boards/tree/tests/rig/scenarios/boards_off.luau
 --- ground3/tests/rig/scenarios/boards_off.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/boards/tree/tests/rig/scenarios/boards_off.luau	2026-12-28 06:47:39.260762933 +0000
-@@ -0,0 +1,58 @@
++++ two/boards/tree/tests/rig/scenarios/boards_off.luau	2026-12-28 06:49:16.417467983 +0000
+@@ -0,0 +1,59 @@
 +--[[
 +	boards_off — boards are Classic's own (Config/ClassicConfig.isOn): in Campaign, Versus and EVERY MAN FOR THEMSELVES
 +	there is no stack at the workbench, nothing goes up for somebody who says they have some, and no mark is laid out.
@@ -2624,8 +2634,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +			end
 +			local checks = S.use("checks")
 +			local Attributes = S.lib("Net/Attributes")
-+			local clients = S.round({ map = "Zombieville", mode = mode, players = 2 })
++			local clients = S.round({ map = "Zombieville", mode = mode, players = 4 })
 +			S.ready(clients, 40)
++			S.expect(S.attr("FL_Mode") == mode, "%s became %s", mode, tostring(S.attr("FL_Mode")))
 +			checks.switch("Calm:on")
 +			local T, new = S.G.core.T, S.G.core.I.Instance.new
 +			local Vector3, CFrame = T.Vector3, T.CFrame

@@ -11,6 +11,43 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	Widgets.round(skip, UITheme.Shape.Tile)
  	self.skip = skip
  	self.skipEdge = Widgets.stroke(skip, COLOR.BorderBright, 1)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/BoardSigns.lua two/buttons/tree/src/client/UI/BoardSigns.lua
+--- ground2/src/client/UI/BoardSigns.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/buttons/tree/src/client/UI/BoardSigns.lua	2026-12-28 06:55:12.853457694 +0000
+@@ -259,11 +259,12 @@
+ 
+ -- ── the hand ────────────────────────────────────────────────────────────────
+ 
+-export type Hand = { show: (x: number?, y: number?, down: boolean?) -> () }
++export type Hand = { show: (x: number?, y: number?, down: boolean?, on: GuiObject?) -> () }
+ 
+ --[[ A hand that points up with one finger, to show once what is pressed or turned: its
+      fingertip is put at a place, `down` while it presses, or nowhere at all. It lies
+-     over everything and takes no press. ]]
++     over everything and takes no press: `on` is the button it shows, and it hangs in that,
++     because a finger is given to what lies on top unless that is inside the button. ]]
+ function BoardSigns.hand(sheet: any): Hand
+ 	local holder = Widgets.frame(sheet.frame, "Hand", COLOR.Panel, 1)
+ 	holder.Size = UDim2.fromOffset(0, 0)
+@@ -307,9 +308,17 @@
+ 		part(x, 24, 1, 12, nil, COLOR.Border, 0)
+ 	end
+ 	return {
+-		show = function(x: number?, y: number?, down: boolean?)
++		show = function(x: number?, y: number?, down: boolean?, on: GuiObject?)
+ 			holder.Visible = x ~= nil
+ 			if x and y then
++				-- What it is given counts from the board's corner, so what it hangs in is taken off again.
++				local at: any = on
++				holder.Parent = on or sheet.frame
++				while at and at ~= sheet.frame do
++					x -= at.Position.X.Offset
++					y -= at.Position.Y.Offset
++					at = at.Parent
++				end
+ 				holder.Position = UDim2.fromOffset(math.round(x), math.round(y))
+ 				press.Visible = down == true
+ 			end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/CodesController.lua two/buttons/tree/src/client/UI/CodesController.lua
 --- ground2/src/client/UI/CodesController.lua	2026-12-28 04:15:40.000000000 +0000
 +++ two/buttons/tree/src/client/UI/CodesController.lua	2026-12-28 05:56:26.441453401 +0000
@@ -32,7 +69,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/CrankBoard.lua two/buttons/tree/src/client/UI/CrankBoard.lua
 --- ground2/src/client/UI/CrankBoard.lua	2026-12-28 04:15:40.000000000 +0000
-+++ two/buttons/tree/src/client/UI/CrankBoard.lua	2026-12-28 05:56:26.454007369 +0000
++++ two/buttons/tree/src/client/UI/CrankBoard.lua	2026-12-28 06:55:12.861474283 +0000
 @@ -315,6 +315,9 @@
  	button.BackgroundTransparency = 0
  	button.BackgroundColor3 = BoardPieces.Hollow
@@ -43,9 +80,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	local line = sheet:edge(button, SHAPE.Tile)
  	local give = sheet:px(7)
  	local inset = sheet:px(4)
+@@ -673,7 +676,8 @@
+ 	self.hand.show(
+ 		self.sheet.width * 0.74,
+ 		handle.top + self.sheet:px(6) + (if down then handle.give else -self.sheet:px(6)),
+-		down
++		down,
++		handle.button
+ 	)
+ end
+ 
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/DialBoard.lua two/buttons/tree/src/client/UI/DialBoard.lua
 --- ground2/src/client/UI/DialBoard.lua	2026-12-28 04:15:40.000000000 +0000
-+++ two/buttons/tree/src/client/UI/DialBoard.lua	2026-12-28 05:56:26.457469874 +0000
++++ two/buttons/tree/src/client/UI/DialBoard.lua	2026-12-28 06:55:12.857475177 +0000
 @@ -358,6 +358,9 @@
  	button.Position = UDim2.fromOffset(cx - across // 2, cy - across // 2)
  	button.Size = UDim2.fromOffset(across, across)
@@ -64,6 +111,28 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  	BoardSigns.arrow(sheet, w // 2, (h - sheet:px(3)) // 2, sheet:px(26), way, COLOR.TextPrimary, key.face)
  	if keyboard then
  		BoardSigns.keyCap(sheet, key.face, if way < 0 then "Q" else "E")
+@@ -777,7 +781,7 @@
+ 	local swing = if UiMotion.isReduced() then 0 else math.sin(at * 2.2)
+ 	local angle = math.rad(40 + swing * 62)
+ 	local out = knob.across * 0.4
+-	self.hand.show(knob.x + math.sin(angle) * out, knob.y - math.cos(angle) * out, true)
++	self.hand.show(knob.x + math.sin(angle) * out, knob.y - math.cos(angle) * out, true, knob.button)
+ 	-- The knob goes with it, a little, and is where it was once it is touched.
+ 	knob.turned.Rotation = (self.progress.at - self.span / 2) * TURN + swing * 62
+ end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/EchoBoard.lua two/buttons/tree/src/client/UI/EchoBoard.lua
+--- ground2/src/client/UI/EchoBoard.lua	2026-12-28 04:15:40.000000000 +0000
++++ two/buttons/tree/src/client/UI/EchoBoard.lua	2026-12-28 06:55:12.873438773 +0000
+@@ -504,7 +504,8 @@
+ 	self.hand.show(
+ 		lamp.Position.X.Offset + lamp.Size.X.Offset / 2,
+ 		lamp.Position.Y.Offset + lamp.Size.Y.Offset / 2 + self.sheet:px(8) + away,
+-		down
++		down,
++		lamp
+ 	)
+ end
+ 
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/FuseBoard.lua two/buttons/tree/src/client/UI/FuseBoard.lua
 --- ground2/src/client/UI/FuseBoard.lua	2026-12-28 04:15:40.000000000 +0000
 +++ two/buttons/tree/src/client/UI/FuseBoard.lua	2026-12-28 06:10:06.119023520 +0000
@@ -586,8 +655,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  -- ── Crosshair ───────────────────────────────────────────────────────────────
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/buttons_every.luau two/buttons/tree/tests/rig/scenes/buttons_every.luau
 --- ground2/tests/rig/scenes/buttons_every.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/buttons/tree/tests/rig/scenes/buttons_every.luau	2026-12-28 06:36:21.177490689 +0000
-@@ -0,0 +1,668 @@
++++ two/buttons/tree/tests/rig/scenes/buttons_every.luau	2026-12-28 06:56:08.905436253 +0000
+@@ -0,0 +1,666 @@
 +--[[
 +	buttons_every — opens every page of the game and presses every button on it: each shows that it is held, gives up
 +	showing it when the finger slides off, and makes a sound when it is let go. What does not is a FAIL with its name.
@@ -595,10 +664,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	    python3 -I tests/rig/screens.py . buttons_every ipad10
 +	    only=Shop,Career     these pages and no others
 +	    v=1                  every press, with what was seen and heard
-+	    off=1 boot=0         with UITheme.Panel.PressEverywhere off: a list of what does not answer, as before alpha 80a.
-+	                         Nothing fails
 +	    kinds=2              how many of a row of the same buttons are pressed (LIST.Item1, Item2, ...); 3 otherwise
 +	    shots=1              a picture of every page with one of its buttons held
++
++	In a tree with UITheme.Panel.PressEverywhere = false it fails nothing and lists what does not answer (LEFT), as it
++	was up to alpha 79z.
 +
 +	Pages are found in two ways. buttons_pages.luau beside this is the list: a name, how it is opened, and what a
 +	server says for it. And whatever stands in the Registry with open(), close() and isOpen() and is not on the list is
@@ -609,16 +679,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +local X = CFG.extra
 +local UITheme = require(moduleAt("shared/Config/UITheme"))
 +local AudioConfig = require(moduleAt("shared/Config/AudioConfig"))
-+if X.off then
-+	-- Before the client has read it, which is why it is started here.
-+	assert(X.boot == "0", "off=1 needs boot=0 beside it")
-+	local panel = table.clone(UITheme.Panel)
-+	panel.PressEverywhere = false
-+	UITheme.Panel = panel
-+end
-+if X.boot == "0" then
-+	boot()
-+end
 +local OFF = UITheme.Panel.PressEverywhere == false
 +local UiSound = require(moduleAt("client/UI/UiSound"))
 +local KINDS = tonumber(X.kinds) or 3
@@ -645,6 +705,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +		"touch",
 +	},
 +}
++
++--[[ Screens too narrow for these two pages, a phone held upright and half an iPad: the workbench is laid out for a wide
++     one, and so is the foot of LOADOUTS. The game itself is only played lying down. ]]
++if DEVICE.w < 700 then
++	table.insert(KNOWN, { "^FL_Gunsmith%..*cannot be pressed" })
++	table.insert(KNOWN, { "^FL_Loadouts%..*cannot be pressed" })
++end
 +
 +-- What lies in the gunsmith's drawer is dragged to the gun.
 +local CARRIED = "%.Compartment%d+$"

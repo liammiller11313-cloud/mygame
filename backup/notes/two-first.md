@@ -39,6 +39,7 @@
 
 - `blankLifetime`: five new keys, in three separate places, none after `bestRound`. `RecordConfig.Bests`: two new rows, the end is free.
 - `ProgressionService.awardRound`: the `kept` block now has a branch for EVERY MAN; another part's `kept.` lines belong into the `elseif mode ~= Versus` branch, after `bestCampaignWave`.
+- `tests/rig/scenarios/hardness_pay.luau`: one line, a new player who comes late has the $750 with the win.
 - MODULES: EconomyService before LeaderboardService, and nothing that yields in a `roundEnded` handler between them.
 - Fresh test profiles now have pills, a medkit and $750: whoever measures how hard a round is with new profiles switches `EconomyConfig.Newcomers.Enabled` off, or gives them rounds.
 - `tests/rig/scenarios/saving_rounds.luau`: counters that are new in the record are looked at (0) and then left out of the comparison. Two of its lines fail in the untouched ground as well ("the new fields are not empty", "smith.guns.Keepsakes is new").

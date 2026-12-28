@@ -38,7 +38,7 @@ sides and a path. Off the workbench, the boards, the generator, the flare and th
 
 In "### `Director/SleeperService.lua`":
 ```lua
-SleeperService:hasRoomFor(size): boolean
+SleeperService:roomFor(size): number          -- how many of so many there is room for now, 0 for none
 SleeperService:layFor(size, near, far): nest?    -- Jobs/Nest; a nest of that size now, or nil
 SleeperService:isAsleep(nest): boolean
 ```

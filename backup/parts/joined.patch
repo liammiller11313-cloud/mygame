@@ -4843,7 +4843,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
  	local size = UDim2.fromOffset(width, rows * KILLFEED_ROW_HEIGHT)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/Inventory/Badges.lua joined/tree/src/client/UI/Inventory/Badges.lua
 --- base/src/client/UI/Inventory/Badges.lua	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/src/client/UI/Inventory/Badges.lua	2026-12-28 06:45:57.461909926 +0000
++++ joined/tree/src/client/UI/Inventory/Badges.lua	2026-12-28 06:53:50.135624428 +0000
 @@ -0,0 +1,164 @@
 +--!nonstrict
 +--[[
@@ -4862,9 +4862,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +local InventoryConfig = require(Shared.Config.InventoryConfig)
 +local UITheme = require(Shared.Config.UITheme)
 +
++local BadgePlate = require(script.Parent.Parent.BadgePlate)
 +local Leaf = require(script.Parent.Leaf)
 +local Own = require(script.Parent.Own)
-+local Plate = require(script.Parent.Plate)
 +local ShopTag = require(script.Parent.Parent.ShopTag)
 +local UiSound = require(script.Parent.Parent.UiSound)
 +local Widgets = require(script.Parent.Parent.Widgets)
@@ -4880,7 +4880,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		return if compact then 246 else 264, if compact then 80 else 88
 +	end,
 +	build = function(tile: any)
-+		tile.plate = Plate.new(tile.face)
++		tile.plate = BadgePlate.new(tile.face)
 +		tile.name = Widgets.label(tile.face, "Name", FONT.Heading, 16, SMITH.Ink)
 +		tile.name.TextTruncate = Enum.TextTruncate.AtEnd
 +		tile.line = Widgets.label(tile.face, "Line", FONT.Body, 13, SMITH.InkSoft)
@@ -5011,16 +5011,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +return Badges
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/Inventory/Card.lua joined/tree/src/client/UI/Inventory/Card.lua
 --- base/src/client/UI/Inventory/Card.lua	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/src/client/UI/Inventory/Card.lua	2026-12-28 06:45:57.461958688 +0000
-@@ -0,0 +1,122 @@
++++ joined/tree/src/client/UI/Inventory/Card.lua	2026-12-28 06:53:50.161443709 +0000
+@@ -0,0 +1,60 @@
 +--!nonstrict
 +--[[
 +	Card — a name card in INVENTORY, with one's own name on it: the big one at the avatar's feet, and the small one on
 +	every tile of the page NAME CARDS.
 +
 +	What a card looks like is UI/NameCard, which everybody else's screen draws as well. This only fills it in: the
-+	player's own name and level, what they wear, and in its place what they are trying on. While there is no NameCard a
-+	plain strip with the name stands there, so nothing here waits for it.
++	player's own name and level, what they wear, and in its place what they are trying on.
 +]]
 +
 +local Players = game:GetService("Players")
@@ -5028,102 +5027,41 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +
 +local Shared = ReplicatedStorage:WaitForChild("Shared")
 +local LookConfig = require(Shared.Config.LookConfig)
-+local UITheme = require(Shared.Config.UITheme)
 +
++local NameCard = require(script.Parent.Parent.NameCard)
 +local Own = require(script.Parent.Own)
-+local ShopTag = require(script.Parent.Parent.ShopTag)
-+local Widgets = require(script.Parent.Parent.Widgets)
-+
-+local FONT = UITheme.Font
-+local GROUND = Color3.fromRGB(58, 60, 58)
-+local INK = Color3.fromRGB(240, 236, 226)
 +
 +local player = Players.LocalPlayer
 +
 +local Card = {}
 +Card.__index = Card
 +
-+-- ── in its place while there is none ────────────────────────────────────────
-+
-+local Plain = {}
-+Plain.__index = Plain
-+
-+function Plain.new(parent: Instance, width: number)
-+	local root = Widgets.frame(parent, "NameCard", GROUND, 0)
-+	Widgets.round(root, 6)
-+	local name = Widgets.label(root, "Name", FONT.Heading, 20, INK)
-+	name.TextTruncate = Enum.TextTruncate.AtEnd
-+	local level = Widgets.label(root, "Level", FONT.Body, 13, INK)
-+	level.TextXAlignment = Enum.TextXAlignment.Right
-+	local self = setmetatable({ root = root, name = name, level = level }, Plain)
-+	self:resize(width)
-+	return self
-+end
-+
-+function Plain.resize(self: any, width: number)
-+	self.root.Size = UDim2.fromOffset(width, width / 4)
-+	self.name.Position = UDim2.fromScale(0.05, 0)
-+	self.name.Size = UDim2.fromScale(0.64, 1)
-+	self.name.TextSize = math.max(math.floor(width * 0.085), 12)
-+	self.level.Position = UDim2.fromScale(0.7, 0)
-+	self.level.Size = UDim2.fromScale(0.25, 1)
-+	self.level.TextSize = math.max(math.floor(width * 0.05), 12)
-+	self.width = width
-+end
-+
-+function Plain.show(self: any, info: any)
-+	self.name.Text = info.name
-+	self.name.TextColor3 = info.color or INK
-+	self.level.Text = "LV " .. info.level
-+	ShopTag.fit(self.name, self.width * 0.64, math.max(math.floor(self.width * 0.085), 12), 12)
-+end
-+
-+function Plain.destroy(self: any)
-+	self.root:Destroy()
-+end
-+
-+-- ── the card ────────────────────────────────────────────────────────────────
-+
 +function Card.new(parent: Instance, width: number)
-+	local module = Own.nameCard()
-+	local drawn = nil
-+	if module then
-+		local ok, made = pcall(module.new, parent, width)
-+		drawn = if ok then made else nil
-+	end
-+	return setmetatable({ card = drawn or Plain.new(parent, width), wide = width }, Card)
++	return setmetatable({ card = NameCard.new(parent, width), wide = width }, Card)
 +end
 +
 +--[[ `trying` is what is looked at and not worn: { Card = id } or { Color = id }, "" for none. ]]
 +function Card.show(self: any, trying: { [string]: string }?)
-+	local module = Own.nameCard()
-+	local info: any = nil
-+	if module then
-+		local ok, answer = pcall(module.of, player)
-+		info = if ok and typeof(answer) == "table" then table.clone(answer) else nil
-+	end
-+	info = info or { name = player.DisplayName, level = Own.level() }
++	local info: any = table.clone(NameCard.of(player))
 +	-- Both by what is worn here and now, which a press has just changed.
 +	local card = if trying and trying.Card then trying.Card else Own.worn("Card")
 +	local color = if trying and trying.Color then trying.Color else Own.worn("Color")
 +	local look = LookConfig.get(color)
 +	info.card = if card ~= "" and LookConfig.Enabled then card else nil
 +	info.color = if look and LookConfig.Enabled then look.color else nil
-+	pcall(self.card.show, self.card, info)
++	self.card:show(info)
 +end
 +
 +function Card.resize(self: any, width: number)
 +	if self.wide ~= width then
 +		self.wide = width
-+		pcall(self.card.resize, self.card, width)
++		self.card:resize(width)
 +	end
 +end
 +
 +-- Whether anybody is looking: one of them has a bad contact, and flickers.
 +function Card.live(self: any, on: boolean)
-+	if self.card.live then
-+		pcall(self.card.live, self.card, on)
-+	end
++	self.card:live(on)
 +end
 +
 +function Card.root(self: any): GuiObject
@@ -7087,8 +7025,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +return Note
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/Inventory/Own.lua joined/tree/src/client/UI/Inventory/Own.lua
 --- base/src/client/UI/Inventory/Own.lua	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/src/client/UI/Inventory/Own.lua	2026-12-28 06:45:57.462274528 +0000
-@@ -0,0 +1,773 @@
++++ joined/tree/src/client/UI/Inventory/Own.lua	2026-12-28 06:53:50.157450328 +0000
+@@ -0,0 +1,749 @@
 +--!nonstrict
 +--[[
 +	Own — what somebody has, for INVENTORY, and what of it is new.
@@ -7202,30 +7140,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +
 +local function tableOf(value: any): any
 +	return if typeof(value) == "table" then value else {}
-+end
-+
-+local modules: { [string]: any } = {}
-+
-+--[[ A drawing of another part of the game, or nil while it is not there. Looked up by name, so that the pages
-+     stand without it, with something plain in its place (Card, Plate). ]]
-+local function drawing(name: string): any
-+	if modules[name] == nil then
-+		local module = script.Parent.Parent:FindFirstChild(name)
-+		local ok, made = false, nil
-+		if module and module:IsA("ModuleScript") then
-+			ok, made = pcall(require, module)
-+		end
-+		modules[name] = if ok and typeof(made) == "table" then made else false
-+	end
-+	return modules[name] or nil
-+end
-+
-+function Own.nameCard(): any
-+	return drawing("NameCard")
-+end
-+
-+function Own.badgePlate(): any
-+	return drawing("BadgePlate")
 +end
 +
 +-- ── which parts are on ──────────────────────────────────────────────────────
@@ -7862,66 +7776,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +end
 +
 +return Own
-diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/Inventory/Plate.lua joined/tree/src/client/UI/Inventory/Plate.lua
---- base/src/client/UI/Inventory/Plate.lua	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/src/client/UI/Inventory/Plate.lua	2026-12-28 06:45:57.462325272 +0000
-@@ -0,0 +1,56 @@
-+--!nonstrict
-+--[[
-+	Plate — a badge in INVENTORY: on its tile, and pinned to the name card at the avatar's feet.
-+
-+	What it looks like is UI/BadgePlate. While that is not there, a round plate with the badge's letter on it is.
-+]]
-+
-+local ReplicatedStorage = game:GetService("ReplicatedStorage")
-+
-+local Shared = ReplicatedStorage:WaitForChild("Shared")
-+local BadgeConfig = require(Shared.Config.BadgeConfig)
-+local UITheme = require(Shared.Config.UITheme)
-+
-+local Own = require(script.Parent.Own)
-+local Widgets = require(script.Parent.Parent.Widgets)
-+
-+local FONT = UITheme.Font
-+local SMITH = UITheme.Gunsmith
-+
-+local Plate = {}
-+Plate.__index = Plate
-+
-+function Plate.new(parent: Instance): any
-+	local module = Own.badgePlate()
-+	if module then
-+		local ok, made = pcall(module.new, parent)
-+		if ok and typeof(made) == "table" then
-+			return made
-+		end
-+	end
-+	local frame = Widgets.frame(parent, "Badge", SMITH.Better, 0)
-+	Widgets.round(frame)
-+	Widgets.stroke(frame, SMITH.ClipDark, 2)
-+	local letter = Widgets.label(frame, "Letter", FONT.Stencil, 20, SMITH.LabelInk)
-+	letter.Size = UDim2.fromScale(1, 1)
-+	letter.TextXAlignment = Enum.TextXAlignment.Center
-+	return setmetatable({ frame = frame, letter = letter }, Plate)
-+end
-+
-+function Plate.set(self: any, id: string, earned: boolean)
-+	local badge = BadgeConfig.get(id)
-+	self.letter.Text = if badge then badge.letter else ""
-+	self.frame.BackgroundColor3 = if earned then SMITH.Better else SMITH.PencilOld
-+	self.letter.TextTransparency = if earned then 0 else 0.35
-+end
-+
-+function Plate.resize(self: any, size: number)
-+	self.frame.Size = UDim2.fromOffset(size, size)
-+	self.letter.TextSize = math.max(math.floor(size * 0.5), 12)
-+end
-+
-+function Plate.destroy(self: any)
-+	self.frame:Destroy()
-+end
-+
-+return Plate
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/Inventory/Records.lua joined/tree/src/client/UI/Inventory/Records.lua
 --- base/src/client/UI/Inventory/Records.lua	1970-01-01 00:00:00.000000000 +0000
 +++ joined/tree/src/client/UI/Inventory/Records.lua	2026-12-28 06:45:57.462371952 +0000
@@ -9214,7 +9068,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +return Weapons
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/InventoryController.lua joined/tree/src/client/UI/InventoryController.lua
 --- base/src/client/UI/InventoryController.lua	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/src/client/UI/InventoryController.lua	2026-12-28 06:45:57.462612777 +0000
++++ joined/tree/src/client/UI/InventoryController.lua	2026-12-28 06:53:50.169428142 +0000
 @@ -0,0 +1,906 @@
 +--!nonstrict
 +--[[
@@ -9267,6 +9121,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +local Trove = require(Shared.Util.Trove)
 +local UITheme = require(Shared.Config.UITheme)
 +
++local BadgePlate = require(script.Parent.BadgePlate)
++local Covering = require(script.Parent.Covering)
 +local FreeCursor = require(script.Parent.FreeCursor)
 +local GamepadFocus = require(script.Parent.GamepadFocus)
 +local Paper = require(script.Parent.Gunsmith.Paper)
@@ -9285,7 +9141,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +local Figure = require(Folder.Figure)
 +local Note = require(Folder.Note)
 +local Own = require(Folder.Own)
-+local Plate = require(Folder.Plate)
 +local Room = require(Folder.Room)
 +
 +local COLOR = UITheme.Color
@@ -9491,11 +9346,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +
 +-- As the shop's: a vote that waits behind a screen that hides it.
 +local function drawBack()
-+	local vote = Registry.find("MapVoteController")
-+	local page = Registry.find("DifficultyPage")
-+	local waiting = vote ~= nil
-+		and vote:isOpen()
-+		and (vote:getDecided() == nil or (page ~= nil and page:isOpen()))
++	local waiting = Covering.voteWaiting()
 +	ui.back:set(
 +		if waiting then "VOTE NOW" else "< BACK",
 +		nil,
@@ -9776,7 +9627,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	ui.cardPlace = Widgets.frame(front, "Card", COLOR.Background, 1)
 +	ui.plates = {}
 +	for index = 1, BadgeConfig.Worn do
-+		local plate = Plate.new(ui.cardPlace)
++		local plate = BadgePlate.new(ui.cardPlace)
 +		plate.frame.AnchorPoint = Vector2.new(0.5, 0.5)
 +		plate.frame.Visible = false
 +		plate.frame.ZIndex = 5
@@ -10072,17 +9923,20 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +			InventoryController:close()
 +		end
 +	end)
++	local function voteChanged()
++		if state.open then
++			drawBack()
++		end
++	end
 +	-- (Deferred, so that the vote has heard of it first.)
-+	for _, news in
-+		{ Remotes.Event.MapVoteStarted, Remotes.Event.MapVoteResult, Remotes.Event.DifficultyVoteState }
-+	do
++	for _, news in { Remotes.Event.MapVoteStarted, Remotes.Event.MapVoteResult } do
 +		trove:connect(news.OnClientEvent, function()
-+			task.defer(function()
-+				if state.open then
-+					drawBack()
-+				end
-+			end)
++			task.defer(voteChanged)
 +		end)
++	end
++	local difficulty = Registry.find("DifficultyPage")
++	if difficulty then
++		trove:add(difficulty.changed:connect(voteChanged))
 +	end
 +
 +	trove:add(SafeArea.changed:connect(function()
@@ -12599,8 +12453,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
       through here as well, to be spaced out with the rest. ]]
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/PlayerListController.lua joined/tree/src/client/UI/PlayerListController.lua
 --- base/src/client/UI/PlayerListController.lua	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/src/client/UI/PlayerListController.lua	2026-12-28 06:45:56.342707880 +0000
-@@ -0,0 +1,1442 @@
++++ joined/tree/src/client/UI/PlayerListController.lua	2026-12-28 06:53:57.422770402 +0000
+@@ -0,0 +1,1428 @@
 +--!nonstrict
 +--[[
 +	PlayerListController — WHO IS HERE: everybody on this server, each with their name card.
@@ -12658,6 +12512,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +local Trove = require(Shared.Util.Trove)
 +local UITheme = require(Shared.Config.UITheme)
 +
++local BadgePlate = require(script.Parent.BadgePlate)
 +local Covering = require(script.Parent.Covering)
 +local FreeCursor = require(script.Parent.FreeCursor)
 +local GamepadFocus = require(script.Parent.GamepadFocus)
@@ -12670,17 +12525,6 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +local UiSound = require(script.Parent.UiSound)
 +local WayBack = require(script.Parent.WayBack)
 +local Widgets = require(script.Parent.Widgets)
-+
-+--[[ The badges' own part of the interface. Asked for with care: without it, or with one that does not load, there is a
-+     list with no badges on it. ]]
-+local BadgePlate: any = nil
-+do
-+	local module = script.Parent:FindFirstChild("BadgePlate")
-+	if module then
-+		local ok, made = pcall(require, module)
-+		BadgePlate = if ok and typeof(made) == "table" then made else nil
-+	end
-+end
 +
 +local COLOR = UITheme.Color
 +local FONT = UITheme.Font
@@ -13178,7 +13022,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +
 +-- The badges they wear, each a plate of the badges' own part.
 +local function drawBadges(row: Row)
-+	if not BadgePlate or not BadgeConfig.Enabled then
++	if not BadgeConfig.Enabled then
 +		return
 +	end
 +	local worn = row.who:GetAttribute(PA.WornBadges)
@@ -13191,14 +13035,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	for index, id in ids do
 +		local plate = row.badges[index]
 +		if not plate then
-+			local ok, made = pcall(BadgePlate.new, row.frame)
-+			if not ok or typeof(made) ~= "table" then
-+				return
-+			end
-+			plate = made
++			plate = BadgePlate.new(row.frame)
 +			row.badges[index] = plate
 +		end
-+		pcall(plate.set, plate, id, true)
++		plate:set(id, true)
 +		plate.frame.Visible = true
 +	end
 +	for index = #ids + 1, #row.badges do
@@ -13222,9 +13062,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	local roomy = right - left >= ROOMY
 +	local size = if roomy then BADGE else BADGE_SMALL
 +	local x = left
-+	if BadgePlate and BadgeConfig.Enabled then
++	if BadgeConfig.Enabled then
 +		for index, plate in row.badges do
-+			pcall(plate.resize, plate, size)
++			plate:resize(size)
 +			plate.frame.AnchorPoint = Vector2.new(0, 0.5)
 +			plate.frame.Position = UDim2.fromOffset(
 +				left + (index - 1) * (size + 4),
@@ -21862,6 +21702,203 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		S.expect(S.attr("FL_RoundState") ~= "Lobby", "and the round goes on")
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/joined_evening.luau joined/tree/tests/rig/scenarios/joined_evening.luau
+--- base/tests/rig/scenarios/joined_evening.luau	1970-01-01 00:00:00.000000000 +0000
++++ joined/tree/tests/rig/scenarios/joined_evening.luau	2026-12-28 06:58:07.460719934 +0000
+@@ -0,0 +1,193 @@
++--[[
++	joined_evening — one evening from the first step to the last, on one server, with everything that came new in alpha
++	80a in the order a player meets it: join, PLAY, the vote for the map, HOW HARD IS TONIGHT?, the round, what the
++	difficulty paid, the badges for it, the row in RECORDS, a card bought with that Scrip and put on, and the others who
++	can see it. Then home, and back on another server. Each part has its own scenario; here they have to fit together.
++]]
++
++-- Somebody who has played for a while: high enough for a card, with next to no Scrip.
++local PROFILE = { version = 1, xp = 60000, scrip = 110, dollars = 500, tourPaid = true, lifetime = { rounds = 4 } }
++local STORE = "FL_Profiles_v1"
++
++return {
++	seconds = 1800,
++	run = function(S)
++		local Hard, Economy = S.lib("Config/HardnessConfig"), S.lib("Config/EconomyConfig")
++		local Looks, Badges = S.lib("Config/LookConfig"), S.lib("Config/BadgeConfig")
++		local GA = S.lib("Net/Attributes").Game
++		local mode, map, night = S.opt("mode", "Classic"), S.opt("map", "Zombieville"), S.opt("night", "Hard")
++		local row = Hard.get(night)
++
++		-- What each has been told of badges, in the order it came.
++		local told = {}
++		local function join(name, userId)
++			local c = S.join(name, { userId = userId })
++			told[c] = {}
++			c.on("BadgeEarned", function(payload)
++				for _, id in payload.ids do
++					table.insert(told[c], id)
++				end
++			end)
++			return c
++		end
++		local function synced(c)
++			return c.last.ProfileSynced and c.last.ProfileSynced[1]
++		end
++		local function vote(c)
++			return c.last.DifficultyVoteState and c.last.DifficultyVoteState[1]
++		end
++		local function ready(...)
++			local all = { ... }
++			S.till(function()
++				for _, c in all do
++					if not c.loaded or not S.service("ProfileService"):isReady(c.player) then
++						return false
++					end
++				end
++				return true
++			end, 40, "everybody has loaded")
++			S.wait(2)
++		end
++
++		S.E.poke(STORE, "player_6001", PROFILE)
++		S.E.poke(STORE, "player_6002", PROFILE)
++		local ana, ben = join("Ana", 6001), join("Ben", 6002)
++		local all = { ana, ben }
++		ready(ana, ben)
++		S.expect(#synced(ana).history == 0 and ana.attr("FL_WornCard") == "", "Ana begins with nothing new")
++		S.expect(vote(ana) == nil or vote(ana).open ~= true, "nobody is asked before anybody has pressed PLAY")
++
++		--[[ The map, and how hard. `picks` is what each of them votes, `asked` how many votes for a map there had been. ]]
++		local function begin(picks, asked: number): string
++			S.till(function()
++				return (ana.count.MapVoteStarted or 0) > asked
++			end, 40, "the vote for the map")
++			S.expect(vote(ana) == nil or vote(ana).open ~= true, "one question at a time")
++			S.wait(0.5)
++			for _, c in all do
++				c.fire("CastMapVote", map)
++			end
++			S.till(function()
++				return vote(ana) and vote(ana).open
++			end, 40, "HOW HARD IS TONIGHT?")
++			S.expect(S.attr(GA.RoundState) == "Lobby", "the round waits for it: %s", S.attr(GA.RoundState))
++			S.wait(0.5)
++			for c, id in picks do
++				c.fire("CastDifficultyVote", id)
++				S.wait(0.5)
++			end
++			S.till(function()
++				return vote(ana).open == false and vote(ana).winner
++			end, 20, "the answer")
++			local winner = vote(ben).winner
++			S.till(function()
++				return S.attr(GA.RoundState) ~= "Lobby"
++			end, 60, "the round")
++			S.expect(S.attr(GA.Difficulty) == winner, "it is %s and not %s", tostring(S.attr(GA.Difficulty)), winner)
++			S.expect(S.attr(GA.CurrentMap) == map, "it is on %s", tostring(S.attr(GA.CurrentMap)))
++			S.expect(S.attr(GA.Mode) == mode, "it is %s", tostring(S.attr(GA.Mode)))
++			return winner
++		end
++
++		-- ── the first round, won ─────────────────────────────────────────────
++		ana.fire("RequestMode", mode)
++		S.expect(begin({ [ana] = night, [ben] = night }, 0) == night, "both said %s", night)
++		S.ready(all, 120)
++		for _, c in all do
++			c.fight({ home = c.root().Position, sway = 1.2 })
++		end
++		S.till(function()
++			return S.attr(GA.WaveIndex) >= 1 and (ana.get("Player", "RoundKills") or 0) > 0
++		end, 240, "a wave, and a kill of Ana's")
++		local profiles = S.service("ProfileService")
++		local dollars, scrip = profiles:getDollars(ana.player), profiles:getScrip(ana.player)
++		local kills = ana.get("Player", "RoundKills")
++		S.expect(ana.state() ~= "Dead", "Ana is %s", ana.state())
++		ana.last.RoundPayout, ana.last.ProgressionAwarded = nil, nil
++		local votesHeld = ana.count.MapVoteStarted
++		S.service("RoundService"):endRound("Victory")
++		S.wait(3)
++
++		local pay, award = ana.last.RoundPayout and ana.last.RoundPayout[1], ana.last.ProgressionAwarded and ana.last.ProgressionAwarded[1]
++		if S.expect(pay and award, "the results have come") then
++			local extra = math.floor(Economy.VictoryBonus * row.win + 0.5) - Economy.VictoryBonus
++			S.expect(pay.night and pay.night.hardness == night, "the results know it was %s", night)
++			S.expect(pay.night.extra == extra and pay.night.scrip == row.scrip, "%s paid $%d and %d Scrip, not $%d and %d", night, pay.night.extra, pay.night.scrip, extra, row.scrip)
++			S.expect(award.night and award.night.hardness == night, "and so does the card with the XP")
++			-- (What the kills are worth has been paid as they were made.)
++			S.expect(profiles:getDollars(ana.player) - dollars == pay.total - pay.kills, "$%d are on the card and $%d came", pay.total - pay.kills, profiles:getDollars(ana.player) - dollars)
++			S.expect(profiles:getScrip(ana.player) - scrip >= row.scrip, "%d Scrip came", profiles:getScrip(ana.player) - scrip)
++		end
++		local want = { "FirstNight", "FirstLight", "AlphaSurvivor" }
++		if Badges.get("Survived" .. night) then
++			table.insert(want, "Survived" .. night)
++		end
++		for _, c in all do
++			for _, id in want do
++				S.expect(table.find(told[c], id), "%s has not heard of %s (%s)", c.name, id, table.concat(told[c], " "))
++				S.expect(synced(c).badges[id] == true, "%s: %s is not on the page BADGES", c.name, id)
++			end
++		end
++		local first = synced(ana).history[1]
++		if S.expect(first, "RECORDS has a row") then
++			S.expect(
++				first.mode == mode and first.map == map and first.difficulty == night and first.won == true and first.kills >= kills and first.wave >= 1,
++				"the row says %s, %s, %s, %s, %s kills, wave %s", tostring(first.mode), tostring(first.map), tostring(first.difficulty), tostring(first.won), tostring(first.kills), tostring(first.wave)
++			)
++		end
++
++		-- ── back in the menu: a card, for the Scrip of tonight ───────────────
++		S.till(function()
++			return S.attr(GA.RoundState) == "Lobby"
++		end, 120, "the menu")
++		local card = Looks.get("CardMovieTicket")
++		local had = profiles:getScrip(ana.player)
++		S.expect(had >= card.price, "a win on %s and what was there buy a card (%d of %d)", night, had, card.price)
++		ana.last.PurchaseResult = nil
++		ana.fire("BuyLook", card.id)
++		S.till(function()
++			return ana.last.PurchaseResult
++		end, 5, "an answer to BUY")
++		S.expect(ana.last.PurchaseResult[1].ok == true, "it was not sold: %s", tostring(ana.last.PurchaseResult[1].reason))
++		S.expect(had - profiles:getScrip(ana.player) == card.price, "it cost %d", had - profiles:getScrip(ana.player))
++		S.wait(0.5)
++		ana.fire("WearLook", "Card", card.id)
++		S.wait(0.5)
++		ana.fire("WearLook", "Badges", want[#want] .. ",FirstLight")
++		S.wait(1)
++		-- WHO IS HERE on Ben's screen reads these.
++		local seen = nil
++		for _, player in S.world().Parent:GetService("Players"):GetPlayers() do
++			seen = if player.UserId == 6001 then player else seen
++		end
++		S.expect(seen:GetAttribute("FL_WornCard") == card.id, "Ben sees the card %s", tostring(seen:GetAttribute("FL_WornCard")))
++		S.expect(seen:GetAttribute("FL_WornBadges") == want[#want] .. ",FirstLight", "and the badges %s", tostring(seen:GetAttribute("FL_WornBadges")))
++
++		-- ── a second round, with two answers: the easier one, and lost ────────
++		-- (After a won one the next begins by itself: nobody has to press PLAY again.)
++		local before = #told[ana]
++		S.expect(begin({ [ana] = "Devil", [ben] = "Easy" }, votesHeld) == "Easy", "one voice each: the easier one")
++		S.wait(8)
++		S.service("RoundService"):endRound("TeamWipe")
++		S.wait(3)
++		S.expect(#told[ana] == before, "nothing new for a lost round: %s", table.concat(told[ana], " ", before + 1))
++		local rows = synced(ana).history
++		S.expect(#rows == 2 and rows[1].won == false and rows[1].difficulty == "Easy" and rows[2].difficulty == night, "the newest row is on top")
++		S.expect(ana.last.RoundPayout[1].night.extra == 0, "and a lost EASY takes nothing away")
++
++		-- ── home, and another server on another day ──────────────────────────
++		for _, c in all do
++			S.leave(c)
++		end
++		S.wait(5)
++		S.restart()
++		local again = join("Ana", 6001)
++		ready(again)
++		local mine = synced(again)
++		S.expect(again.attr("FL_WornCard") == card.id, "the card is still on: %s", tostring(again.attr("FL_WornCard")))
++		S.expect(mine.looks.owned[card.id] == true and mine.looks.worn.Card == card.id, "and hers")
++		S.expect(#mine.history == 2 and mine.badges[want[#want]] == true, "RECORDS and BADGES are as they were")
++		S.wait(6)
++		S.expect(#told[again] == 0, "and no badge is told twice: %s", table.concat(told[again], " "))
++	end,
++}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/saving_rounds.luau joined/tree/tests/rig/scenarios/saving_rounds.luau
 --- base/tests/rig/scenarios/saving_rounds.luau	1970-01-01 00:00:00.000000000 +0000
 +++ joined/tree/tests/rig/scenarios/saving_rounds.luau	2026-12-28 06:45:54.598065327 +0000
@@ -24915,6 +24952,280 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		run(0.5)
 +	end
 +	SHOT(id)
++end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/joined_evening.luau joined/tree/tests/rig/scenes/joined_evening.luau
+--- base/tests/rig/scenes/joined_evening.luau	1970-01-01 00:00:00.000000000 +0000
++++ joined/tree/tests/rig/scenes/joined_evening.luau	2026-12-28 06:58:15.709461117 +0000
+@@ -0,0 +1,270 @@
++--[[
++	joined_evening — one evening on one screen, in the order somebody meets what came new in alpha 80a: the menu, PLAY,
++	the vote for the map, HOW HARD IS TONIGHT?, the round, the results with what the difficulty paid, the badges for it,
++	INVENTORY with the new row in RECORDS and the badges with NEW on them, a card bought and put on, and WHO IS HERE,
++	where everybody has theirs. Every page has a scene of its own; here one has to make room for the next.
++]]
++
++local B = loadchunk(readfile(CFG.here .. "/inventory_base.luau"), "=inventory_base")()
++local H = loadchunk(readfile(CFG.here .. "/hardpage_kit.luau"), "=hardpage_kit")()
++local GA = H.GA
++local Menu, inv = B.menu, B.inv
++local Vote, Page = Registry.find("MapVoteController"), Registry.find("DifficultyPage")
++local Card, List = Registry.find("BadgeController"), Registry.find("PlayerListController")
++local Maps = require(moduleAt("shared/Config/MapConfig"))
++local badge, note = gui("FL_BadgeCard"), playerGui.FL_InventoryNote
++
++-- One of the things of tonight that stand at the top in the middle by themselves: never two on one spot.
++local function apart(when: string)
++	expect(not (badge.Enabled and note.Enabled), "%s: the badge's card and the strip lie on each other", when)
++end
++local function watch(seconds: number, when: string)
++	for _ = 1, math.ceil(seconds / 0.1) do
++		run(0.1)
++		if badge.Enabled and note.Enabled then
++			apart(when)
++			SHOT("clash")
++			return
++		end
++	end
++end
++local function reads(screen, text: string): boolean
++	for _, each in words(screen) do
++		if string.find(each.text, text, 1, true) then
++			return true
++		end
++	end
++	return false
++end
++
++-- ── who is there: three others, with what they have put on ──────────────────
++H.crowd(4)
++for index, look in { { "CardNeon", "FirstLight,BigGame" }, { "CardWarningTape", "" }, { "", "SurvivedDevil" } } do
++	local who = H.people[index]
++	who:SetAttribute(PA.Level, 12 * index)
++	who:SetAttribute(PA.WornCard, look[1])
++	who:SetAttribute(PA.WornBadges, look[2])
++end
++B.badges = { AlphaSurvivor = true }
++B.history = {}
++B.worn = { Card = "", Color = "", Badges = "" }
++B.wear()
++B.sync()
++H.lobby(0, { awaitingChoice = true })
++run(1)
++
++-- ── PLAY ────────────────────────────────────────────────────────────────────
++tap(Menu:spot("Play")[1])
++run(1.5)
++expect(Menu:page() == "Modes", "PLAY leads to the modes")
++local before = B.sentOf("RequestMode")
++tap(Menu:spot("Classic")[1])
++run(0.5)
++local count, asked = B.sentOf("RequestMode")
++expect(count == before + 1 and asked[2] == "Classic", "CLASSIC is asked for once (%d)", count - before)
++
++-- ── the map ─────────────────────────────────────────────────────────────────
++H.lobby(30)
++votes(20)
++run(2)
++expect(Vote:isOpen() and not Page:isOpen(), "the map is asked for first")
++hear("MapVoteUpdated", { tally = { [H.map] = 4 }, voters = 4, endsAt = H.now() + 3 })
++hear("MapVoteResult", { winner = H.map, tally = { [H.map] = 4 } })
++workspace:SetAttribute(GA.CurrentMap, H.map)
++H.lobby(20)
++H.ask(12)
++run(4)
++
++-- ── HOW HARD IS TONIGHT? ────────────────────────────────────────────────────
++expect(H.screen().Enabled and not playerGui.FL_MapVote.Enabled, "then how hard, with the map's page gone")
++expect(string.find(H.screen():FindFirstChild("Kicker", true).Text, Maps.get(H.map).displayName, 1, true) ~= nil, "and it says for which map (%s)", H.screen():FindFirstChild("Kicker", true).Text)
++tap(H.hit("Hard"))
++expect(H.sentAs("CastDifficultyVote") ~= nil, "a press")
++local told = nil
++for _, each in B.log do
++	told = if each[1] == "CastDifficultyVote" then each[2] else told
++end
++expect(told == "Hard", "HARD is sent (%s)", tostring(told))
++H.say({ { me.UserId, "Hard" }, { H.people[1].UserId, "Hard" }, { H.people[2].UserId, "Easy" } })
++run(0.6)
++SHOT("hard")
++
++-- Somebody looks at their things in between: the way back says that a vote waits, and it does.
++inv:open("Records")
++run(0.8)
++local back = B.find("Back")
++local function backSays(): string
++	return back.Strip.Word.Text
++end
++expect(inv:isOpen() and backSays() == "VOTE NOW", "INVENTORY over it says VOTE NOW (%s)", backSays())
++expect(reads(B.gui(), "YOUR LAST ROUNDS"), "RECORDS, before the first round")
++expect(#B.find("Rounds"):GetChildren() > 0 and not B.find("Rounds"):FindFirstChild("Round"), "has no row")
++tap(back)
++run(0.8)
++expect(not inv:isOpen() and H.screen().Enabled, "and leads back to it")
++inv:open()
++run(0.6)
++H.win("Hard")
++run(0.3)
++expect(backSays() == "< BACK", "decided behind it: BACK again (%s)", backSays())
++inv:close()
++run(3)
++expect(not Page:isOpen(), "the answer has gone")
++
++-- ── the round ───────────────────────────────────────────────────────────────
++me:SetAttribute(PA.LeftMatch, false)
++B.deaf = false
++round({ map = H.map, mode = "Classic", difficulty = "Hard", mates = 3, wave = 14 })
++H.lobby(0, { inProgress = true })
++run(1)
++expect(not Menu:isOpen() and not Page:isOpen() and not inv:isOpen(), "the round has the screen")
++hear("BadgeEarned", { ids = { "LootRoom" }, before = false })
++B.badges.LootRoom = true
++B.sync()
++for _ = 1, 60 do
++	if Card:isUp() then
++		break
++	end
++	run(0.2)
++end
++run(0.9)
++if expect(Card:isUp(), "a badge comes up in a quiet moment of it") then
++	expect(reads(badge, "LOOT ROOM"), "with its name")
++	checkGlass(badge, "the badge")
++	SHOT("badge")
++end
++expect(not note.Enabled, "and the strip of INVENTORY keeps quiet in a round")
++run(5)
++
++-- ── won ─────────────────────────────────────────────────────────────────────
++workspace:SetAttribute(GA.WavePhase, "Over")
++workspace:SetAttribute(GA.RoundEndsAt, 0)
++workspace:SetAttribute(GA.RoundState, "Victory")
++hear("RoundPayout", {
++	kills = 1240, bonus = 2050, waves = 15, victory = true, total = 3290, balance = B.dollars + 3290,
++	night = { hardness = "Hard", extra = 575, scrip = 15 },
++})
++hear("RoundEnded", {
++	outcome = "Victory", waveReached = 15, elapsed = 912,
++	scores = { [me.Name] = { state = "Healthy", alive = true, incaps = 0, kills = 143, headshots = 31, revives = 2, damage = 9000 } },
++})
++hear("ProgressionAwarded", {
++	kind = "Round", xp = 1450, scrip = 15, levels = 1, level = B.level, quests = {}, weekly = {}, bonuses = {},
++	night = { hardness = "Hard", extra = 200, scrip = 15 },
++})
++B.dollars += 3290
++B.scrip += 15
++B.badges.FirstNight, B.badges.FirstLight, B.badges.SurvivedHard = true, true, true
++B.history = { { mode = "Classic", map = H.map, difficulty = "Hard", wave = 15, won = true, kills = 143, revives = 2, when = os.time() } }
++B.sync()
++hear("BadgeEarned", { ids = { "FirstNight", "FirstLight", "SurvivedHard" }, before = false })
++run(6)
++local paid = playerGui.FL_MainMenu:FindFirstChild("Results", true):FindFirstChild("PayoutLine", true).Text
++expect(string.find(paid, "HARD +$575, +15 SCRIP", 1, true) ~= nil, "the results say what HARD paid (%s)", (string.gsub(paid, "\n", " / ")))
++expect(not Card:isUp() and not note.Enabled, "and nothing lies on them")
++SHOT("results")
++
++-- ── back in the menu ────────────────────────────────────────────────────────
++workspace:SetAttribute(GA.RoundState, "Lobby")
++me:SetAttribute(PA.State, "Spectating")
++H.lobby(0, { awaitingChoice = true })
++Menu:open()
++Menu:showRoot()
++local seen, from = {}, E.S.now
++while E.S.now - from < 60 do
++	run(0.1)
++	if badge.Enabled and note.Enabled then
++		apart("in the menu")
++		SHOT("clash")
++		break
++	end
++	if Card:isUp() then
++		for _, name in { "FIRST NIGHT", "FIRST LIGHT", "SURVIVED HARD" } do
++			seen[name] = seen[name] or reads(badge, name)
++		end
++		if seen["SURVIVED HARD"] and not seen.shot then
++			seen.shot = true
++			run(0.8)
++			SHOT("menu_badge")
++		end
++	elseif Card:waiting() == 0 and seen["SURVIVED HARD"] then
++		break
++	end
++end
++expect(seen["FIRST NIGHT"] and seen["FIRST LIGHT"] and seen["SURVIVED HARD"], "the three badges of the evening come one after the other")
++watch(8, "after them")
++
++-- ── INVENTORY ───────────────────────────────────────────────────────────────
++local entry = Menu:spot("Inventory")[1]
++local pip = entry:FindFirstChild("Pip", true)
++expect(pip.Visible, "the square at INVENTORY says that something is new")
++tap(entry)
++run(1.2)
++expect(inv:isOpen() and B.page("Badges").Visible, "it opens where the new things are")
++expect(B.heads(B.page("Badges"))[1] == "EARNED 5 OF 19", "five badges now: %s", B.heads(B.page("Badges"))[1])
++expect(B.flags(B.page("Badges")) == 4, "the four of tonight have NEW on them: %d", B.flags(B.page("Badges")))
++expect(backSays() == "< BACK", "nothing is asked, so BACK is BACK")
++SHOT("badges")
++tap(B.thing(B.page("Badges"), "SURVIVED HARD"))
++run(0.3)
++tap(B.page("Badges").Tray.Act1)
++run(0.5)
++expect(B.worn.Badges == "SurvivedHard", "it is pinned to the card (%s)", B.worn.Badges)
++
++inv:open("Records")
++run(0.8)
++local row = B.find("Rounds"):FindFirstChild("Round")
++if expect(row ~= nil, "RECORDS has the row of tonight") then
++	expect(row.Map.Text == Maps.get(H.map).displayName and row.Ended.Text == "WON", "%s, %s", row.Map.Text, row.Ended.Text)
++	expect(string.find(row.What.Text, "HARD", 1, true) ~= nil and string.find(row.What.Text, "WAVE 15", 1, true) ~= nil, "with how hard it was (%s)", row.What.Text)
++	expect(string.find(row.Did.Text, "143 KILLS", 1, true) ~= nil, "and the kills (%s)", row.Did.Text)
++end
++SHOT("records")
++
++inv:open("Cards")
++run(0.8)
++local cards = B.page("Cards")
++local price = B.Look.get("CardMovieTicket").price
++local scrip = B.scrip
++tap(B.thing(cards, "MOVIE TICKET"))
++run(0.4)
++expect(cards.Tray.Act1.Strip.Word.Text == "BUY", "a card that can be bought")
++tap(cards.Tray.Act1)
++run(1)
++expect(B.scrip == scrip - price and cards.Tray.Act1.Strip.Word.Text == "WEAR IT", "bought (%d Scrip)", scrip - B.scrip)
++tap(cards.Tray.Act1)
++run(0.8)
++expect(B.worn.Card == "CardMovieTicket", "and put on (%s)", B.worn.Card)
++SHOT("cards")
++tap(back)
++run(1.5)
++expect(not inv:isOpen() and Menu:page() == "Root", "back in the menu")
++expect(not note.Enabled, "and nobody is told of what they have just seen")
++
++-- ── WHO IS HERE ─────────────────────────────────────────────────────────────
++if DEVICE.pad then
++	List:open()
++else
++	tap(gui("FL_PeopleButton"):FindFirstChild("People", true))
++end
++run(1.2)
++local screen = gui("FL_PlayerList")
++if expect(List:isOpen(), "WHO IS HERE opens") then
++	local rows, badges = 0, 0
++	for _, frame in screen:FindFirstChild("List", true):GetChildren() do
++		if frame.Name == "Row" and frame.Visible then
++			rows += 1
++			if frame.LayoutOrder == 1 then
++				local name = frame:FindFirstChild("Name", true).ContentText
++				expect(string.upper(name) == string.upper(me.DisplayName), "you are first (%s)", name)
++				for _, each in frame:GetDescendants() do
++					badges += if each.Name == "Badge" and each.Visible then 1 else 0
++				end
++			end
++		end
++	end
++	expect(rows == 4, "four rows (%d)", rows)
++	expect(badges == 1, "with the badge of tonight on yours (%d)", badges)
++	checkGlass(screen, "the list")
++	SHOT("people")
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/saving_mirror.luau joined/tree/tests/rig/scenes/saving_mirror.luau
 --- base/tests/rig/scenes/saving_mirror.luau	1970-01-01 00:00:00.000000000 +0000

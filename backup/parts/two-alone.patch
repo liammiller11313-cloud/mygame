@@ -19,8 +19,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/docs
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/docs/SOLO.md two/alone/tree/docs/SOLO.md
 --- ground2/docs/SOLO.md	1970-01-01 00:00:00.000000000 +0000
-+++ two/alone/tree/docs/SOLO.md	2026-12-28 06:25:53.094518066 +0000
-@@ -0,0 +1,73 @@
++++ two/alone/tree/docs/SOLO.md	2026-12-28 06:51:26.389456615 +0000
+@@ -0,0 +1,77 @@
 +# Playing alone
 +
 +Three things for whoever has no friend online tonight, since alpha 80a. What makes the waves themselves fairer for one
@@ -53,12 +53,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/docs
 +### Measured
 +
 +Twelve whole Classic rounds each on the test engine's Zombieville, one bot, the same twelve seeds before and after. They
-+are no people (`DIFFICULTY.md`), and only good for comparing the lines with each other.
++are no people (`DIFFICULTY.md`), and only good for comparing the lines with each other. The bot starts with the first gun and nothing bought, so it does worse than
++the ones in `DIFFICULTY.md`.
 +
 +| | won before | won with him | wave before | wave with him |
 +|---|---|---|---|---|
 +| EASY | 0 of 12 | 6 of 12 | 9.3 | 13.2 |
-+| MEDIUM | 0 of 12 | @M | 5.0 | @W |
++| MEDIUM | 0 of 12 | 0 of 12 | 5.0 | 7.8 |
++
++So on EASY he is the difference between a first evening that ends in wave 9 and one that is won. On MEDIUM he gives
++three more waves and no win that was not there before: the stumble stays.
 +
 +## 2. Orders that can be done alone
 +
@@ -1923,7 +1927,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenarios/alone_wally.luau two/alone/tree/tests/rig/scenarios/alone_wally.luau
 --- ground2/tests/rig/scenarios/alone_wally.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/alone/tree/tests/rig/scenarios/alone_wally.luau	2026-12-28 06:42:42.465479324 +0000
++++ two/alone/tree/tests/rig/scenarios/alone_wally.luau	2026-12-28 06:49:34.909472773 +0000
 @@ -0,0 +1,319 @@
 +--[[
 +	alone_wally — Wally gets somebody up who is alone (WallyConfig.Alone), and nobody else.
@@ -1932,7 +1936,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +	comes of it, and the round's end is only counted, not let happen, until the last part.
 +
 +	off=1 is a tree with WallyConfig.Alone.Enabled = false: a fall is the end, as it was. leave=1 is somebody who
-+	leaves the match, and then the server, while he is at it.
++	leaves the match while he is at it, and leave=2 the server.
 +]]
 +
 +return {
@@ -2009,21 +2013,21 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +			S.expect(not heard("Up you get"), "he says he did it")
 +			return
 +		end
-+		if S.opt("leave", 0) == 1 then
++		if S.opt("leave", 0) > 0 then
 +			fresh("Medium")
 +			fall()
 +			S.wait(2)
++			if S.opt("leave", 0) == 2 then
++				S.leave(me)
++				S.wait(6)
++				S.expect(lights() == 0, "he is still at it with nobody on the server (%d)", lights())
++				return
++			end
 +			me.fire("LeaveMatch")
 +			S.wait(1)
 +			S.expect(lights() == 0, "he is still at it with nobody there (%d)", lights())
 +			S.wait(6)
 +			S.expect(me.state() ~= "Hurt" and me.state() ~= "Healthy", "somebody who left was got up (%s)", me.state())
-+			fresh("Medium")
-+			fall()
-+			S.wait(2)
-+			S.leave(me)
-+			S.wait(6)
-+			S.expect(lights() == 0, "he is still at it with nobody on the server (%d)", lights())
 +			return
 +		end
 +

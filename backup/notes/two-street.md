@@ -28,3 +28,15 @@ same DisplayOrder and lies in front only when it was made later.
 | `street_things` | every gift of the season, small and large, on one sheet |
 
 (`street_base` is what they begin with.)
+
+## Where the parts touch
+
+- `UI/MainMenuController`: `NAV_ENTRIES` (the Codes entry became an `if` with two), and two lines in `buildNav` (the pip of "Season", its line).
+- `UI/Covering`: `SeasonController` and `CodesController` are in `Covering.Screens`. Codes were not: SETTINGS leads to them now, also in a round.
+- `UI/SettingsController`: `COVERING_PANELS`, and the start of the action row's `Activated`. `Config/SettingsConfig`: the row `enterCode`
+  after `takeTour`, and one condition in `shownFor`.
+- `init.client.lua`: one entry before `UI/CodesController`.
+- `UI/Inventory/Cosmetics`: its `coat` and `hang` are ThingPicture's now. Whoever has changed the paints' or charms' drawing there takes
+  that change to `UI/ThingPicture` (`ThingPicture.coat`, `ThingPicture.hang`). New paints without a pattern there show their two colors.
+- MISSIONS appears by itself as soon as `UI/Season/Sheets.lua` is there and `SheetConfig.Enabled` is on. Tried with the sheets' own page:
+  street_missions, pc1080, iphone14, pcpad and up17.

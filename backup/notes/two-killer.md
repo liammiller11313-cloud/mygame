@@ -19,7 +19,7 @@ says one of the loading screen's tips (`TipConfig`), the one about what got them
 (`about` on the tip) and another every nine seconds. None is written down as taught, a tap
 puts them away until the next death, and TIPS off is off for these too. A tip for one mode
 only says so (`mode`). On a phone it stands between the level bar and the health bars, to the
-left of the card that says whom you watch; where it has no room (`isClear`) there is none.
+left of the card that says whom you watch; where it has no room (`isClear`), as on a phone held upright, there is none.
 Not in EVERY MAN, not for the infected, not while the death card is up and not with nobody
 left to watch. `TipConfig.Waiting`: `Enabled`, `After`, `Every`, and `HoldOn` for the tip
 under MOVING YOU TO ANOTHER SERVER.

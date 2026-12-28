@@ -2381,8 +2381,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +return Ways
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/SeasonController.lua two/street/tree/src/client/UI/SeasonController.lua
 --- ground2/src/client/UI/SeasonController.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/street/tree/src/client/UI/SeasonController.lua	2026-12-28 06:43:44.497482148 +0000
-@@ -0,0 +1,1209 @@
++++ two/street/tree/src/client/UI/SeasonController.lua	2026-12-28 06:57:42.929565070 +0000
+@@ -0,0 +1,1215 @@
 +--!nonstrict
 +--[[
 +	SeasonController — THE STREET, the page of THE LONG NIGHT (Shared/Config/SeasonConfig): a dark street in the rain
@@ -2737,6 +2737,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +		if use then
 +			table.insert(acts, use)
 +		end
++		-- The last lamp has a name card with its paint, and that is worn from here.
++		local other = if info.also then useOf(info.also) else nil
++		if other then
++			other.line = other.line or "the name card"
++			table.insert(acts, other)
++		end
 +	elseif not kept then
 +		table.insert(acts, { word = "ONE MOMENT", look = "far", press = function() end })
 +	elseif over then
@@ -2785,7 +2791,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	end
 +	-- And on to the next one that hangs there, once this one has nothing more to give.
 +	local count, first = waiting(kept)
-+	if count > 0 and not over and (yours or not lit) and not waits then
++	if count > 0 and #acts < 2 and not over and (yours or not lit) and not waits then
 +		for index = lamp + 1, kept.lit do
 +			if not SeasonConfig.has(kept.taken, index) then
 +				first = index
@@ -3619,8 +3625,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
  				return
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/ThingPicture.lua two/street/tree/src/client/UI/ThingPicture.lua
 --- ground2/src/client/UI/ThingPicture.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/street/tree/src/client/UI/ThingPicture.lua	2026-12-28 06:24:18.727074201 +0000
-@@ -0,0 +1,847 @@
++++ two/street/tree/src/client/UI/ThingPicture.lua	2026-12-28 06:57:18.857597210 +0000
+@@ -0,0 +1,854 @@
 +--!nonstrict
 +--[[
 +	ThingPicture — the picture of anything somebody can own in this game that is not a gun: a coat of paint, a charm,
@@ -3844,13 +3850,20 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/
 +	board.BackgroundColor3 = first
 +	shade(board, 90, WHITE, rgb(222, 214, 200))
 +	local size = math.max(math.floor(tall * 0.17), 8)
-+	local word = Widgets.label(board, "Head", FONT.Stencil, size, second)
-+	word.TextXAlignment = Enum.TextXAlignment.Center
-+	word.Position = UDim2.fromOffset(4, tall * 0.07)
-+	word.Size = UDim2.fromOffset(wide - 8, size + 2)
-+	word.Text = "LATE EDITION"
-+	local ink = ShopTag.width(word.Text, size, FONT.Stencil)
-+	word.TextSize = math.max(math.min(size, math.floor(size * (wide - 10) / ink)), 6)
++	local headline = "LATE EDITION"
++	local ink = ShopTag.width(headline, size, FONT.Stencil)
++	size = math.min(size, math.floor(size * (wide - 10) / ink))
++	if size >= 12 then
++		local word = Widgets.label(board, "Head", FONT.Stencil, size, second)
++		word.TextXAlignment = Enum.TextXAlignment.Center
++		word.Position = UDim2.fromOffset(4, tall * 0.07)
++		word.Size = UDim2.fromOffset(wide - 8, size + 2)
++		word.Text = headline
++	else
++		-- Too small to be read: two words of a headline, as one sees them from across the street.
++		box(board, "Head", second, wide * 0.13, tall * 0.1, wide * 0.26, tall * 0.12)
++		box(board, "Head", second, wide * 0.44, tall * 0.1, wide * 0.43, tall * 0.12)
++	end
 +	box(board, "Rule", second, wide * 0.05, tall * 0.29, wide * 0.9, math.max(tall * 0.02, 1))
 +	local columns = if wide > tall * 1.4 then 4 else 3
 +	local across = wide * 0.9 / columns
@@ -4795,8 +4808,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +expect(not page:isOpen(), "out")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/tests/rig/scenes/street_off.luau two/street/tree/tests/rig/scenes/street_off.luau
 --- ground2/tests/rig/scenes/street_off.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/street/tree/tests/rig/scenes/street_off.luau	2026-12-28 06:21:12.311291778 +0000
-@@ -0,0 +1,66 @@
++++ two/street/tree/tests/rig/scenes/street_off.luau	2026-12-28 06:57:29.297460989 +0000
+@@ -0,0 +1,62 @@
 +--[[
 +	street_off — no season: the menu's row, SETTINGS and everything else is what it was before there was a street. And
 +	with one: where codes are typed in now. Run with boot=0, once with season=0 and once without.
@@ -4830,12 +4843,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/test
 +B.press(B.menu:spot("Settings")[1])
 +run(1)
 +expect(settings:isOpen(), "SETTINGS opens")
-+local row
-+for _, each in buttons(playerGui) do
-+	if each.object:FindFirstAncestor("enterCode") or string.find(pathOf(each.object), "enterCode", 1, true) then
-+		row = each.object
-+	end
-+end
++B.press(playerGui.FL_Settings:FindFirstChild("GAMEPLAY", true))
++run(0.4)
 +local panel
 +for _, each in playerGui:GetDescendants() do
 +	if each:IsA("TextLabel") and each.Text == "GOT A CODE?" and not each:IsDescendantOf(B.gui() or first) then

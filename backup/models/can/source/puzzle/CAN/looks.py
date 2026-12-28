@@ -26,8 +26,8 @@ def spilled(m, g, k):
     dust = S(nz(p, 50, 3, 13) + .5 * rim, .55, 1.1) * q; m.c = mix(m.c, coat.MUD, .35 * dust); m.r = mix(m.r, .7, .5 * dust)
 
 
-WORDS = [('NORTH 4', (-.105, .497), .104), ('FUEL', (0, .176), .125)]
-GALLONS = [('5 GAL', (0, -.553), .085)]
+WORDS = [('NORTH 4', (-.140, .497), .104), ('FUEL', (0, .176), .125)]
+GALLONS = [('5 GAL', (0, -.550), .096)]
 def red(seed, *then, chips=1.0, wear=.9, fade=.55, low=-.50, dirt=.75):
     return su.look('sheet', colour=RED, seed=seed, chips=chips, wear=wear, dirt=dirt, primer=(.120, .050, .036), scratches=30, then=[coat.faded(PALE, fade, seed + 10), coat.knocked(seed + 20, 26), *then, coat.rusting(seed + 40, .95, .8, low), coat.runs(seed + 50, .42), coat.dusty(-.80, -.42, .72, seed + 60)])
 FACE = lambda look, seed, *more: [hollow, coat.raised(GALLONS, (0, .25 * look[1], 0), look, size=(1.0, 1.3)), coat.rubbed(ridge, seed), coat.stenciled(WORDS, (0, .25 * look[1], 0), look, worn=.40, seed=seed + 5, size=(1.1, 1.3)), *more]
@@ -72,11 +72,12 @@ def ruled(fn, *then):
 
 
 SCRAPES = coat.scraped([((-.45, .26, -.72), .26, (1, 0, .1), 46), ((.35, .26, -.74), .24, (1, 0, -.05), 34), ((0, .27, -.75), .4, (1, 0, 0), 40), ((0, -.27, -.75), .5, (1, 0, 0), 50), ((-.57, 0, -.74), .25, (0, 1, .1), 30), ((.57, 0, -.74), .25, (0, 1, 0), 30)])
+CAP_SCRAPES = coat.scraped([(can.spout(.38), .13, (0, 1, .1), 22), (can.spout(.30), .24, (.3, 1, 0), 26)], 37, (.80, .66, .34))
 def foot_edge(g, k): p, n = g.P[k], g.N[k]; return S(-p[:, 2], .735, .800) * .85 + .5 * S(g.edge[k], .1, .5)
 LOOKS = dict(
     panel=red(1, *FACE(FRONT, 101, spilled, coat.scraped([((-.28, .25, -.20), .30, (.6, 0, 1), 16), ((.2, .25, -.55), .2, (1, 0, .3), 10)], 7))),
     panelback=red(2, *FACE(REAR, 131, coat.scraped([((.25, -.25, .02), .34, (.8, 0, -.5), 18)], 9)), fade=.7),
     side=red(3, spilled, chips=1.1), weld=red(4, ripples, coat.rubbed(lambda g, k: .72 + 0 * g.ao[k], 151), chips=1.3), foot=red(5, coat.rubbed(foot_edge, 161), SCRAPES, chips=1.3, low=-.60),
     bar=red(6, chips=1.3, wear=1.0, low=None), saddle=red(7, spilled, chips=1.2, low=None),
-    strap=sealing, clamp=steel(51, .8), screw=steel(52, .5), grip=sleeve, neck=steel(53, .7, threads, wet), eye=steel(54, .5), cap=ruled(lid, cap_marks()),
+    strap=sealing, clamp=steel(51, .8), screw=steel(52, .5), grip=sleeve, neck=steel(53, .7, threads, wet), eye=steel(54, .5), cap=ruled(lid, cap_marks(), CAP_SCRAPES),
     cord=su.look('cord', seed=61, colour=(.150, .135, .085), second=(.075, .070, .048), strand=.0105), glow=lambda g, k: su.Mat(len(k), (.80, .30, .03), 0, .5))

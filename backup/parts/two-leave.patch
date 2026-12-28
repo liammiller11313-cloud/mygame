@@ -1,3 +1,55 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/scripts/screen_edges.py two/leave/tree/scripts/screen_edges.py
+--- ground2/scripts/screen_edges.py	2026-12-28 05:44:20.419105724 +0000
++++ two/leave/tree/scripts/screen_edges.py	2026-12-28 06:51:42.722511578 +0000
+@@ -144,6 +144,7 @@
+     "FL_Notes": (WORDS, "the tile of papers the team has read, and a new one's name"),
+     "FL_ImageCheck": (WORDS, "two labels 2 px across that find out whether an image loads"),
+     "FL_InfectedPicker": (WORDS, "the class picker, a panel with no scrim"),
++    "FL_PlayedInfected": (WORDS, "a zombie player's own health and attack in VERSUS, in the left column"),
+     "FL_InventoryNote": (WORDS, "one strip of tape: IN YOUR INVENTORY, and what is"),
+     "FL_LastLight": (WORDS, "the brackets and the team row round the finale's countdown, which is on FL_Wave"),
+     "FL_Lesson": (WORDS, "one tip at a time"),
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/scripts/touch_hud.py two/leave/tree/scripts/touch_hud.py
+--- ground2/scripts/touch_hud.py	2026-12-28 05:43:49.164343224 +0000
++++ two/leave/tree/scripts/touch_hud.py	2026-12-28 06:56:52.577541415 +0000
+@@ -2349,7 +2349,9 @@
+     words += [(name, word) for name, word in re.findall(r'action = Action\.(\w+),[^{}]*\{[^{}]*\},[^{}]*?touch = "([A-Z]+)"', keys)
+               if name in T["Pad"]]
+     heavy = re.findall(r"(\w+) = true", re.search(r"^local PROMINENT\b.*$", pad, re.M).group(0))
+-    words = [(name, word, LARGE if name in heavy else BODY) for name, word in words + [("Interact", "PING"), ("Jump", "GET OUT")]]
++    words = [(name, word, LARGE if name in heavy else BODY) for name, word in words + [("Interact", "PING"), ("Jump", "GET OUT")] +
++             # What JUMP does for a zombie player of VERSUS (UI/PlayedInfected).
++             [("Jump", word) for word in re.findall(r'"([A-Z]+)"', re.search(r"^local VERB\b.*?^local ANY_VERB.*?$", source("PlayedInfected"), re.M | re.S).group(0))]]
+     words += [("Interact", word, BODY) for word in sorted(does)]
+     return words, tuple(float(share) for share in named.groups())
+ 
+@@ -2538,7 +2540,7 @@
+         ("local function feedLimit(", 2355855023), ("local function setRow(", 3856733904),
+         ("local function layoutFeed(", 1799931147), ("local function placeWallet(", 3679646650),
+         ("local function positionObjective(", 2347109540), ("local function placeNotice(", 3486874818),
+-        ("local function earnPosition(", 3393782312), ("function HudController:getPanelTop(", 2479756392),
++        ("local function earnPosition(", 3393782312), ("function HudController:getPanelTop(", 2042468950),
+     ),
+     "TeamPanel": (
+         ("function TeamPanel.fit(", 1657789066),
+@@ -2624,7 +2626,7 @@
+     ("WaveController", 'waveLabel.Text = if finale then calloutCaption.Text '
+                        'else string.format("%s %d", waitingFor, whole)'),
+     ("WaveController", "caption ~= CAPTION.AllIn and not rowed"),
+-    ("HudController", "panelHolder.Position = UDim2.new(0, LAYOUT.ScreenMargin, 1, -foot)"),
++    ("HudController", "panelHolder.Position = UDim2.new(0, LAYOUT.ScreenMargin, 1, -(foot + TeamPanel.under))"),
+     ("HudController", "local foot = TouchLayout.panelFoot(TouchLayout.now())"),
+     ("HudController", "local PANEL_SHAPE = table.freeze({ Left = SHAPE.StripeInset + SHAPE.StripeWidth + 8, Right = 12, Word = 96,"),
+     ("HudController", "Full = table.freeze({ nameY = 3, line = 18, text = TEXT.Body, bar = LAYOUT.HealthBarHeight, foot = 8,"),
+@@ -2709,7 +2711,7 @@
+     ("TouchController", "newButton(binding.action, binding.touch, place.size, PROMINENT[binding.action])"),
+     ("TouchController", "count.TextSize = SECONDS_SIZE"),
+     ("TouchController", "local size = if entry.prominent then TEXT.Large else TEXT.Body"),
+-    ("TouchController", 'local word = if seated then "GET OUT" else entry.word'),
++    ("TouchController", 'local word = if seated then "GET OUT" elseif jumps ~= "" then jumps else entry.word'),
+     ("TouchController", "setSeconds(entry, if special then 0 else seconds)"),
+     ("TouchController", "local lit = aiming and not special"),
+     # The pad lets go of a key only on its own way out: this runs at every resize, and a computer never has the pad up.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/HudController.lua two/leave/tree/src/client/UI/HudController.lua
 --- ground2/src/client/UI/HudController.lua	2026-12-28 05:43:49.168829844 +0000
 +++ two/leave/tree/src/client/UI/HudController.lua	2026-12-28 06:06:13.995009722 +0000
