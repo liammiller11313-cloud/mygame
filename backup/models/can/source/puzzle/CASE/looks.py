@@ -33,8 +33,8 @@ CARRIED = coat.scraped([((.60, .85, .25), .30, (0, .1, 1), 24), ((-.60, .85, .25
 def foam(seed, light=1.0, cut=0.0):
     """Gray foam: open pores, crumbled where things have been pulled out of it, dusty."""
     def f(g, k):
-        p, n = g.P[k], g.N[k]; m = su.Mat(len(p), np.asarray((.052, .054, .058)) * light, 0, .92); c, _, i = su.cells(p, 95, seed); d, _, j = su.cells(p, 42, seed + 1); v = nz(p, 6, 4, seed + 2); m.h -= .0016 * S(.40 - c, 0, .2) * (i > .35) + .0030 * S(.26 - d, 0, .12) * (j > .70); m.c *= (1 - .45 * S(.38 - c, 0, .2) * (i > .35) - .5 * S(.26 - d, 0, .12) * (j > .70) + .10 * v)[:, None]
-        e = S(g.edge[k] + .5 * nz(p, 30, 3, seed + 3) * g.halo[k], .25, .75); m.c = mix(m.c, (.135, .130, .120), .60 * e); m.h -= .004 * e * S(nz(p, 40, 3, seed + 4), -.1, .6); q = S(n[:, 2] * .5 + v, .35, 1.2); m.c = mix(m.c, (.130, .108, .078), .34 * q); m.c *= (1 - cut * S(.75 - g.ao[k], 0, .5))[:, None]; return m
+        p, n = g.P[k], g.N[k]; m = su.Mat(len(p), np.asarray((.092, .095, .100)) * light, 0, .92); c, _, i = su.cells(p, 95, seed); d, _, j = su.cells(p, 42, seed + 1); v = nz(p, 6, 4, seed + 2); m.h -= .0016 * S(.40 - c, 0, .2) * (i > .35) + .0030 * S(.26 - d, 0, .12) * (j > .70); m.c *= (1 - .45 * S(.38 - c, 0, .2) * (i > .35) - .5 * S(.26 - d, 0, .12) * (j > .70) + .10 * v)[:, None]
+        e = S(g.edge[k] + .5 * nz(p, 30, 3, seed + 3) * g.halo[k], .25, .75); m.c = mix(m.c, (.200, .192, .178), .60 * e); m.h -= .004 * e * S(nz(p, 40, 3, seed + 4), -.1, .6); q = S(n[:, 2] * .5 + v, .35, 1.2); m.c = mix(m.c, (.130, .108, .078), .34 * q); m.c *= (1 - cut * S(.75 - g.ao[k], 0, .5))[:, None]; return m
     return f
 def eggs(g, k):
     """The lid's foam: rows of soft bumps."""
@@ -49,20 +49,20 @@ def _card():
         np.maximum(cv.a, np.clip(.5 + d * cv.ppu, 0, 1), out=cv.a)
     letters.draw(cv, 'QTY 3', (-.215, -.020), .068, False, 2.6); letters.draw(cv, 'NORTH 4 LIGHT TOWER', (0, .222), .026, False, 3.0)
     for y in (.045, -.085, -.150, -.215): cv.fill([(-.400, y), (.400, y), (.400, y - .0035), (-.400, y - .0035)])
-    pen = mk.Canvas(-.46, .46, -.29, .29, 900); mk.text(pen, 'TOOK ONE', (-.385, -.140), .042, 'brush', .0034, 0, False, 1, 3, .8); mk.text(pen, 'TOOK ONE. SORRY', (-.385, -.205), .042, 'brush', .0034, 0, False, 1, 5, .9); return cv, pen
+    pen = mk.Canvas(-.46, .46, -.29, .29, 900); mk.text(pen, 'TOOK ONE', (-.385, -.140), .042, 'brush', .0048, 0, False, 1, 3, .8); mk.text(pen, 'TOOK ONE. SORRY', (-.385, -.205), .042, 'brush', .0048, 0, False, 1, 5, .9); return cv, pen
 PRINT, PEN = _card()
 def card(g, k):
     """A packing card, damp once: what is printed on it, what two people wrote on it, a strip of tape on either upper corner."""
     q = g.P[k] - TOP(0, -.02, .628); u, v = -(q @ np.asarray((1, 0, 0), f32)), q @ UP.astype(f32); p = g.P[k]; m = su.Mat(len(p), (.640, .560, .410), 0, .72); a, b = nz(p, 5, 4, 81), nz(p, 45, 3, 82); m.c *= (1 + .07 * b)[:, None]; m.h += .0004 * b; m.c = mix(m.c, (.350, .235, .115), .60 * S(a - .8 * v, .05, 1.1)); rim = np.exp(-((a - .8 * v - .12) / .05) ** 2); m.c = mix(m.c, (.300, .190, .090), .35 * rim)
-    d = np.minimum(.45 - np.abs(u), .28 - np.abs(v)); m.c = mix(m.c, (.260, .170, .085), .5 * S(.03 - d + .02 * b, 0, .03)); m.c = mix(m.c, INK, .90 * PRINT.at(u, v) * np.clip(1 + .5 * nz(p, 26, 3, 83), .3, 1)); m.c = mix(m.c, (.030, .045, .160), .85 * PEN.at(u, v))
+    d = np.minimum(.45 - np.abs(u), .28 - np.abs(v)); m.c = mix(m.c, (.260, .170, .085), .5 * S(.03 - d + .02 * b, 0, .03)); m.c = mix(m.c, INK, .90 * PRINT.at(u, v) * np.clip(1 + .5 * nz(p, 26, 3, 83), .3, 1)); m.c = mix(m.c, (.020, .030, .130), 1.0 * PEN.at(u, v))
     for s in (-1, 1): x, y = (u - s * .40), v - .245; w = (x * .6 * s + y * .8); on = S(.052 - np.abs(w), 0, .003); m.c = mix(m.c, (.480, .430, .310), .8 * on); m.r = mix(m.r, .35, on); m.h += .0012 * on
     return m
 
 
 RIM = [coat.knocked(61, 40, (.010, .035), (.0008, .0036)), coat.scraped([((0, .85, .55), .9, (1, 0, .1), 40), ((.85, 0, .55), .9, (0, 1, .1), 30), ((-.85, 0, .55), .9, (0, 1, .1), 30)], 62, (.62, .61, .59), .7)]
 def dull(m, g, k):
-    p = g.P[k]; v = nz(p, 8, 4, 63); m.c = mix(m.c, (.225, .220, .205), .55 * S(v + .6, 0, 1.2)); m.r = mix(m.r, .50, .6 * S(v + .5, 0, 1.1)); d = S(.82 - g.ao2[k], 0, .45); m.c = mix(m.c, (.050, .040, .028), .7 * d); m.r = mix(m.r, .8, d); m.m *= 1 - .5 * d
-def alu(seed): return su.look('stainless', seed=seed, light=.72, scratches=40, along=(1, 0, 0), then=[*RIM, dull])
+    p = g.P[k]; v = nz(p, 8, 4, 63); m.c = mix(m.c, (.330, .325, .305), .55 * S(v + .6, 0, 1.2)); m.r = mix(m.r, .50, .6 * S(v + .5, 0, 1.1)); d = S(.82 - g.ao2[k], 0, .45); m.c = mix(m.c, (.050, .040, .028), .7 * d); m.r = mix(m.r, .8, d); m.m *= .62 * (1 - .5 * d)
+def alu(seed): return su.look('stainless', seed=seed, light=.95, scratches=40, along=(1, 0, 0), then=[*RIM, dull])
 def steel(seed, light=.80, *then): return su.look('bright', seed=seed, light=light, stain=.8, dirt=.9, then=[*then, coat.rusting(seed + 3, .55, .8)])
 CORNERS = [((x * (.83 + .017) if a else x * q), (y * q if a else y * (.83 + .017)), z) for x in (-1, 1) for y in (-1, 1) for a in (0, 1) for q, z in ((.610, .050), (.610, .130), (.690, .160))]
 def guard(g, k):
@@ -78,4 +78,4 @@ def split(m, g, k):
     """Where one knuckle of a hinge ends and the next begins."""
     x = np.abs(g.P[k][:, 0]) - .5; q = np.maximum(np.exp(-((x - .050) / .0045) ** 2), np.exp(-((x + .050) / .0045) ** 2)); m.h -= .006 * q; m.c *= (1 - .85 * q)[:, None]
 LOOKS = dict(knuckle=steel(56, .75, split), shell=olive(1, SPARES, NORTH, NORTH_L, CARRIED), rim=alu(11), lidrim=alu(12), lidlip=alu(13), lidside=olive(3, low=None, mud=.35, chips=1.1), top=olive(4, beads, LID, low=None, mud=.45, fade=.7, runs=.35),
-             foam=foam(41, 1.0, .3), pocket=foam(44, .80, .6), floor=foam(47, .62, .6), eggs=eggs, card=card, guard=guard, latch=steel(51, .85, rivets(PINS, FRONT, .013, .004)), pinned=steel(52, .75), lever=steel(53, .95), wire=steel(54, .85), stay=steel(55, .80), grip=sleeve)
+             foam=foam(41, 1.0, .3), pocket=foam(44, .80, .6), floor=foam(47, .75, .6), eggs=eggs, card=card, guard=guard, latch=steel(51, .85, rivets(PINS, FRONT, .013, .004)), pinned=steel(52, .75), lever=steel(53, .95), wire=steel(54, .85), stay=steel(55, .80), grip=sleeve)

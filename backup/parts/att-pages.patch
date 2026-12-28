@@ -345,17 +345,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  			each[1].BackgroundTransparency = 1 - each[2] * level
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/Season/Street.lua att/pages/tree/src/client/UI/Season/Street.lua
 --- t4base/src/client/UI/Season/Street.lua	2026-12-28 07:34:51.000000000 +0000
-+++ att/pages/tree/src/client/UI/Season/Street.lua	2026-12-28 07:41:17.561448365 +0000
-@@ -8,7 +8,7 @@
++++ att/pages/tree/src/client/UI/Season/Street.lua	2026-12-28 08:18:09.241469866 +0000
+@@ -8,7 +8,8 @@
  
  	── ONLY WHAT IS IN SIGHT ───────────────────────────────────────────────────
  	Thirty lamps are two thousand frames. One is made when it comes near for the first time, with two on each side of
 -	what can be seen, and is switched off again when it is far. A press is always for something that is there.
-+	what can be seen, is switched off again when it is far, and taken down when it is farther. A press is always for something that is there.
++	what can be seen, is switched off again when it is far, and taken down when it is farther. A press is always for
++	something that is there.
  
  	── WHERE THINGS ARE ────────────────────────────────────────────────────────
  	All of it is given in the coordinates of the glass, whose corner is a little off the safe area's on a phone with a
-@@ -52,6 +52,8 @@
+@@ -52,6 +53,8 @@
  local COUNT = #SeasonConfig.Lamps
  -- Two more on each side than can be seen.
  local BESIDE = 2
@@ -364,7 +365,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  -- The lamps that go on one after the other when the page is opened; what was lit before those is lit already.
  local STRIKES = 8
  local STRIKE_GAP = 0.35
-@@ -461,7 +463,12 @@
+@@ -461,7 +464,12 @@
  		end
  	end
  	for index, lamp in self.lamps do
@@ -380,7 +381,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  		link(self, index)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/SeasonController.lua att/pages/tree/src/client/UI/SeasonController.lua
 --- t4base/src/client/UI/SeasonController.lua	2026-12-28 07:34:51.000000000 +0000
-+++ att/pages/tree/src/client/UI/SeasonController.lua	2026-12-28 08:00:55.105467212 +0000
++++ att/pages/tree/src/client/UI/SeasonController.lua	2026-12-28 08:21:14.265489741 +0000
 @@ -36,6 +36,7 @@
  local Attributes = require(Shared.Net.Attributes)
  local AudioConfig = require(Shared.Config.AudioConfig)
@@ -389,7 +390,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  local LookConfig = require(Shared.Config.LookConfig)
  local ProgressionConfig = require(Shared.Config.ProgressionConfig)
  local Registry = require(Shared.Util.Registry)
-@@ -445,7 +446,7 @@
+@@ -308,7 +309,8 @@
+ 		}
+ 	elseif gift.kind == "Look" then
+ 		local look = LookConfig.get(gift.id)
+-		if look and WORN[look.kind] then
++		-- (With looks switched off nothing can be worn, and a button for it would do nothing.)
++		if look and WORN[look.kind] and LookConfig.Enabled then
+ 			local on = wornNow(look.kind) == look.id
+ 			return {
+ 				word = if on then "WORN" else "WEAR IT",
+@@ -445,7 +447,7 @@
  end
  
  local function drawPurse()
@@ -398,6 +409,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  	ui.scrip.holder.Position =
  		UDim2.fromOffset(ui.right - ui.scrip.wide * 0.5, ui.headTop + ui.headTall * 0.5)
  end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/ShopController.lua att/pages/tree/src/client/UI/ShopController.lua
+--- t4base/src/client/UI/ShopController.lua	2026-12-28 07:34:51.000000000 +0000
++++ att/pages/tree/src/client/UI/ShopController.lua	2026-12-28 08:16:43.133579470 +0000
+@@ -1527,6 +1527,8 @@
+ 		     somehow already up would silently ignore the request. ]]
+ 		renderCategory(state.category)
+ 		focusItem()
++		-- The shelf has been built anew, and what a controller stood on went with the old one.
++		GamepadFocus.capture(rack:buttonOf(state.selected))
+ 		return
+ 	end
+ 	state.open = true
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_pages_deep.luau att/pages/tree/tests/rig/scenes/att_pages_deep.luau
 --- t4base/tests/rig/scenes/att_pages_deep.luau	1970-01-01 00:00:00.000000000 +0000
 +++ att/pages/tree/tests/rig/scenes/att_pages_deep.luau	2026-12-28 07:46:52.718720468 +0000
@@ -554,8 +577,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_pages_people.luau att/pages/tree/tests/rig/scenes/att_pages_people.luau
 --- t4base/tests/rig/scenes/att_pages_people.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/pages/tree/tests/rig/scenes/att_pages_people.luau	2026-12-28 07:51:56.646764397 +0000
-@@ -0,0 +1,268 @@
++++ att/pages/tree/tests/rig/scenes/att_pages_people.luau	2026-12-28 08:16:57.001452623 +0000
+@@ -0,0 +1,282 @@
 +--[[
 +	att_pages_people — every page for the two ends of what a player can be, and for a long name. Run with boot=0.
 +
@@ -563,6 +586,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	who=all    level 100, 9,999,999 dollars, all there is, every lamp lit and taken
 +	name=      the name; WWWWWWWWWWWWWWWWWWWW is the widest there is
 +	day=       which day of the season it is (1 to 57, 0 for the last minute, 60 for over); none for no season
++	late=      this controller's page is open before anything has come from the server, and it all comes then
 +	only=      these pages; draw=1 for the pictures
 +
 +	Of each: words that run out of their box, stand off the glass or behind Roblox's buttons, letters smaller than the
@@ -679,6 +703,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	end
 +end
 +
++if X.late then
++	find(X.late):open()
++	run(1.5)
++end
 +local Menu = menu({
 +	level = if ALL then 100 else 1,
 +	dollars = if ALL then 9999999 else 0,
@@ -784,6 +812,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	end
 +end
 +
++if X.late then
++	run(1)
++	look("late_" .. X.late)
++	expect(find(X.late):isOpen(), "%s is still open", X.late)
++	local at = game:GetService("GuiService").SelectedObject
++	expect(not DEVICE.pad or (at and shown(at)), "%s, late: the controller stands on %s", X.late, pathOf(at))
++	find(X.late):close()
++	run(0.6)
++end
 +if wanted("menu") then
 +	look("menu")
 +end
@@ -1017,8 +1054,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_pages_silent.luau att/pages/tree/tests/rig/scenes/att_pages_silent.luau
 --- t4base/tests/rig/scenes/att_pages_silent.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/pages/tree/tests/rig/scenes/att_pages_silent.luau	2026-12-28 08:11:09.082419878 +0000
-@@ -0,0 +1,111 @@
++++ att/pages/tree/tests/rig/scenes/att_pages_silent.luau	2026-12-28 08:15:38.678634643 +0000
+@@ -0,0 +1,114 @@
 +--[[
 +	att_pages_silent — the server never answers a press. Buying a gun, taking a gift, buying paint, a code, a mode, PLAY
 +	NOW, a note to the maker: each is pressed, waits, says something in the end, and can be pressed again.
@@ -1031,6 +1068,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +local GuiService = game:GetService("GuiService")
 +guns()
 +B.begin()
++function B.answer() end
 +local find = Registry.find
 +
 +local function count(remote: string): number
@@ -1042,8 +1080,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +end
 +-- The button that carries this word, wherever it stands on this screen.
 +local function worded(gui, pattern: string)
++	-- (The lamps on THE STREET say TAKE IT too. The button is on the card.)
 +	for _, each in words(gui) do
-+		if string.find(each.object.Text, pattern) then
++		if string.find(each.object.Text, pattern) and not string.find(pathOf(each.object), "Hanging") then
 +			local at = each.object
 +			while at and at ~= gui do
 +				if at:IsA("GuiButton") then
@@ -1066,7 +1105,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	-- Hammered while it waits.
 +	for _ = 1, 4 do
 +		local now = worded(gui, pattern)
-+		if now then
++		-- (A button that is switched off while it waits is one way of waiting.)
++		if now and now.Active and now.Selectable then
 +			tap(now)
 +		end
 +		run(0.2)
@@ -1121,7 +1161,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +if DEVICE.touch or not DEVICE.pad then
 +	box.Text = "I like the street"
 +	run(0.3)
-+	silent("a note", playerGui.FL_Feedback, "^SEND", "SendFeedback", 9)
++	silent("a note", playerGui.FL_Feedback, "^SEND$", "SendFeedback", 17)
 +end
 +find("FeedbackController"):close()
 +run(0.6)
@@ -1132,8 +1172,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +expect(GuiService.SelectedObject ~= nil or not DEVICE.pad, "the controller stands on something at the end")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_pages_ways.luau att/pages/tree/tests/rig/scenes/att_pages_ways.luau
 --- t4base/tests/rig/scenes/att_pages_ways.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/pages/tree/tests/rig/scenes/att_pages_ways.luau	2026-12-28 07:49:11.177447207 +0000
-@@ -0,0 +1,317 @@
++++ att/pages/tree/tests/rig/scenes/att_pages_ways.luau	2026-12-28 08:18:15.773464311 +0000
+@@ -0,0 +1,318 @@
 +--[[
 +	att_pages_ways — every page of the menu, and every way out of it: its own button, B or BACKSPACE, a round that
 +	begins, a vote that begins behind it, twice in one moment, and one page over the other. After each the menu has to
@@ -1363,7 +1403,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +	expect(not open(row[2]), "%s: closed over the vote", name)
 +	local vote = Registry.find("MapVoteController")
 +	expect(vote:isOpen(), "%s: the vote is there", name)
-+	if DEVICE.pad then
++	-- (HOW TO PLAY has no way in of its own: it comes out of SETTINGS, which att_pages_deep does.)
++	if DEVICE.pad and name ~= "HowTo" then
 +		local at = GuiService.SelectedObject
 +		expect(at ~= nil and shown(at), "%s, over the vote: the controller stands on %s", name, pathOf(at))
 +	else

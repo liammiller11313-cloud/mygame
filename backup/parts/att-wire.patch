@@ -1,7 +1,27 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/BadgeCard.lua att/wire/tree/src/client/UI/BadgeCard.lua
+--- t4base/src/client/UI/BadgeCard.lua	2026-12-28 07:34:51.000000000 +0000
++++ att/wire/tree/src/client/UI/BadgeCard.lua	2026-12-28 08:13:02.821438852 +0000
+@@ -163,6 +163,7 @@
+ 		and not isTaken()
+ 		and ask("TourController", "isOpen") ~= true
+ 		and ask("AwardController", "isUp") ~= true
++		and ask("InventoryController", "isTelling") ~= true
+ end
+ 
+ -- On their feet in a running round, on the survivors' side of it, with the middle of the screen to themselves.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/InventoryController.lua att/wire/tree/src/client/UI/InventoryController.lua
 --- t4base/src/client/UI/InventoryController.lua	2026-12-28 07:34:51.000000000 +0000
-+++ att/wire/tree/src/client/UI/InventoryController.lua	2026-12-28 08:10:57.425483694 +0000
-@@ -650,7 +650,8 @@
++++ att/wire/tree/src/client/UI/InventoryController.lua	2026-12-28 08:13:02.813460417 +0000
+@@ -643,23 +643,26 @@
+ 
+ --[[ Where the line may be said now: in the menu, and not over the bench, a tour or another word like it. A badge has
+      a card of its own that comes up with it (UI/BadgeCard): that has the first word, and this comes after it. ]]
+-local function mayTell(page: string): boolean
++local function mayTell(): boolean
+ 	if
+ 		Own.ask("BadgeController", "isUp") == true
+-		or (page == "Badges" and (Own.ask("BadgeController", "waiting") or 0) > 0)
++		or (Own.ask("BadgeController", "waiting") or 0) > 0
  	then
  		return false
  	end
@@ -11,17 +31,28 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  		and Own.ask("GunsmithController", "isOpen") ~= true
  		-- (Whoever takes something on the street is told there. This says where it is once they have left.)
  		and Own.ask("SeasonController", "isOpen") ~= true
-@@ -659,7 +660,8 @@
+ 		and Own.ask("TourController", "isOpen") ~= true
++		and Own.ask("TourController", "isDue") ~= true
+ 		and Own.ask("AwardController", "isAtTop") ~= true
  end
  
  local function tell(page: string, words: string)
 -	if mayTell(page) then
 +	-- The profile with a badge in it comes before the word that it was earned: its card is asked again in a second.
-+	if page ~= "Badges" and mayTell(page) then
++	if page ~= "Badges" and mayTell() then
  		note:show(page, words)
  		return
  	end
-@@ -708,6 +710,11 @@
+@@ -675,7 +678,7 @@
+ 			if state.owed and not Own.hasNews(state.owed.page) then
+ 				-- They have found it by themselves.
+ 				state.owed = nil
+-			elseif state.owed and mayTell(state.owed.page) then
++			elseif state.owed and mayTell() then
+ 				local owed = state.owed
+ 				state.owed = nil
+ 				note:show(owed.page, owed.words)
+@@ -708,6 +711,11 @@
  	return state.open
  end
  
@@ -35,8 +66,23 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  	return Own.hasNews()
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/MainMenuController.lua att/wire/tree/src/client/UI/MainMenuController.lua
 --- t4base/src/client/UI/MainMenuController.lua	2026-12-28 07:34:51.000000000 +0000
-+++ att/wire/tree/src/client/UI/MainMenuController.lua	2026-12-28 07:59:33.495752870 +0000
-@@ -1061,7 +1061,11 @@
++++ att/wire/tree/src/client/UI/MainMenuController.lua	2026-12-28 08:20:01.557669261 +0000
+@@ -839,8 +839,12 @@
+ 		end
+ 	end
+ 
+-	-- ONE COUNTDOWN, in the header: whichever of the two is up now, or HOLD ON.
+-	LobbyClock.follow(state.open or state.teleporting, state.voteOpen)
++	-- ONE COUNTDOWN, in the header: whichever of the two is up now, or HOLD ON. (And a phone's results: they have the
++	-- outcome where the chip hangs, and a clock of their own at the foot.)
++	LobbyClock.follow(
++		state.open or state.teleporting or (state.results and state.reveal:isCompact()),
++		state.voteOpen
++	)
+ end
+ 
+ --[[
+@@ -1061,7 +1065,11 @@
  	     loadout screen — see UI/LobbyClock. Being pulled into a round from
  	     inside a shop with no warning is the bug that giving people time to
  	     browse would otherwise create. ]]
@@ -49,6 +95,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  	refreshEntries()
  	-- And PLAY, which says so when somebody else has picked.
  	MainMenuController:refreshPlayLine(inviteFrom)
+@@ -2132,7 +2140,10 @@
+ 	     be up with the menu shut. ]]
+ 	if now >= state.chipCheckAt then
+ 		state.chipCheckAt = now + MENU.CHIP_POLL
+-		LobbyClock.follow(state.open or state.teleporting, state.voteOpen)
++		LobbyClock.follow(
++			state.open or state.teleporting or (state.results and state.reveal:isCompact()),
++			state.voteOpen
++		)
+ 	end
+ 
+ 	if not (state.open or state.results) then
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/RequisitionController.lua att/wire/tree/src/client/UI/RequisitionController.lua
 --- t4base/src/client/UI/RequisitionController.lua	2026-12-28 07:34:51.000000000 +0000
 +++ att/wire/tree/src/client/UI/RequisitionController.lua	2026-12-28 08:00:06.642594249 +0000
@@ -85,7 +143,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  			local picker = Registry.find("LoadoutController")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/TourController.lua att/wire/tree/src/client/UI/TourController.lua
 --- t4base/src/client/UI/TourController.lua	2026-12-28 07:34:51.000000000 +0000
-+++ att/wire/tree/src/client/UI/TourController.lua	2026-12-28 08:10:57.415416548 +0000
++++ att/wire/tree/src/client/UI/TourController.lua	2026-12-28 08:13:02.809478585 +0000
 @@ -798,7 +798,8 @@
  		place = "Root"
  	end
@@ -96,6 +154,18 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  		state.freeSince = nil
  		return
  	end
+@@ -846,6 +847,11 @@
+ 	return run ~= nil and run.kind ~= "End" and spot ~= nil and spot.gui.Enabled
+ end
+ 
++-- Whether the card about a round's pay is still to come, by itself, as soon as the menu is free.
++function TourController:isDue(): boolean
++	return run == nil and state.pay ~= nil and not state.broken
++end
++
+ -- Whether the way round is being walked. PLAY is a part of it then, and says what it always says.
+ function TourController:isWalking(): boolean
+ 	return run ~= nil and run.kind == "Tour"
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenarios/att_wire_evening.luau att/wire/tree/tests/rig/scenarios/att_wire_evening.luau
 --- t4base/tests/rig/scenarios/att_wire_evening.luau	1970-01-01 00:00:00.000000000 +0000
 +++ att/wire/tree/tests/rig/scenarios/att_wire_evening.luau	2026-12-28 08:10:20.302650679 +0000
@@ -744,3 +814,72 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +run(1.5)
 +SHOT("gate_survivor")
 +expect(up("FL_Requisitions"), "a survivor has the shop at the gate")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_wire_won.luau att/wire/tree/tests/rig/scenes/att_wire_won.luau
+--- t4base/tests/rig/scenes/att_wire_won.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/wire/tree/tests/rig/scenes/att_wire_won.luau	2026-12-28 08:19:52.785489550 +0000
+@@ -0,0 +1,65 @@
++--[[
++	att_wire_won — a round of Classic that is won, as the server says it: the results, and with them the lobby's clock,
++	which runs for the vote and the next round from that moment on. The chip with it must not lie on the results' words.
++]]
++local GA = Attributes.Game
++local Workspace = game:GetService("Workspace")
++
++menu()
++round({ wave = 15, mode = "Classic", mates = 3 })
++local scores = {}
++for _, each in game:GetService("Players"):GetPlayers() do
++	scores[each.Name] =
++		{ kills = 40, headshots = 9, revives = 1, damageTaken = 120, alive = true, state = "Healthy" }
++end
++local function clock()
++	hear("LobbyStateChanged", {
++		awaitingChoice = false,
++		canStart = true,
++		countdown = 50,
++		endsAt = Workspace:GetServerTimeNow() + 50,
++		inProgress = false,
++		joinable = true,
++		maxPlayers = 8,
++		mode = "Classic",
++		pickedBy = "Moth",
++		players = 4,
++		starring = {},
++		waveIndex = 15,
++	})
++end
++for _, way in { "HELD THE LINE", "EXTRACTED", "SURVIVED" } do
++	Workspace:SetAttribute(GA.WavePhase, "Over")
++	Workspace:SetAttribute(GA.RoundState, "Victory")
++	hear("RoundEnded", {
++		outcome = "Victory",
++		waveReached = 15,
++		elapsed = 900,
++		extracted = if way == "EXTRACTED" then { me.Name } else {},
++		extraction = way ~= "SURVIVED",
++		halfTime = false,
++		scores = scores,
++		dawn = true,
++	})
++	clock()
++	run(8)
++	SHOT(string.gsub(way, " ", "_"))
++	local chip = playerGui.FL_LobbyClock
++	local frame = chip:FindFirstChild("Chip", true)
++	print(way, "the clock is", if chip.Enabled then "up" else "away")
++	local at, size = frame.AbsolutePosition, frame.AbsoluteSize
++	for _, word in if chip.Enabled then words(playerGui.FL_MainMenu) else {} do
++		local label = word.object
++		local wide, x = label.TextBounds.X, label.AbsolutePosition.X
++		local room = label.AbsoluteSize.X
++		if label.TextXAlignment == Enum.TextXAlignment.Right then
++			x += room - wide
++		elseif label.TextXAlignment == Enum.TextXAlignment.Center then
++			x += (room - wide) / 2
++		end
++		local y, tall = label.AbsolutePosition.Y, label.AbsoluteSize.Y
++		if x + wide > at.X and x < at.X + size.X and y + tall > at.Y and y < at.Y + size.Y then
++			expect(false, '%s: the clock lies on "%s"', way, word.text)
++		end
++	end
++end

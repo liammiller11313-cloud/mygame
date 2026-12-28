@@ -1,3 +1,6 @@
+4e10b7c at-money
+68805e8 Documents: a player is they
+3b061cd Comments: a player is they
 e6fa166 at-docs
 95a03ab the leave question has the feedback row too; no pronoun for the owner
 793a4bc tests: whoever is new and alone is not asked how hard; stamps for what was done before

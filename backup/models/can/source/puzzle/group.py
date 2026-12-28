@@ -8,6 +8,7 @@ pictures.
     python build.py see front,back  pictures of the finished file -> work/see_*.png   (size=640x360 samples=16)
 
 A group's build.py has: NAME, MOST (triangles), shape(), LOOKS, and CAMS {name: (eye, looks at, focal length)}.
+It may have: HANDS (where hands polish), CLAY (plain colors), HIDE (pieces left out of its pictures), ANGLE, TRIES, PICTURE.
 
 Kit axes: x as in the game, y toward whoever stands in front of the thing (the game's -Z), z up. The exporter turns them:
 the file has the game's own axes, one unit is one stud, and 0, 0, 0 is the middle the thing has in the game
@@ -33,6 +34,7 @@ def build(G, looks, paint=True, ss=2):
         rows[o.name] = dict(center=r((lo + hi) / 2), size=r(hi - lo), triangles=len(me.polygons), file=G.NAME)
     final = os.path.join(folder, 'final'); os.makedirs(final, exist_ok=True); [q.select_set(q in objs) for q in bpy.context.scene.objects]
     bpy.ops.export_scene.gltf(filepath=os.path.join(final, G.NAME + '.glb'), export_format='GLB', use_selection=True, export_yup=True, export_normals=True, export_texcoords=True, export_image_format='AUTO', export_animations=False, export_extras=False)
+    lighter(os.path.join(final, G.NAME + '.glb'))
     for m in su.MAPS: os.replace(os.path.join(folder, f'{G.NAME}_{m}.png'), os.path.join(final, f'{G.NAME}_{m}.png'))
     open(os.path.join(final, 'pieces.json'), 'w').write('{\n' + ',\n'.join('  %s: %s' % (json.dumps(k), json.dumps(x)) for k, x in sorted(rows.items())) + '\n}\n')
     print('made in %.0f s, %.1f MB' % (time.time() - t, os.path.getsize(os.path.join(final, G.NAME + '.glb')) / 1e6), flush=True); return objs
@@ -44,6 +46,19 @@ def lighten(folder, name):
     except ImportError: return
     import surface as su
     for m in su.MAPS: q = os.path.join(folder, f'{name}_{m}.png'); im = Image.open(q); im.load(); im.save(q, optimize=True)
+
+
+def lighter(path):
+    """The pictures in a finished .glb in fewer bytes: color and normals in steps of 2 of 255, metal and rough in steps of 4, which nobody sees and a file is a third smaller for. A second time changes nothing."""
+    try: from PIL import Image
+    except ImportError: return
+    import io; sys.path.insert(0, os.path.join(HERE, '..', '..')); import pack
+    doc, binary = pack.read(path); step = {i['bufferView']: 2 if i['name'].endswith(('_color', '_normal')) else 4 for i in doc['images']}; out = b''; was = os.path.getsize(path)
+    for n, v in enumerate(doc['bufferViews']):
+        a = v.get('byteOffset', 0); data = binary[a:a + v['byteLength']]
+        if n in step: k = step[n]; im = io.BytesIO(); Image.fromarray(np.clip(np.round(np.array(Image.open(io.BytesIO(data))).astype(float) / k) * k, 0, 255).astype(np.uint8)).save(im, 'PNG', optimize=True); data = im.getvalue()
+        out += b'\0' * (-len(out) % 4); v['byteOffset'], v['byteLength'] = len(out), len(data); out += data
+    doc['buffers'] = [{'byteLength': len(out) + (-len(out) % 4)}]; pack.write(path, doc, out); print('%s: %.2f MB, was %.2f' % (os.path.basename(path), os.path.getsize(path) / 1e6, was / 1e6), flush=True)
 
 
 def plain():

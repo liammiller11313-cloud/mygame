@@ -8,6 +8,81 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/.git
 +/models/source/puzzle/*/work/
 +/models/source/puzzle/*/final/*.glb
 +/models/source/puzzle/*/final/*.png
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/scripts/campaign_puzzles.py two/can/tree/scripts/campaign_puzzles.py
+--- ground2/scripts/campaign_puzzles.py	2026-12-28 04:15:40.000000000 +0000
++++ two/can/tree/scripts/campaign_puzzles.py	2026-12-28 08:11:49.648571289 +0000
+@@ -114,6 +114,7 @@
+ ECONOMY_PATH = ("src", "shared", "Config", "EconomyConfig.lua")
+ ORDER_PATH = ("src", "server", "Level", "Puzzles", "TowerOrder.lua")
+ DEAL_PATH = ("src", "server", "Round", "Campaign", "TowerPuzzleDeal.lua")
++PIECES_PATH = ("src", "server", "Assets", "ImportedPuzzlePieces.lua")
+ THINGS_PATH = ("src", "server", "Round", "Campaign", "TowerPuzzleThings.lua")
+ 
+ 
+@@ -2576,21 +2577,48 @@
+                     corner = pin + posed(corner, swing)
+                 # The box looks out along the tower's +Z, and its own front is -Z: half a turn about Y.
+                 corners.append((centre.X - corner.X, centre.Y + corner.Y, centre.Z - corner.Z))
+-            low, high = [min(axis) for axis in zip(*corners)], [max(axis) for axis in zip(*corners)]
+-            for row in rows:
+-                size, c = row["size"] * 0.5, row["centre"]
+-                if row["clear"]:
+-                    continue
+-                inset = 0.01  # it may rest against the housing, as its lugs and its flange do
+-                into = (
+-                    low[0] + inset < c.X + size.X
+-                    and high[0] - inset > c.X - size.X
+-                    and low[1] + inset < c.Y + size.Y
+-                    and high[1] - inset > c.Y - size.Y
+-                    and low[2] + inset < c.Z + size.Z
+-                    and high[2] - inset > c.Z - size.Z
+-                )
+-                check(not into, f"the junction box's {match.group(1)} goes into the built-in tower's {row['name']}")
++            clear_of_tower(rows, match.group(1), corners)
++    meshes_on_tower_checks(rows, centre)
++
++
++def clear_of_tower(rows, name, corners):
++    """The box round `corners` goes into no part of the tower."""
++    low, high = [min(axis) for axis in zip(*corners)], [max(axis) for axis in zip(*corners)]
++    for row in rows:
++        size, c = row["size"] * 0.5, row["centre"]
++        if row["clear"]:
++            continue
++        inset = 0.01  # it may rest against the housing, as its lugs and its flange do
++        into = (
++            low[0] + inset < c.X + size.X
++            and high[0] - inset > c.X - size.X
++            and low[1] + inset < c.Y + size.Y
++            and high[1] - inset > c.Y - size.Y
++            and low[2] + inset < c.Z + size.Z
++            and high[2] - inset > c.Z - size.Z
++        )
++        check(not into, f"the junction box's {name} goes into the built-in tower's {row['name']}")
++
++
++# A piece of ImportedPuzzlePieces: its name, its middle, its size and where its thing's 0, 0, 0 lies.
++PIECE_ROW = re.compile(r"^\t(PZ_Box\w*) = \{\s*" + r"\s*".join(rf"{k} = V\((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\)," for k in ("center", "size", "origin")), re.M)
++# Those of them that hang on the tower's face with the Panel on the box's -X side, as the rows are drawn.
++ON_FACE = ("PZ_Box", "PZ_BoxSigns", "PZ_BoxDoorR", "PZ_BoxPapersR", "PZ_BoxPipeL")
++
++
++def meshes_on_tower_checks(rows, centre):
++    """The same of the box out of Blender: every piece by the box round it."""
++    pieces = {match.group(1): [float(v) for v in match.groups()[1:]] for match in PIECE_ROW.finditer(luau.read(*PIECES_PATH))}
++    for name in ON_FACE:
++        if not check(name in pieces, f"ImportedPuzzlePieces has no {name}; models/pack_puzzle.py writes it"):
++            continue
++        c, size, origin = (pieces[name][i : i + 3] for i in (0, 3, 6))
++        at = [a - b for a, b in zip(c, origin)]
++        corners = [
++            (centre.X - (at[0] + i * size[0] / 2), centre.Y + at[1] + j * size[1] / 2, centre.Z - (at[2] + k * size[2] / 2))
++            for i, j, k in itertools.product((-1, 1), repeat=3)
++        ]
++        clear_of_tower(rows, name, corners)
+ 
+ 
+ def junction_checks():
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/scripts/imports.py two/can/tree/scripts/imports.py
 --- ground2/scripts/imports.py	2026-12-28 04:15:40.000000000 +0000
 +++ two/can/tree/scripts/imports.py	2026-12-28 06:22:23.569473341 +0000
