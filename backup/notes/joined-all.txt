@@ -1,3 +1,5 @@
+0da04e2 the Crossbow has no trigger to buy; LOADOUT is the one word for the three sets of gear; PICK A TAPE
+889a6fe last look, the screens: lists scroll to what they mean, one shot's rate, the arrow for BACK, words
 70589da tests: an evening's last round is asked for again after a Campaign's wipe
 2a3e56d last look, the hands: a friend's lever and bow, however late their pieces come
 8229aff last look, the server: sides of VERSUS, a late special, a rescue after the end

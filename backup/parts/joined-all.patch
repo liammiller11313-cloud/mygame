@@ -4174,6 +4174,19 @@ index 0000000..8f41d63
 +end
 +
 +return AwardLamp
+diff --git a/src/client/UI/BackpackController.lua b/src/client/UI/BackpackController.lua
+index 57c0df3..9942ecd 100644
+--- a/src/client/UI/BackpackController.lua
++++ b/src/client/UI/BackpackController.lua
+@@ -350,7 +350,7 @@ local function detailFor(itemId: string): string
+ 		table.insert(parts, string.format("%d RND MAG", definition.magSize))
+ 	end
+ 	if definition.rpm > 0 and definition.slot ~= SLOT.Melee then
+-		table.insert(parts, string.format("%d RPM", math.floor(definition.rpm + 0.5)))
++		table.insert(parts, string.format("%d RPM", math.floor(GunBuild.rate(definition) + 0.5)))
+ 	end
+ 	return table.concat(parts, " · ")
+ end
 diff --git a/src/client/UI/BadgeCard.lua b/src/client/UI/BadgeCard.lua
 index dc1a0bd..b84a241 100644
 --- a/src/client/UI/BadgeCard.lua
@@ -8037,7 +8050,7 @@ index 3a52d95..5a4636c 100644
  			table.insert(self.under, square)
  			table.insert(item.stays, {
 diff --git a/src/client/UI/Gunsmith/Glass.lua b/src/client/UI/Gunsmith/Glass.lua
-index b09e78f..7a81ab5 100644
+index b09e78f..44ae9d4 100644
 --- a/src/client/UI/Gunsmith/Glass.lua
 +++ b/src/client/UI/Gunsmith/Glass.lua
 @@ -187,6 +187,15 @@ local function hands(self, trove: any, on: any)
@@ -8072,6 +8085,15 @@ index b09e78f..7a81ab5 100644
  		self.hooks[index] = { button = button, tag = tag, outline = nil, drawn = "" }
  	end
  end
+@@ -302,7 +313,7 @@ local function buildWords(self)
+ 	words.Size = UDim2.new(1, -16, 1, -14)
+ 	words.Position = UDim2.fromOffset(8, 12)
+ 	words.TextWrapped = true
+-	words.Text = "TAP A TAPE.\nTAKE A PART OUT OF THE DRAWER.\nMAKE IT YOURS."
++	words.Text = "PICK A TAPE.\nTAKE A PART OUT OF THE DRAWER.\nMAKE IT YOURS."
+ 	local held = Widgets.frame(paper, "Tape", SMITH.Tape, 0.15)
+ 	held.AnchorPoint = Vector2.new(0.5, 0.5)
+ 	held.Position = UDim2.fromScale(0.5, 0)
 @@ -327,7 +338,8 @@ end
  --[[ `on` is what is done with a press: back(), look(), board(), step(by), page(by), place(name), item(index),
       grab(index) -> boolean, drag(index, at), drop(index, at), gun(index), main(), typed(text),
@@ -8179,18 +8201,29 @@ index 0ce99f9..2b6e51c 100644
  		Pieces.put(charm, bench * CFrame.new(-1.6 + (index - 1) * 0.36, 0.42, -2.08))
  	end
 diff --git a/src/client/UI/Gunsmith/Sheet.lua b/src/client/UI/Gunsmith/Sheet.lua
-index f4deff3..c2838e0 100644
+index f4deff3..0abe2bf 100644
 --- a/src/client/UI/Gunsmith/Sheet.lua
 +++ b/src/client/UI/Gunsmith/Sheet.lua
-@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+@@ -16,7 +16,9 @@
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
  
  local Shared = ReplicatedStorage:WaitForChild("Shared")
++local GunBuild = require(Shared.Util.GunBuild)
  local GunsmithConfig = require(Shared.Config.GunsmithConfig)
 +local NewGuns = require(Shared.Util.NewGuns)
  local WeaponConfig = require(Shared.Config.WeaponConfig)
  
  local Sheet = {}
-@@ -120,17 +121,18 @@ local KINDS: { Kind } = {
+@@ -59,7 +61,7 @@ local KINDS: { Kind } = {
+ 	{
+ 		word = "FIRE RATE",
+ 		read = function(gun)
+-			return gun.rpm
++			return GunBuild.rate(gun)
+ 		end,
+ 		say = whole,
+ 	},
+@@ -120,17 +122,18 @@ local KINDS: { Kind } = {
  }
  Sheet.Rows = #KINDS
  
@@ -8212,7 +8245,7 @@ index f4deff3..c2838e0 100644
  		local gun = WeaponConfig.get(weaponId)
  		if gun then
  			for index, kind in KINDS do
-@@ -146,7 +148,7 @@ local function endsOf(): { { number } }
+@@ -146,7 +149,7 @@ local function endsOf(): { { number } }
  		pair[1] -= room
  		pair[2] += room
  	end
@@ -9347,7 +9380,7 @@ index 3463cad..da3d489 100644
  				}
  			end
 diff --git a/src/client/UI/Inventory/Grid.lua b/src/client/UI/Inventory/Grid.lua
-index b0a6dea..11a2887 100644
+index b0a6dea..ea26f22 100644
 --- a/src/client/UI/Inventory/Grid.lua
 +++ b/src/client/UI/Inventory/Grid.lua
 @@ -60,6 +60,8 @@ export type Maker = {
@@ -9374,6 +9407,15 @@ index b0a6dea..11a2887 100644
  		tile.flag = flag
  	end
  	if tile.flag then
+@@ -456,7 +460,7 @@ function Grid.reveal(self: any, key: string)
+ 	local at = self.list.CanvasPosition.Y
+ 	local most = math.max(self.list.CanvasSize.Y.Offset - self.tall, 0)
+ 	local low, high = tile.top + tile.tall + 8 - self.tall, math.max(tile.top - 34, 0)
+-	self.list.CanvasPosition = Vector2.new(0, math.clamp(math.clamp(at, low, math.max(high, low)), 0, most))
++	self.list.CanvasPosition = Vector2.new(0, ScaleLayer.scroll(at, low, high, most))
+ end
+ 
+ --[[ Something that has just come: its tile lights up and goes back. A color and not a movement, but under Reduce
 diff --git a/src/client/UI/Inventory/Note.lua b/src/client/UI/Inventory/Note.lua
 index 1da0c87..4ca6980 100644
 --- a/src/client/UI/Inventory/Note.lua
@@ -9434,7 +9476,7 @@ index 1da0c87..4ca6980 100644
  	self.title.Position = UDim2.fromOffset(14, 7)
  	self.title.Size = UDim2.fromOffset(across - 104, 18)
 diff --git a/src/client/UI/Inventory/Own.lua b/src/client/UI/Inventory/Own.lua
-index 20357f4..2d7aaae 100644
+index 20357f4..25354a3 100644
 --- a/src/client/UI/Inventory/Own.lua
 +++ b/src/client/UI/Inventory/Own.lua
 @@ -48,6 +48,7 @@ local Signal = require(Shared.Util.Signal)
@@ -9476,7 +9518,34 @@ index 20357f4..2d7aaae 100644
  -- ── which parts are on ──────────────────────────────────────────────────────
  
  function Own.badgeConfig(): any
-@@ -285,10 +262,11 @@ local function looksOwned(): { [string]: boolean }
+@@ -214,6 +191,7 @@ function Own.weapons(): ({ any }, number, number)
+ 	local owned = ownedWeapons()
+ 	local groups, have, total = {}, 0, 0
+ 	local packs: { [string]: any } = {}
++	local passStore = Registry.find("PassController")
+ 	for _, pass in PassConfig.Passes do
+ 		local group = { id = pass.id, title = pass.displayName, pack = true, things = {} }
+ 		packs[pass.id] = group
+@@ -223,12 +201,16 @@ function Own.weapons(): ({ any }, number, number)
+ 		local group = { id = each.slot, title = each.title, things = {} }
+ 		table.insert(groups, group)
+ 		for _, id in LoadoutConfig.candidates(each.slot, owned) do
+-			total += 1
++			local pass = PassConfig.forWeapon(id)
+ 			if not owned[id] then
++				-- The rest is in the SHOP, and what came with a pass that is off sale is not.
++				if not (pass and passStore) or passStore:isOffered(pass.id) then
++					total += 1
++				end
+ 				continue
+ 			end
++			total += 1
+ 			have += 1
+-			local pass = PassConfig.forWeapon(id)
+ 			local definition: any = WeaponConfig.get(id)
+ 			local gun = SmithStore:gun(id)
+ 			table.insert(if pass then packs[pass.id].things else group.things, {
+@@ -285,10 +267,11 @@ local function looksOwned(): { [string]: boolean }
  	return tableOf(tableOf(ask("ProfileController", "getLooks")).owned)
  end
  
@@ -9489,7 +9558,7 @@ index 20357f4..2d7aaae 100644
  	Badges = PA.WornBadges,
  	Callsign = PA.Callsign,
  	Accent = PA.Accent,
-@@ -332,6 +310,9 @@ local function look(entry: LookConfig.Look, owned: { [string]: boolean }, lifeti
+@@ -332,6 +315,9 @@ local function look(entry: LookConfig.Look, owned: { [string]: boolean }, lifeti
  		-- How far one has come with one that is earned and not sold.
  		done = if earn then math.min(tonumber(lifetime[earn.stat]) or 0, earn.count) else nil,
  		of = if earn then earn.count else nil,
@@ -9499,7 +9568,7 @@ index 20357f4..2d7aaae 100644
  	}
  end
  
-@@ -341,7 +322,9 @@ function Own.cards(): { any }
+@@ -341,7 +327,9 @@ function Own.cards(): { any }
  		{ { key = "", id = "", kind = "Card", name = "PLAIN", have = true, level = 0, price = 0 } }
  	local owned, lifetime = looksOwned(), Own.lifetime()
  	for _, entry in LookConfig.byKind("Card") do
@@ -9510,7 +9579,7 @@ index 20357f4..2d7aaae 100644
  	end
  	return out
  end
-@@ -356,12 +339,18 @@ local function benchThings(kind: string, order: { string }, all: any): { any }
+@@ -356,12 +344,18 @@ local function benchThings(kind: string, order: { string }, all: any): { any }
  	local out = {}
  	for _, id in order do
  		local entry = all[id]
@@ -9530,7 +9599,7 @@ index 20357f4..2d7aaae 100644
  			level = entry.level,
  			price = entry.price,
  			entry = entry,
-@@ -377,12 +366,25 @@ function Own.shelves(): { any }
+@@ -377,12 +371,25 @@ function Own.shelves(): { any }
  		shelfOf("Charm", "CHARMS", benchThings("Charm", GunsmithConfig.CharmOrder, GunsmithConfig.Charms)),
  	}
  	local lifetime = Own.lifetime()
@@ -9560,7 +9629,7 @@ index 20357f4..2d7aaae 100644
  	end
  	local tier = ask("ProgressionController", "getPassTier") or 0
  	-- (Whose game it is has all of these without earning them, as the server has it.)
-@@ -411,6 +413,8 @@ function Own.shelves(): { any }
+@@ -411,6 +418,8 @@ function Own.shelves(): { any }
  			of = title.at,
  		})
  	end
@@ -9569,7 +9638,7 @@ index 20357f4..2d7aaae 100644
  	table.insert(shelves, shelfOf("Callsign", "CALLSIGNS", callsigns))
  	table.insert(shelves, shelfOf("Accent", "ACCENTS", accents))
  	return shelves
-@@ -642,9 +646,11 @@ local function onProfile()
+@@ -642,9 +651,11 @@ local function onProfile()
  		if LookConfig.Enabled then
  			compare("Cards", "Cards", keysOf(Own.cards()))
  			local owned, colors = looksOwned(), {}
@@ -9584,7 +9653,7 @@ index 20357f4..2d7aaae 100644
  				end
  			end
  			compare("Colors", "Cosmetics", colors)
-@@ -685,8 +691,11 @@ local function onProgress()
+@@ -685,8 +696,11 @@ local function onProgress()
  		local list = {}
  		for _, shelf in Own.shelves() do
  			if shelf.id == "Callsign" or shelf.id == "Accent" then
@@ -9712,6 +9781,68 @@ index 7a13103..5db7320 100644
  -- How far one has come with something that is earned.
  function Store.progress(thing: any): string
  	return string.format("%s OF %s", Store.commas(thing.done or 0), Store.commas(thing.of or 1))
+diff --git a/src/client/UI/Inventory/Weapons.lua b/src/client/UI/Inventory/Weapons.lua
+index b73f0b0..00689b3 100644
+--- a/src/client/UI/Inventory/Weapons.lua
++++ b/src/client/UI/Inventory/Weapons.lua
+@@ -36,14 +36,14 @@ local PAGE = "Weapons"
+ -- The board behind the gun: most of them are black, and black on dark is a hole.
+ local BOARD = Color3.fromRGB(196, 184, 152)
+ 
+--- "KIT 1", "KIT 1 AND 3", "KIT 1, 2 AND 3".
++-- "LOADOUT 1", "LOADOUT 1 AND 3", "LOADOUT 1, 2 AND 3": the word of the page they are on, and of this menu.
+ local function kitsText(kits: { number }): string
+ 	if #kits == 0 then
+ 		return ""
+ 	elseif #kits == 1 then
+-		return "KIT " .. kits[1]
++		return "LOADOUT " .. kits[1]
+ 	end
+-	return "KIT " .. table.concat(kits, ", ", 1, #kits - 1) .. " AND " .. kits[#kits]
++	return "LOADOUT " .. table.concat(kits, ", ", 1, #kits - 1) .. " AND " .. kits[#kits]
+ end
+ 
+ -- ── a tile ──────────────────────────────────────────────────────────────────
+@@ -107,7 +107,12 @@ local MAKER = {
+ 		elseif not thing.level then
+ 			table.insert(words, thing.class)
+ 		end
+-		tile.line.Text = table.concat(words, "  ·  ")
++		local line = table.concat(words, "  ·  ")
++		if #words > 1 and ShopTag.width(line, 13, FONT.Body) * 1.05 > across - 16 then
++			-- (Its level stands on the strip as well, the loadouts nowhere else.)
++			line = words[#words]
++		end
++		tile.line.Text = line
+ 		tile.line.Position = UDim2.fromOffset(8, tall - foot + 21)
+ 		tile.line.Size = UDim2.fromOffset(across - 16, 16)
+ 		tile.line.TextColor3 = if #thing.kits > 0 then SMITH.Better:Lerp(SMITH.Ink, 0.35) else SMITH.InkSoft
+@@ -232,20 +237,20 @@ function Weapons.new(host: Instance, trove: any, context: any)
+ 			for index = 1, LoadoutConfig.MaxLoadouts do
+ 				local inside = table.find(thing.kits, index) ~= nil
+ 				table.insert(acts, {
+-					word = "KIT " .. index,
+-					line = if inside then "it is in" else "put it in",
++					word = if inside then "IT IS IN" else "PUT IN",
++					line = "loadout " .. index,
+ 					look = if inside then "open" else "plain",
+ 					press = function()
+ 						if inside then
+-							leaf:say("IT IS IN KIT " .. index .. " ALREADY.", true)
++							leaf:say("IT IS IN LOADOUT " .. index .. " ALREADY.", true)
+ 						elseif Own.putInKit(index, thing.slot, thing.id) then
+ 							UiSound.play(AudioConfig.UI.MeleeDraw)
+ 							leaf:say(
+-								string.format("YOU START WITH IT WHENEVER YOU TAKE KIT %d.", index),
++								string.format("YOU START WITH IT WHENEVER YOU TAKE LOADOUT %d.", index),
+ 								true
+ 							)
+ 						else
+-							leaf:say("YOUR KITS ARE STILL LOADING.")
++							leaf:say("YOUR LOADOUTS ARE STILL LOADING.")
+ 						end
+ 					end,
+ 				})
 diff --git a/src/client/UI/InventoryController.lua b/src/client/UI/InventoryController.lua
 index 67d00f8..c75bc5c 100644
 --- a/src/client/UI/InventoryController.lua
@@ -10587,7 +10718,7 @@ index b7883db..a90d26c 100644
  		end
  	end)
 diff --git a/src/client/UI/LoadoutController.lua b/src/client/UI/LoadoutController.lua
-index 1c05333..ac9ff35 100644
+index 1c05333..688493c 100644
 --- a/src/client/UI/LoadoutController.lua
 +++ b/src/client/UI/LoadoutController.lua
 @@ -467,6 +467,11 @@ local function refreshCards()
@@ -10602,6 +10733,15 @@ index 1c05333..ac9ff35 100644
  	end
  
  	local isActive = state.editing == active
+@@ -526,7 +531,7 @@ local function refreshSlots()
+ 					"%s · %d DMG · %d RPM",
+ 					string.upper(definition.class),
+ 					definition.damage,
+-					math.floor(definition.rpm + 0.5)
++					math.floor(GunBuild.rate(definition) + 0.5)
+ 				)
+ 				else ""
+ 		end
 @@ -689,7 +694,9 @@ local function buildPickRow(slot: string, weaponId: string, index: number)
  		status.Text = if current then "EQUIPPED" elseif pass then "YOUR PACK" else ""
  		status.TextColor3 = if current then COLOR.Accent else COLOR.TextDim
@@ -14776,6 +14916,29 @@ index 7787cd0..470d93f 100644
  	else
  		top = GuiService:GetGuiInset().Y / scale
  	end
+diff --git a/src/client/UI/ScaleLayer.lua b/src/client/UI/ScaleLayer.lua
+index baaa440..e96fcf9 100644
+--- a/src/client/UI/ScaleLayer.lua
++++ b/src/client/UI/ScaleLayer.lua
+@@ -113,4 +113,18 @@ function ScaleLayer.getFactor(): number
+ 	return UITheme.scaleFor(currentHeight())
+ end
+ 
++--[[ How far a list in a layer has to be scrolled from `at` so that what is wanted is in sight: `low` is the least that
++     brings its foot in, `high` the most that keeps its head, both in the list's own pixels, and `most` its end. Roblox
++     does not say whether CanvasPosition is counted in those or in the pixels of the glass, so what comes out is right
++     by both counts where there is room for that, and by the glass's where there is not. ]]
++function ScaleLayer.scroll(at: number, low: number, high: number, most: number): number
++	local factor = ScaleLayer.getFactor()
++	high = math.max(high, low)
++	local first, last = math.max(low, low * factor), math.min(high, high * factor)
++	if first > last then
++		first, last = low * factor, high * factor
++	end
++	return math.clamp(math.clamp(at, first, last), 0, most * math.max(factor, 1))
++end
++
+ return ScaleLayer
 diff --git a/src/client/UI/Season/GiftCard.lua b/src/client/UI/Season/GiftCard.lua
 new file mode 100644
 index 0000000..ee99b33
@@ -19881,18 +20044,29 @@ index e95b100..3a2e988 100644
  	local resetLabel = Widgets.label(reset, "Label", FONT.Body, TEXT.Small, COLOR.TextDim)
  	resetLabel.Size = UDim2.fromScale(1, 1)
 diff --git a/src/client/UI/ShopController.lua b/src/client/UI/ShopController.lua
-index 76c3180..6c33c27 100644
+index 76c3180..fe5fcd1 100644
 --- a/src/client/UI/ShopController.lua
 +++ b/src/client/UI/ShopController.lua
-@@ -93,6 +93,7 @@ local Enums = require(Shared.Enums)
+@@ -92,7 +92,9 @@ local AudioConfig = require(Shared.Config.AudioConfig)
+ local Enums = require(Shared.Enums)
  local EconomyConfig = require(Shared.Config.EconomyConfig)
  local GameModeConfig = require(Shared.Config.GameModeConfig)
++local GunBuild = require(Shared.Util.GunBuild)
  local GunsmithConfig = require(Shared.Config.GunsmithConfig)
 +local NewGuns = require(Shared.Util.NewGuns)
  local PassConfig = require(Shared.Config.PassConfig)
  local Registry = require(Shared.Util.Registry)
  local Remotes = require(Shared.Net.Remotes)
-@@ -305,7 +306,7 @@ local function extremesOf(stats: any, wantMelee: boolean): { [string]: { min: nu
+@@ -289,6 +291,8 @@ local function statValue(definition: any, key: string): number?
+ 		if perShell > 0 and magSize > 0 then
+ 			return magSize * perShell + value
+ 		end
++	elseif key == "rpm" then
++		return GunBuild.rate(definition)
+ 	elseif key == "damage" and not isMelee(definition) then
+ 		local pellets = tonumber(definition.pellets) or 1
+ 		-- And the blast, which is the weapon where there is one: an RPG-7 said it did 60.
+@@ -305,7 +309,7 @@ local function extremesOf(stats: any, wantMelee: boolean): { [string]: { min: nu
  	--[[ Over what the shop SELLS, not every weapon in the game. Vault specials
  	     and pass-only classics set ranges nothing for sale approaches, and the
  	     hardest-hitting gun on the shelf drew two thirds of DAMAGE. ]]
@@ -19901,7 +20075,7 @@ index 76c3180..6c33c27 100644
  		local definition = if entry.soon then nil else WeaponConfig.get(entry.id)
  		--[[ Neither family. A weapon that sets a range nothing else can approach
  		     is a weapon that has redefined the scale for everybody else. ]]
-@@ -329,14 +330,18 @@ local function extremesOf(stats: any, wantMelee: boolean): { [string]: { min: nu
+@@ -329,14 +333,18 @@ local function extremesOf(stats: any, wantMelee: boolean): { [string]: { min: nu
  	return out
  end
  
@@ -19922,7 +20096,7 @@ index 76c3180..6c33c27 100644
  	if typeof(value) ~= "number" or not range or range.max <= range.min then
  		return 0
  	end
-@@ -375,6 +380,27 @@ local function passes(): any
+@@ -375,6 +383,27 @@ local function passes(): any
  	return Registry.find("PassController")
  end
  
@@ -19950,7 +20124,7 @@ index 76c3180..6c33c27 100644
  --[[ The PassConfig entry `state.selected` names, or nil for a weapon. One
       lookup, so nothing else in the file has to know that the two catalogues
       share an id space by not overlapping. ]]
-@@ -402,7 +428,7 @@ local function passStatus(pass: any): (string, Color3, boolean)
+@@ -402,7 +431,7 @@ local function passStatus(pass: any): (string, Color3, boolean)
  	if not store:isKnown(pass.id) then
  		return "CHECKING…", COLOR.TextDim, false
  	end
@@ -19959,7 +20133,7 @@ index 76c3180..6c33c27 100644
  end
  
  --[[ The name to print for a catalogue entry: the weapon's own if it is real,
-@@ -687,8 +713,9 @@ local function refreshPrice()
+@@ -687,8 +716,9 @@ local function refreshPrice()
  	local yours = isYours(state.selected)
  	local pass = selectedPass()
  	local price = EconomyConfig.priceOf(state.selected)
@@ -19970,7 +20144,7 @@ index 76c3180..6c33c27 100644
  		elseif price == nil then "SOON"
  		elseif price <= 0 then "FREE"
  		else EconomyConfig.format(price)
-@@ -882,15 +909,31 @@ local function firstPick(entries: { any }): string?
+@@ -882,15 +912,31 @@ local function firstPick(entries: { any }): string?
  	return rack:first()
  end
  
@@ -20005,7 +20179,7 @@ index 76c3180..6c33c27 100644
  	rack:fill(entries)
  	for _, tab in tabs do
  		tab.choose(tab.category == category)
-@@ -1104,6 +1147,9 @@ local function buildTab(category: string, index: number, total: number)
+@@ -1104,6 +1150,9 @@ local function buildTab(category: string, index: number, total: number)
  			renderCategory(category)
  		end
  	end)
@@ -20015,7 +20189,7 @@ index 76c3180..6c33c27 100644
  	table.insert(tabs, tab)
  end
  
-@@ -1231,9 +1277,11 @@ local function build()
+@@ -1231,9 +1280,11 @@ local function build()
  	ui.title.Text = "SHOP"
  
  	ui.close = Widgets.button(front, "Close")
@@ -20030,7 +20204,7 @@ index 76c3180..6c33c27 100644
  	Widgets.outlineHover(trove, ui.close, closeEdge)
  	ui.closeLabel = Widgets.label(ui.close, "Label", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
  	ui.closeLabel.Size = UDim2.fromScale(1, 1)
-@@ -1294,7 +1342,7 @@ local function layout()
+@@ -1294,7 +1345,7 @@ local function layout()
  	if wide <= 0 or tall <= 0 then
  		return
  	end
@@ -20039,7 +20213,7 @@ index 76c3180..6c33c27 100644
  	local compact = tall < SHOP.Compact
  	ui.compact = compact
  	local side = math.max(if compact then 12 else math.clamp(wide * 0.022, 20, 40), insets.titleSafeX)
-@@ -1302,8 +1350,8 @@ local function layout()
+@@ -1302,8 +1353,8 @@ local function layout()
  	local right = wide - side
  
  	-- ── the top ──
@@ -20050,7 +20224,7 @@ index 76c3180..6c33c27 100644
  	local header = math.max(if compact then 64 else 84, bar + 4)
  	local titleSize = if compact then 32 else 46
  	ui.title.TextSize = titleSize
-@@ -1313,6 +1361,7 @@ local function layout()
+@@ -1313,6 +1364,7 @@ local function layout()
  	local closeWide, closeTall = if compact then 88 else 108, if compact then 48 else 46
  	ui.close.Position = UDim2.fromOffset(right - closeWide, (header - closeTall) * 0.5)
  	ui.close.Size = UDim2.fromOffset(closeWide, closeTall)
@@ -20058,7 +20232,7 @@ index 76c3180..6c33c27 100644
  	local moneyRight = right - closeWide - (if compact then 14 else 26)
  	local money = if compact then 28 else 42
  	ui.balance.TextSize = money
-@@ -1458,8 +1507,8 @@ local function refreshClose()
+@@ -1458,8 +1510,8 @@ local function refreshClose()
  	local waiting = Covering.voteWaiting()
  	ui.closeLabel.Text = if waiting then "VOTE NOW" else "CLOSE"
  	ui.closeLabel.TextColor3 = if waiting then COLOR.Background else COLOR.TextPrimary
@@ -20069,7 +20243,7 @@ index 76c3180..6c33c27 100644
  end
  
  -- ── public API ──────────────────────────────────────────────────────────────
-@@ -1527,6 +1576,8 @@ function ShopController:open(category: string?, itemId: string?)
+@@ -1527,6 +1579,8 @@ function ShopController:open(category: string?, itemId: string?)
  		     somehow already up would silently ignore the request. ]]
  		renderCategory(state.category)
  		focusItem()
@@ -20078,7 +20252,7 @@ index 76c3180..6c33c27 100644
  		return
  	end
  	state.open = true
-@@ -1666,6 +1717,19 @@ function ShopController:start()
+@@ -1666,6 +1720,19 @@ function ShopController:start()
  				UiSound.play(AudioConfig.UI.WaveCleared)
  				showMessage("PURCHASED", COLOR.Accent)
  			end
@@ -20098,7 +20272,7 @@ index 76c3180..6c33c27 100644
  			refresh()
  			--[[ The pass on show just became theirs: the same tag torn off and the
  			     same stamp a gun gets. No roll, because Robux never touch the
-@@ -1745,7 +1809,7 @@ function ShopController:start()
+@@ -1745,7 +1812,7 @@ function ShopController:start()
  	end))
  	trove:add(TabKeys.on(gui, ui.tabs, function(step: number)
  		UiSound.play(AudioConfig.UI.MenuHover)
@@ -20107,6 +20281,19 @@ index 76c3180..6c33c27 100644
  		return rack:buttonOf(state.selected)
  	end))
  end
+diff --git a/src/client/UI/ShopRack.lua b/src/client/UI/ShopRack.lua
+index 90b7c04..700e3f7 100644
+--- a/src/client/UI/ShopRack.lua
++++ b/src/client/UI/ShopRack.lua
+@@ -535,7 +535,7 @@ function ShopRack.reveal(self: any, id: string)
+ 	local most = math.max(self.list.CanvasSize.Y.Offset - self.height, 0)
+ 	local peek = self.cellHeight * 0.4
+ 	local low, high = cell.top + self.cellHeight + peek - self.height, cell.top - peek
+-	self.list.CanvasPosition = Vector2.new(0, math.clamp(math.clamp(at, low, math.max(high, low)), 0, most))
++	self.list.CanvasPosition = Vector2.new(0, ScaleLayer.scroll(at, low, high, most))
+ end
+ 
+ -- The button of `id`, or the first one there is.
 diff --git a/src/client/UI/SidePoster.lua b/src/client/UI/SidePoster.lua
 new file mode 100644
 index 0000000..66e217c
@@ -21610,7 +21797,7 @@ index 5f2d738..b785d0a 100644
  	return math.clamp(alpha, 0, MAX)
  end
 diff --git a/src/client/UI/TouchController.lua b/src/client/UI/TouchController.lua
-index be14dcc..413a956 100644
+index be14dcc..2292d7d 100644
 --- a/src/client/UI/TouchController.lua
 +++ b/src/client/UI/TouchController.lua
 @@ -210,9 +210,13 @@ local DOES: { [string]: string } = {
@@ -21649,6 +21836,15 @@ index be14dcc..413a956 100644
  
  		--[[ Dead and watching a teammate, FIRE and AIM are the spectate
  		     camera's next and back (SpectateController), and each shows an
+@@ -1446,7 +1458,7 @@ local function refreshState()
+ 				running
+ 			)
+ 			idle = item ~= nil and running == nil and uses ~= nil and not uses:would(activeSlot)
+-		elseif entry.action == "Aim" then
++		elseif entry.action == "Aim" and not arrow then
+ 			showGlyph(entry, PadGlyph.forAction(entry.action))
+ 		end
+ 		if not slot then
 @@ -1462,7 +1474,7 @@ local function refreshState()
  		if entry.action == "Crouch" then
  			showGlyph(entry, if slides then "Slide" else PadGlyph.forAction(entry.action))
@@ -38753,7 +38949,7 @@ index ce3c812..eb4418a 100644
  
  for _, seats in GunSeats do
 diff --git a/src/shared/Config/GunsmithConfig.lua b/src/shared/Config/GunsmithConfig.lua
-index 0fe07d4..188b6fc 100644
+index 0fe07d4..3da6b22 100644
 --- a/src/shared/Config/GunsmithConfig.lua
 +++ b/src/shared/Config/GunsmithConfig.lua
 @@ -90,6 +90,8 @@ export type Charm = {
@@ -38765,16 +38961,17 @@ index 0fe07d4..188b6fc 100644
  local GunsmithConfig = {}
  
  -- The places on a gun, in the order the tapes are read in: from what one looks through to what is inside.
-@@ -621,6 +623,8 @@ GunsmithConfig.Guns = table.freeze({
+@@ -621,6 +623,9 @@ GunsmithConfig.Guns = table.freeze({
  	},
  	M1AEBR = { Sight = FAR_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = MAGS, Stock = STOCKS, Action = PULL },
  	M24 = { Muzzle = MUZZLES, Stock = STOCKS, Action = PULL }, -- its scope stays
 +	LeverAction = { Stock = STOCKS, Action = PULL }, -- the tube ends at the muzzle
-+	Crossbow = { Sight = FAR_SIGHTS, Stock = STOCKS, Action = PULL }, -- nothing to screw anything onto, and nothing to quieten
++	-- (Nothing to screw anything onto, nothing to quieten, and no trigger: drawing it is what takes the time.)
++	Crossbow = { Sight = FAR_SIGHTS, Stock = STOCKS },
  	-- submachine guns
  	UMP45 = { Sight = ALL_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = MAGS, Action = AUTO }, -- its stock is folded
  	AKS74U = { Sight = ALL_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = MAGS, Stock = PAD, Action = AUTO },
-@@ -634,6 +638,8 @@ GunsmithConfig.Guns = table.freeze({
+@@ -634,6 +639,8 @@ GunsmithConfig.Guns = table.freeze({
  	},
  	MP7A1 = { Sight = ALL_SIGHTS, Muzzle = MUZZLES, Grip = LAMPS, Mag = MAGS, Stock = PAD, Action = AUTO }, -- its own grip folds down
  	PPSh41 = { Mag = LOOP, Stock = STOCKS, Action = AUTO },
@@ -38783,7 +38980,7 @@ index 0fe07d4..188b6fc 100644
  	-- light machine guns: a sight on one rides on the lid
  	M249 = { Sight = NEAR_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = LOOP, Stock = PAD, Action = AUTO },
  	M60E4 = { Sight = NEAR_SIGHTS, Muzzle = MUZZLES, Grip = GRIPS, Mag = LOOP, Stock = PAD, Action = AUTO },
-@@ -662,12 +668,31 @@ GunsmithConfig.Guns = table.freeze({
+@@ -662,12 +669,31 @@ GunsmithConfig.Guns = table.freeze({
  	M9 = { Sight = ONE_DOT, Muzzle = PISTOL_MUZZLES, Mag = MAGS, Action = PULL },
  	Glock18 = { Sight = ONE_DOT, Muzzle = PISTOL_MUZZLES, Grip = LAMPS, Mag = MAGS, Action = AUTO },
  	Magnum357 = { Sight = ONE_DOT, Muzzle = table.freeze({ "Comp" }), Action = PULL },
@@ -38815,7 +39012,7 @@ index 0fe07d4..188b6fc 100644
  -- ── the level of a gun ──────────────────────────────────────────────────────
  
  GunsmithConfig.MaxLevel = 20
-@@ -779,12 +804,12 @@ end
+@@ -779,12 +805,12 @@ end
  
  -- Whether this gun lies on the bench at all.
  function GunsmithConfig.takes(weaponId: any): boolean
@@ -38830,7 +39027,7 @@ index 0fe07d4..188b6fc 100644
  	if not places then
  		return false
  	end
-@@ -799,9 +824,10 @@ function GunsmithConfig.fits(weaponId: string, id: string): boolean
+@@ -799,9 +825,10 @@ function GunsmithConfig.fits(weaponId: string, id: string): boolean
  	return list ~= nil and table.find(list, id) ~= nil
  end
  
@@ -38843,7 +39040,7 @@ index 0fe07d4..188b6fc 100644
  	if not places then
  		return
  	end
-@@ -811,10 +837,14 @@ local function eachFor(weaponId: string, look: (id: string, level: number) -> ()
+@@ -811,10 +838,14 @@ local function eachFor(weaponId: string, look: (id: string, level: number) -> ()
  		end
  	end
  	for _, id in GunsmithConfig.PaintOrder do
@@ -39591,7 +39788,7 @@ index 8556586..678a845 100644
  SeasonConfig.Weeks = 8
  
 diff --git a/src/shared/Config/SettingsConfig.lua b/src/shared/Config/SettingsConfig.lua
-index 933ccde..22702c0 100644
+index 933ccde..d3bb80d 100644
 --- a/src/shared/Config/SettingsConfig.lua
 +++ b/src/shared/Config/SettingsConfig.lua
 @@ -24,11 +24,16 @@
@@ -39611,6 +39808,15 @@ index 933ccde..22702c0 100644
  
  local SettingsConfig = {}
  
+@@ -114,7 +119,7 @@ SettingsConfig.Definitions = table.freeze({
+ 		kind = "choice",
+ 		options = { "HIGH", "MEDIUM", "LOW" },
+ 		default = "HIGH",
+-		blurb = "How much blood, debris and particle the game draws.",
++		blurb = "How much blood, debris and other effects the game draws.",
+ 	},
+ 	{
+ 		key = "gore",
 @@ -721,6 +726,34 @@ SettingsConfig.Definitions = table.freeze({
  		default = nil,
  		blurb = "Wally shows you the shop, your guns and the modes.",
@@ -40593,6 +40799,26 @@ index 423df66..f8f14d3 100644
  	"BadgeEarned", -- S->C {ids: {string}, before: boolean} — before: done before there were badges, all in one
  
  	-- ── Global leaderboards ─────────────────────────────────────────────────
+diff --git a/src/shared/Util/GunBuild.lua b/src/shared/Util/GunBuild.lua
+index b2b21ac..382cf4e 100644
+--- a/src/shared/Util/GunBuild.lua
++++ b/src/shared/Util/GunBuild.lua
+@@ -224,6 +224,15 @@ local function between(definition: WeaponDefinition): number
+ 	return if byHand(definition) then math.max(own, 1 / CLICKS) else own
+ end
+ 
++--[[ Shots a minute, as a screen says it. A gun with one round in it cannot shoot faster than it is loaded: the
++     Crossbow's own 120 stood over the Lever-Action's 105, and it does forty. ]]
++function GunBuild.rate(definition: WeaponDefinition): number
++	if definition.magSize ~= 1 then
++		return definition.rpm
++	end
++	return math.min(definition.rpm, 60 / math.max(definition.reloadTime + definition.reloadPerShell, 0.01))
++end
++
+ -- Damage a second to one body with the reload counted in, magazine after magazine.
+ function GunBuild.sustained(definition: WeaponDefinition): number
+ 	local shot = definition.damage * definition.pellets
 diff --git a/src/shared/Util/GunPaint.lua b/src/shared/Util/GunPaint.lua
 index e823e27..02de78a 100644
 --- a/src/shared/Util/GunPaint.lua
@@ -83142,10 +83368,10 @@ index 0000000..bc1c636
 +}
 diff --git a/tests/rig/scenarios/newguns_file.luau b/tests/rig/scenarios/newguns_file.luau
 new file mode 100644
-index 0000000..aa5bd4f
+index 0000000..32f41bc
 --- /dev/null
 +++ b/tests/rig/scenarios/newguns_file.luau
-@@ -0,0 +1,293 @@
+@@ -0,0 +1,296 @@
 +--[[
 +	newguns_file — the five guns that are only there once their file is (Shared/Util/NewGuns), on one server after the
 +	other with the same stores: no file, the file, no file again, the file again, and files that are not right.
@@ -83210,7 +83436,10 @@ index 0000000..aa5bd4f
 +			end
 +			look("GunsmithConfig.takes", Smith.takes(id))
 +			look("GunsmithConfig.guns", Smith.guns()[id] ~= nil)
-+			look("GunsmithConfig.fits", Smith.fits(id, "Trigger") or Smith.fits(id, "Spring"))
++			look(
++				"GunsmithConfig.fits",
++				Smith.fits(id, "Trigger") or Smith.fits(id, "Spring") or Smith.fits(id, "ButtPad")
++			)
 +			return found
 +		end
 +		-- Nothing in the place is called after one of them, and nothing says a word of them.
@@ -101223,7 +101452,7 @@ index 0000000..4d8bd12
 +run(1.5)
 +look("down")
 diff --git a/tests/rig/scenes/inventory_act.luau b/tests/rig/scenes/inventory_act.luau
-index 4764d29..8840cc0 100644
+index 4764d29..40c6b74 100644
 --- a/tests/rig/scenes/inventory_act.luau
 +++ b/tests/rig/scenes/inventory_act.luau
 @@ -7,7 +7,8 @@ local B = loadchunk(readfile(CFG.here .. "/inventory_base.luau"), "=inventory_ba
@@ -101272,7 +101501,7 @@ index 4764d29..8840cc0 100644
 +	"AKM goes into kit 2 with the rest of it"
 +)
 +expect(
-+	string.find(text(B.thing(weapons, "AKM"), "Line"), "KIT 2", 1, true) ~= nil,
++	string.find(text(B.thing(weapons, "AKM"), "Line"), "LOADOUT 2", 1, true) ~= nil,
 +	"and says so: %s",
 +	text(B.thing(weapons, "AKM"), "Line")
 +)
@@ -101304,7 +101533,7 @@ index 4764d29..8840cc0 100644
  run(3)
 -expect(not string.find(text(B.thing(weapons, "M9"), "Line"), "KIT 1", 1, true), "what the server never confirms is not claimed for long: %s", text(B.thing(weapons, "M9"), "Line"))
 +expect(
-+	not string.find(text(B.thing(weapons, "M9"), "Line"), "KIT 1", 1, true),
++	not string.find(text(B.thing(weapons, "M9"), "Line"), "LOADOUT 1", 1, true),
 +	"what the server never confirms is not claimed for long: %s",
 +	text(B.thing(weapons, "M9"), "Line")
 +)
@@ -103835,6 +104064,203 @@ index 0000000..5528099
 +for _, line in live.errors() do
 +	expect(false, "the server: %s", line)
 +end
+diff --git a/tests/rig/scenes/last_screens_lists.luau b/tests/rig/scenes/last_screens_lists.luau
+new file mode 100644
+index 0000000..3367a0b
+--- /dev/null
++++ b/tests/rig/scenes/last_screens_lists.luau
+@@ -0,0 +1,126 @@
++--[[
++	last_screens_lists — three things the lists of guns say and show, with the five new ones in them.
++
++	A gun that is asked for, in the shop or in INVENTORY, is whole on the wall with its name and its price, however
++	far down it hangs and however large the screen is: on a computer the CROSSBOW stood under the glass.
++	What is written as FIRE RATE is what the gun does: one with a single round in it does not shoot faster than it is loaded.
++	"The rest is in the SHOP" counts what is in the shop: not four guns of a pass that is off sale (shop=off).
++]]
++
++local GA = require(moduleAt("shared/Net/Attributes")).Game
++local NewGuns = require(moduleAt("shared/Util/NewGuns"))
++local Economy = require(moduleAt("shared/Config/EconomyConfig"))
++local Pass = require(moduleAt("shared/Config/PassConfig")).Passes[1]
++
++workspace:SetAttribute(GA.NewGuns, table.concat(NewGuns.Ids, ","))
++guns()
++local owned = {}
++for _, entry in Economy.Catalogue do
++	owned[entry.id] = entry.id ~= "Crossbow"
++end
++menu({
++	dollars = 30000,
++	owned = owned,
++	passes = { [Pass.id] = { owns = false, known = true } },
++	loadouts = {
++		{ Primary = "M24", Secondary = "Magnum357", Melee = "FireAxe" },
++		{ Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife" },
++		{ Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife" },
++	},
++})
++local Shop, Inventory = Registry.find("ShopController"), Registry.find("InventoryController")
++
++local function whole(screen, id: string, where: string)
++	local list
++	for _, each in screen:GetDescendants() do
++		if each:IsA("ScrollingFrame") and ui.shown(each) then
++			local card = each:FindFirstChild(id, true)
++			for _, tile in each:GetChildren() do
++				if tile:GetAttribute("Key") == id then
++					card = tile
++				end
++			end
++			if card and card:IsA("GuiObject") then
++				list = each
++				local _, y, _, high = absolute(card)
++				local _, top, _, tall = absolute(each)
++				expect(
++					y >= top - 1 and y + high <= top + tall + 1,
++					"%s: %s hangs from %.0f to %.0f and the list goes from %.0f to %.0f",
++					where,
++					id,
++					y,
++					y + high,
++					top,
++					top + tall
++				)
++			end
++		end
++	end
++	expect(list ~= nil, "%s: %s is in a list", where, id)
++end
++
++for _, id in { "Crossbow", "LeverAction", "M24", "P90", "M1AEBR" } do
++	Shop:open("PRIMARY", id)
++	run(1)
++	whole(playerGui.FL_Shop, id, "shop")
++	SHOT("shop_" .. id)
++	Shop:close()
++	run(0.6)
++end
++
++-- ── the fire rate ──
++local function said(gui, text: string): boolean
++	for _, each in gui:GetDescendants() do
++		if each:IsA("TextLabel") and each.Text == text and ui.shown(each) then
++			return true
++		end
++	end
++	return false
++end
++Shop:open("PRIMARY", "Crossbow")
++run(1)
++expect(said(playerGui.FL_Shop, "50"), "the shop: the M24 beside it keeps its own 50")
++expect(said(playerGui.FL_Shop, "40") and not said(playerGui.FL_Shop, "120"), "the shop: FIRE RATE 40")
++Shop:close()
++run(0.6)
++local Bench = Registry.find("GunsmithController")
++Bench:open("Crossbow")
++run(2.5)
++expect(
++	said(playerGui.FL_Gunsmith, "40") and not said(playerGui.FL_Gunsmith, "120"),
++	"the bench: FIRE RATE 40"
++)
++Bench:close()
++run(1.5)
++
++-- ── what is in the shop ──
++Inventory:open("Weapons")
++run(1.2)
++local off = CFG.extra.shop == "off"
++local have, all = 0, 0
++for _, each in playerGui.FL_Inventory:GetDescendants() do
++	if each:IsA("TextLabel") then
++		local a, b = string.match(each.Text, "^(%d+) of (%d+)%. The rest")
++		if a then
++			have, all = tonumber(a) :: number, tonumber(b) :: number
++		end
++	end
++end
++expect(have > 30, "the line under the guns is there (%d of %d)", have, all)
++expect(
++	all - have == (if off then 1 else 5),
++	"%d are still in the shop: the crossbow%s",
++	all - have,
++	if off then "" else " and the four of the pass"
++)
++Inventory:close()
++run(1)
++-- One of them has come: the page is opened on it.
++owned.Crossbow = true
++who({ owned = owned })
++run(1)
++Inventory:open("Weapons")
++run(1.2)
++whole(playerGui.FL_Inventory, "Crossbow", "inventory")
++SHOT("inventory")
+diff --git a/tests/rig/scenes/last_screens_watch.luau b/tests/rig/scenes/last_screens_watch.luau
+new file mode 100644
+index 0000000..57ac2a8
+--- /dev/null
++++ b/tests/rig/scenes/last_screens_watch.luau
+@@ -0,0 +1,35 @@
++--[[
++	last_screens_watch — a dead player who watches the others is told TAP THE ARROWS TO CHANGE, and there are two of them:
++	NEXT where FIRE was and BACK where AIM was. AIM kept its sights and its own word. Up again it is AIM.
++]]
++if not DEVICE.touch then
++	expect(true, "a screen for fingers only")
++	return
++end
++menu()
++round({ wave = 6, mates = 3 })
++
++local function reads(word: string): boolean
++	for _, label in playerGui.FL_Touch:GetDescendants() do
++		if label:IsA("TextLabel") and label.Text == word and ui.shown(label) then
++			return true
++		end
++	end
++	return false
++end
++
++run(1)
++expect(reads("AIM") and reads("FIRE") and not reads("BACK"), "alive: FIRE and AIM")
++me:SetAttribute(PA.Deaths, 1)
++me:SetAttribute(PA.Health, 0)
++me:SetAttribute(PA.State, "Dead")
++me.Character:FindFirstChildOfClass("Humanoid").Health = 0
++run(6)
++SHOT("watching")
++expect(reads("NEXT") and not reads("FIRE"), "watching: NEXT")
++expect(reads("BACK") and not reads("AIM"), "watching: BACK")
++me.Character:FindFirstChildOfClass("Humanoid").Health = 100
++me:SetAttribute(PA.Health, 100)
++me:SetAttribute(PA.State, "Healthy")
++run(1.5)
++expect(reads("AIM") and reads("FIRE") and not reads("BACK"), "up again: FIRE and AIM")
+diff --git a/tests/rig/scenes/last_screens_words.luau b/tests/rig/scenes/last_screens_words.luau
+new file mode 100644
+index 0000000..4d13352
+--- /dev/null
++++ b/tests/rig/scenes/last_screens_words.luau
+@@ -0,0 +1,18 @@
++--[[
++	last_screens_words — SETTINGS, EFFECT QUALITY: "How much blood, debris and particle the game draws" is not a sentence.
++	What stands under a setting ends like one and says none of the builder's words.
++]]
++menu()
++Registry.find("SettingsController"):open()
++run(1)
++local found, seen = false, 0
++for _, label in playerGui:GetDescendants() do
++	if label:IsA("TextLabel") and ui.shown(label) and string.find(label.Text, "the game draws", 1, true) then
++		found = true
++		expect(not string.find(label.Text, "particle", 1, true), "it says: %s", label.Text)
++		expect(label.TextFits, "and it fits its line: %s", label.Text)
++	end
++	seen += 1
++end
++expect(found and seen > 50, "EFFECT QUALITY has its line")
++SHOT("settings")
 diff --git a/tests/rig/scenes/leave_ask.luau b/tests/rig/scenes/leave_ask.luau
 new file mode 100644
 index 0000000..95352c7

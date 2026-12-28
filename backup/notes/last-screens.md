@@ -21,3 +21,8 @@ Tests: `last_screens_lists` (1, 2, 3; run with and without `shop=off`), `last_sc
 - Bench: tapes SIGHT/ACTION (Desert Eagle, Crossbow) and GRIP/MAGAZINE (P90) touch by a few pixels. Seen with the stand-in model, which has no true seats. Look at it in Roblox.
 - Bench note says TAP A TAPE with a mouse and a controller too. INVENTORY says KIT 1 for what the next page calls LOADOUT 1. Old, taste.
 - Test engine: `season=3` does nothing in screens.py; THE STREET shows only in scenes built on `street_base`.
+- `newguns_hands` fails on iphone14 and ipad9 (9 lines), on base too: the scene presses keyboard key 1 and the middle of the glass. With a finger on FIRE and RELOAD instead (`screens/look/hands_touch.luau`, not in the tree) all 56 checks hold on both. The scene is for a mouse; do not list it for touch devices.
+- A line of news still waiting when a round ends is dropped after 5 seconds; not walked through a real round's end.
+
+## Run at the end
+stylua on the changed files, selene 0 errors / 7 warnings, server boot 0 fails, screens boot iphone14 and pc1080 0 fails.
