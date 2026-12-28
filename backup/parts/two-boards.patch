@@ -2617,7 +2617,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/tests/rig/scenarios/boards_off.luau two/boards/tree/tests/rig/scenarios/boards_off.luau
 --- ground3/tests/rig/scenarios/boards_off.luau	1970-01-01 00:00:00.000000000 +0000
-+++ two/boards/tree/tests/rig/scenarios/boards_off.luau	2026-12-28 06:49:16.417467983 +0000
++++ two/boards/tree/tests/rig/scenarios/boards_off.luau	2026-12-28 07:02:41.598668714 +0000
 @@ -0,0 +1,59 @@
 +--[[
 +	boards_off — boards are Classic's own (Config/ClassicConfig.isOn): in Campaign, Versus and EVERY MAN FOR THEMSELVES
@@ -2643,7 +2643,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/test
 +			local Tags = S.G.game:GetService("CollectionService")
 +			local ana
 +			for _, c in clients do
-+				if c.root() then
++				if c.root() and c.get("Player", "VersusRole") ~= "Infected" then
 +					ana = c
 +					break
 +				end

@@ -98,7 +98,7 @@ return {
 		S.till(function()
 			return not paused()
 		end, 20, "the pause goes with the one who left the match")
-		checks.menu(clients)
+		checks.menu(clients, "left")
 		ana.fire("SetPause", true)
 		S.wait(1)
 		S.expect(not paused(), "the lobby was paused")

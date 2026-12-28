@@ -264,8 +264,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +return AntennaModel
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Director/SleeperService.lua two/jobs/tree/src/server/Director/SleeperService.lua
 --- ground3/src/server/Director/SleeperService.lua	2026-12-28 05:43:49.035040864 +0000
-+++ two/jobs/tree/src/server/Director/SleeperService.lua	2026-12-28 06:49:26.777519982 +0000
-@@ -231,7 +231,7 @@
++++ two/jobs/tree/src/server/Director/SleeperService.lua	2026-12-28 07:05:30.309462523 +0000
+@@ -96,6 +96,7 @@
+ --[[ Candidate anchors tried per nest before giving up for now. Each try is one
+      anchored placement search, so this is the cost ceiling of a placement. ]]
+ local MAX_ANCHOR_TRIES = 6
++local JOB_ANCHOR_TRIES = 8 -- for the radio's job, three times a round at most
+ 
+ --[[ Attempts for the search that clears a nest's centre. Smaller than the
+      horde's, because the area is small and the anchors are many. ]]
+@@ -231,7 +232,7 @@
       inside the distance band, clear of Witches and of other nests. Shuffled,
       so the same map does not hide its nests in the same rooms every round; in
       Campaign the nearest to where the team is going first. ]]
@@ -274,7 +282,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  	local maps = Registry.find("MapService")
  	local root = if maps and typeof(maps.getCurrentRoot) == "function" then maps:getCurrentRoot() else nil
  	if not root then
-@@ -276,7 +276,7 @@
+@@ -276,7 +277,7 @@
  				continue
  			end
  			local distance = nearestDistance(position, characters)
@@ -283,7 +291,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  				continue
  			end
  			local clear = not going or (going - position).Magnitude >= CONFIG.TowerClear
-@@ -321,17 +321,18 @@
+@@ -321,17 +322,18 @@
  --[[ How many sleepers this nest gets: the configured range, scaled by the same
       headcount row the horde uses, floored, and capped by the room the Commons
       ceiling has left once the active horde's headroom is kept back. ]]
@@ -307,7 +315,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  
  	local definition = InfectedConfig.get(COMMON)
  	local ceiling = if definition
-@@ -348,12 +349,17 @@
+@@ -348,12 +350,17 @@
  
  --[[ Lays one nest, or returns nil when there is no legal place or no room for
       one right now. `reason` is "wave", "dark" or "forced", for the trace line;
@@ -327,7 +335,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  	if #nests >= CONFIG.MaxNests then
  		return nil
  	end
-@@ -363,7 +369,7 @@
+@@ -363,7 +370,7 @@
  		return nil
  	end
  
@@ -336,18 +344,20 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  	if size < CONFIG.NestSizeFloor then
  		return nil
  	end
-@@ -387,7 +393,9 @@
+@@ -387,8 +394,10 @@
  	}
  	local centre: Vector3? = nil
  	local tries = 0
 -	for _, anchor in candidateAnchors(characters) do
+-		if tries >= MAX_ANCHOR_TRIES then
 +	for _, anchor in
 +		candidateAnchors(characters, if asked then asked.near else nil, if asked then asked.far else nil)
 +	do
- 		if tries >= MAX_ANCHOR_TRIES then
++		if tries >= (if asked then JOB_ANCHOR_TRIES else MAX_ANCHOR_TRIES) then
  			break
  		end
-@@ -857,6 +865,33 @@
+ 		tries += 1
+@@ -857,6 +866,33 @@
  	return layNest("forced") ~= nil
  end
  
@@ -635,8 +645,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +return JobPlaces
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Events/JobService.lua two/jobs/tree/src/server/Events/JobService.lua
 --- ground3/src/server/Events/JobService.lua	2026-12-28 05:54:32.467954106 +0000
-+++ two/jobs/tree/src/server/Events/JobService.lua	2026-12-28 06:49:26.789410735 +0000
-@@ -1,17 +1,767 @@
++++ two/jobs/tree/src/server/Events/JobService.lua	2026-12-28 07:05:30.321445187 +0000
+@@ -1,17 +1,768 @@
 ---!strict
 +--!nonstrict
  --[[
@@ -1090,6 +1100,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +			guarded(module, "stop", context, "lost")
 +		end
 +		setGoal(nil)
++		print(string.format("[JobService] %s found nothing to do here now", id))
 +	end
 +	return false, "none"
 +end
@@ -1410,8 +1421,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/server/Events/Jobs/Nest.lua two/jobs/tree/src/server/Events/Jobs/Nest.lua
 --- ground3/src/server/Events/Jobs/Nest.lua	1970-01-01 00:00:00.000000000 +0000
-+++ two/jobs/tree/src/server/Events/Jobs/Nest.lua	2026-12-28 06:49:26.785464030 +0000
-@@ -0,0 +1,116 @@
++++ two/jobs/tree/src/server/Events/Jobs/Nest.lua	2026-12-28 07:05:30.747221145 +0000
+@@ -0,0 +1,120 @@
 +--!nonstrict
 +--[[
 +	THE NEST — some of them are asleep near by; get rid of them before they wake (Events/JobService).
@@ -1433,6 +1444,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +
 +-- What it takes to be one: a nest in a tight corner can turn out smaller than it was meant to be.
 +local LEAST = 3
++local FURTHER = 1.5
 +local BUILDING = 3 -- seconds its bodies may take to stand there, two a frame
 +
 +local Nest = { id = "Nest" }
@@ -1460,7 +1472,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
 +	local state = context.state
 +	takeDown(state)
 +	local sleepers = Registry.get("SleeperService")
-+	local nest = sleepers:layFor(sizeFor(context.team), NEST.Near, NEST.Far)
++	local size = sizeFor(context.team)
++	-- In the open there may be nowhere out of their sight that near. Then further away.
++	local nest = sleepers:layFor(size, NEST.Near, NEST.Far)
++		or sleepers:layFor(size, NEST.Far, NEST.Far * FURTHER)
 +	if not nest then
 +		return false
 +	end

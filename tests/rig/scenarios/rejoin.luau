@@ -147,6 +147,6 @@ return {
 		for _, c in clients do
 			c.fire("LeaveMatch")
 		end
-		checks.menu(clients)
+		checks.menu(clients, "left")
 	end,
 }

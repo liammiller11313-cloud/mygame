@@ -40,3 +40,13 @@ Nothing of its own. The season's line in the table covers it.
 3. Put on a flashlight you have and look at a gray wall: it is as bright as before, only the color is another. Ask a friend whether your light has the color on their screen too, and whether it changes at once.
 4. Wear NIGHT OWL: it stands over your head for the others, in RANKS and in WHO IS HERE.
 5. Turn the season off (`SeasonConfig.Enabled = false`): no word about lamps, watts or THE STREET anywhere, and what you had is still yours.
+
+## For whoever joins the parts
+
+- `Shared/Config/ProgressionConfig.lua`: the same edit as in watts, word for word. Take either.
+- `Server/Economy/LookService.lua`: watts has a line of refusal more, this has `Light` in `WORN` more. Both are needed: without `Light` no flashlight is ever put on.
+- `UI/Inventory/Cosmetics.lua`: street takes `coat` and `hang` out of it, this puts `pool`, the lamps' words and the names' type in. A three-way merge has no conflict.
+- Joined with watts, street, sheets and paints (`award/join.py`, into a folder of its own) the scenes award_inventory, award_bench, award_card, award_names and the scenario award_light passed.
+- `tests/rig/scenes/cards_names.luau` still expects thirteen cards; there are seventeen now.
+- `scripts/audit.py` says "SeasonController is never registered" for this part alone. It is street's.
+- In a window that is higher than wide the card after a round lies under Roblox's own buttons and the bench's page buttons over its PAINT label. Both were so before.

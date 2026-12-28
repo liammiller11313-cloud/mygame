@@ -2,15 +2,15 @@
 import math, numpy as np, surface as su, marks as mk, coat, key
 S, mix, nz, f32 = su.S, su.mix, su.nz, np.float32
 BROWN, BLACKISH, GREEN, GOLD = (.105, .055, .019), (.026, .016, .008), (.060, .120, .078), (.780, .560, .235)
-UP, DOWN, READ = (0, 0, 1), (0, 0, -1), (0, -1, 0)                  # it is read from the side the bit is on
+UP, DOWN, READ = (0, 0, 1), (0, 0, -1), (0, -1, 0)                  # it is read from the side the bit is on, and turned over like a page
 
 
 def cut_lines(look):
     """The bow's faces: a ring cut near the rim, a thinner one inside it, and N4."""
     cv = mk.Canvas(-.27, .27, -.27, .27, 1000); t = np.linspace(0, 2 * math.pi, 120)
     cv.stroke(np.stack([.230 * np.cos(t), .230 * np.sin(t)], 1), .0070); cv.stroke(np.stack([.219 * np.cos(t), .219 * np.sin(t)], 1), .0035, None, .7)
-    x = -.150 if look is UP else .150; mk.text(cv, 'N4', (x, 0), .061, 'stamp', .0105, 0, True, .8, 4, .5)
-    return mk.cut(cv, mk.flat(key.BOW, look, READ, .05, .8), .0060, .24)
+    mk.text(cv, 'N4', (-.150, 0), .061, 'stamp', .0105, 0, True, .8, 4, .5)
+    return mk.cut(cv, mk.flat(key.BOW, look, READ if look is UP else (0, 1, 0), .05, .8), .0060, .24)
 
 
 def handled(m, g, k):

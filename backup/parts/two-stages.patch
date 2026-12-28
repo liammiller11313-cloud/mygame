@@ -1,6 +1,56 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/scripts/campaign_ladder.py two/stages/tree/scripts/campaign_ladder.py
+--- ground3/scripts/campaign_ladder.py	2026-12-28 04:15:40.000000000 +0000
++++ two/stages/tree/scripts/campaign_ladder.py	2026-12-28 07:07:14.625551218 +0000
+@@ -1071,8 +1071,10 @@
+         'local payload = {index = entry.index, name = if wave then wave.name else "", announcement = if wave '
+         'then wave.announcement else "", isBreather = isBreather, endsAt = phaseEndsAt} if mode == CAMPAIGN then '
+         "payload.rung = entry.rung payload.finale = entry.finale payload.campaign = true end "
++        'if not isBreather then payload.stage = askStages("starts", entry.index) end '
+         "Remotes.Event.WaveChanged:FireAllClients(payload)",
+-        "WaveChanged is no longer Classic's five fields with Campaign's three added in Campaign only",
++        "WaveChanged is no longer five fields with Campaign's three added in Campaign only, and `stage` when a part "
++        "of a Classic round begins",
+     ),
+     (
+         'setObjective(if rivals then "Be the last one standing" else "Requisition and ready up — wave 1 waits for '
+@@ -1107,8 +1109,8 @@
+         'if mode == CAMPAIGN then lastLine = {"breather", entry, seconds} setObjective(campaignLine("breather", '
+         'entry, seconds)) say("", string.format("Wave %d down. %d seconds — reload.", entry.rung or entry.index, '
+         'seconds), SAY_ANNOUNCE) else setObjective(string.format("Regroup — wave %d in %d seconds", '
+-        'entry.index + 1, seconds)) say("", string.format("Wave %d down. %d seconds — reload.", entry.index, '
+-        "seconds), SAY_ANNOUNCE) end",
++        'entry.index + 1, seconds)) say("", line or string.format("Wave %d down. %d seconds — reload.", '
++        "entry.index, seconds), SAY_ANNOUNCE) end",
+         "_enterBreather's line and callout are no longer Classic's outside Campaign",
+     ),
+     (
+@@ -1150,7 +1152,8 @@
+     (
+         "if victory and mode == CAMPAIGN then setObjective(CampaignConfig.Copy.VictoryLine) say(\"\", "
+         'CampaignConfig.Copy.VictorySay, SAY_ANNOUNCE) elseif victory then setObjective("You held out.") '
+-        "say(\"\", \"That's it. We held.\", SAY_ANNOUNCE) else",
++        "say(\"\", if dawn then \"That's it. We held. It's getting light.\" else \"That's it. We held.\", "
++        "SAY_ANNOUNCE) if dawn then playUi(AudioConfig.UI.Dawn) end else",
+         "endRound's victory line is no longer Classic's outside Campaign",
+     ),
+     (
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/scripts/campaign_towers.py two/stages/tree/scripts/campaign_towers.py
+--- ground3/scripts/campaign_towers.py	2026-12-28 04:15:40.000000000 +0000
++++ two/stages/tree/scripts/campaign_towers.py	2026-12-28 07:07:14.633554289 +0000
+@@ -1157,8 +1157,8 @@
+     )
+     code = luau.code_of(stats)
+     check(
+-        re.search(r"local CREDITABLE = table\.freeze\(\{ lights = true, heals = true, bonus = true, hushes = true \}\)", code) is not None,
+-        "StatsService.credit's allow-list must be { lights = true, heals = true, bonus = true, hushes = true } and nothing else",
++        re.search(r"local CREDITABLE = table\.freeze\(\{ lights = true, heals = true, bonus = true, hushes = true, stages = true \}\)", code) is not None,
++        "StatsService.credit's allow-list must be { lights = true, heals = true, bonus = true, hushes = true, stages = true } and nothing else",
+     )
+     check(
+         re.search(r"function StatsService:credit\(.*?if not CREDITABLE\[key\]", code) is not None,
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/client/Audio/MusicController.lua two/stages/tree/src/client/Audio/MusicController.lua
 --- ground3/src/client/Audio/MusicController.lua	2026-12-28 04:15:40.000000000 +0000
-+++ two/stages/tree/src/client/Audio/MusicController.lua	2026-12-28 06:11:27.109468137 +0000
++++ two/stages/tree/src/client/Audio/MusicController.lua	2026-12-28 07:06:46.209520527 +0000
 @@ -37,6 +37,16 @@
  
  	And while the game holds its breath (Attributes.Game.HushUntil), the bed alone.
@@ -88,17 +138,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground3/src/
  --[[ What should be playing right now, in priority order. Every branch is a
       state read; nothing here is stateful, so the same inputs always produce the
       same cue and the mixer never has to be told twice. ]]
-@@ -607,6 +657,10 @@
- 	if Attributes.get(Workspace, GA.CampaignState, "") == "Cutscene" then
- 		return PACING_CUE[state.pacing] or CUE.Ambient
+@@ -593,6 +643,10 @@
+ 	if mapOwnsMusic() then
+ 		return ""
  	end
 +	--[[ Ahead of a panic's drums: the flare calls everybody in, and this is what plays then. ]]
 +	if flareBurns() and lateInClassic() then
 +		return CUE.TankTheme
 +	end
- 	if state.overrideCue ~= "" and now < state.overrideUntil then
- 		return state.overrideCue
- 	end
+ 	--[[ Campaign's escape. The round holds on the finale's last wave until it
+ 	     ends (FL_WavePhase stays Active through the flight), but the horde is
+ 	     gone and the drums are not the helicopter coming in: the Director's
 @@ -621,9 +675,13 @@
  			return CUE.Ambient
  		elseif state.pacing == PACING.BuildUp then

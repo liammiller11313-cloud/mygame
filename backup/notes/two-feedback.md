@@ -32,3 +32,8 @@
 - SETTINGS, GAMEPLAY, last row: WHAT PLAYERS SAY. Only the account in `GameConfig.Owners` has it.
 - The three faces also go to Creator Dashboard, Analytics, Custom events, as `RoundFace` (100 GOOD, 50 OK, 0 BAD), split by face and mode.
 - In Studio nothing is kept: the page shows what was said on that server and says so.
+
+## Shared files, for the join
+
+- `scripts/screen_edges.py`: two lines in `SCREENS` (`FL_Feedback`, `FL_FeedbackPage`). Without them that check fails.
+- The scenes `menu` ("Loadouts is in the row") and `touch` ("tap(nil)", "Loadouts opens") fail the same way on the ground without this part.

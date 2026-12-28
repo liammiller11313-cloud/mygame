@@ -1,3 +1,15 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/scripts/screen_edges.py two/feedback/tree/scripts/screen_edges.py
+--- ground2/scripts/screen_edges.py	2026-12-28 05:44:20.419105724 +0000
++++ two/feedback/tree/scripts/screen_edges.py	2026-12-28 06:58:30.169548563 +0000
+@@ -98,6 +98,8 @@
+     "FL_Brief": (BACKDROP, "a panel"),
+     "FL_Career": (BACKDROP, "a panel"),
+     "FL_Codes_Panel": (BACKDROP, "a panel"),
++    "FL_Feedback": (BACKDROP, "Wally asks how the round was; the dark is there only behind the page to write on"),
++    "FL_FeedbackPage": (BACKDROP, "WHAT PLAYERS SAY, the owner's page"),
+     "FL_Generator": (BACKDROP, "a panel"),
+     "FL_Inventory": (BACKDROP, "the owner's light and the locker, on the scrim; the labels, the clipboard and the avatar "
+                      "stay safe"),
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' ground2/src/client/UI/Covering.lua two/feedback/tree/src/client/UI/Covering.lua
 --- ground2/src/client/UI/Covering.lua	2026-12-28 05:43:49.327067206 +0000
 +++ two/feedback/tree/src/client/UI/Covering.lua	2026-12-28 06:06:51.709439472 +0000

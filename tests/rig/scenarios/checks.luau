@@ -298,10 +298,11 @@ return function(S: any)
 	--[[
 		The way back: everybody is in the main menu without a body, the server is a lobby with nothing alive in it, and
 		stays one, because nobody has asked for another round. `leave`: they press LEAVE MATCH themselves, as after a
-		won Classic round, which would go on to the next map.
+		won Classic round, which would go on to the next map; "left": they have pressed it already.
 	]]
-	function C.menu(clients: { any }, leave: boolean?)
-		if leave then
+	local sentBefore: { [any]: number } = {} -- [client] = how often the server had sent it to the menu by the last C.menu
+	function C.menu(clients: { any }, leave: (boolean | string)?)
+		if leave == true then
 			for _, c in clients do
 				c.fire("LeaveMatch")
 			end
@@ -314,6 +315,16 @@ return function(S: any)
 			end
 			return true
 		end, 60, "everybody is back in the menu")
+		-- The flag alone is not enough: the poster only comes down, and the menu only opens, when the screen is told.
+		for _, c in clients do
+			local sent = c.count.ReturnToMenu or 0
+			S.expect(
+				leave or c.gone or sent > (sentBefore[c] or 0),
+				"%s is out of the match and the screen was never told to open the menu",
+				c.name
+			)
+			sentBefore[c] = sent
+		end
 		S.till(function()
 			return S.attr(GA.RoundState) == "Lobby"
 		end, 60, "the server is a lobby again")

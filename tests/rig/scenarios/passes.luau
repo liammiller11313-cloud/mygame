@@ -101,7 +101,7 @@ return {
 			c.fire("LeaveMatch")
 		end
 		S.wait(2)
-		checks.menu(clients)
+		checks.menu(clients, "left")
 
 		-- The next round: what was bought is in the hand.
 		S.round({ clients = clients, map = "Zombieville" })

@@ -142,15 +142,15 @@ return {
 				S.wait(0.5)
 				-- The tester's quiet keeps them away too: it is off for as long as it takes to put one down.
 				checks.switch("Calm:off")
-				local one = infected:spawn("Common", at(-184, 0.5, 0), nil, nil)
+				local one = infected:spawn("Common", at(-192, 0.5, 0), nil, nil)
 				S.expect(one ~= nil, "no Common was put down")
-				friend.aim = part
+				friend.aim, friend.sway = part, 0 -- a steady hand: a stray bullet in the chest would do the killing
 				local lasted = one and checks.slay(friend, one, 20)
 				S.log("Common, shot in the %s: %s s", part, tostring(lasted))
 				S.expect(lasted ~= nil, "a Common shot in the %s does not die in 20 s", part)
 				checks.switch("Calm:on")
 			end
-			friend.aim = nil
+			friend.aim, friend.sway = nil, nil
 		end
 		checks.switch("God:off")
 		checks.switch("Calm:off")

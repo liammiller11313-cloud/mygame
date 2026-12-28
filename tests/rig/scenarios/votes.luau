@@ -74,7 +74,7 @@ return {
 			for _, c in who do
 				c.fire("LeaveMatch")
 			end
-			checks.menu(who)
+			checks.menu(who, "left")
 		end
 
 		-- ── a clear winner ──────────────────────────────────────────────────

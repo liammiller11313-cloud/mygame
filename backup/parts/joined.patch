@@ -368,7 +368,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/BA
 +  `src/server/Economy/BadgeService.lua` is set to `false`. Whoever has it keeps it.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/CONTROLS.md joined/tree/docs/CONTROLS.md
 --- base/docs/CONTROLS.md	2026-12-28 04:15:40.000000000 +0000
-+++ joined/tree/docs/CONTROLS.md	2026-12-28 06:45:57.365402502 +0000
++++ joined/tree/docs/CONTROLS.md	2026-12-28 07:06:02.238659561 +0000
 @@ -36,6 +36,7 @@
  | Backpack | B | pause menu | pause menu |
  | Requisitions | T | pause menu | pause menu |
@@ -421,7 +421,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/CO
 +Press a thing, and the strip under it says what can be done with it. Your avatar turns under a
 +finger or the mouse, with **A** and **D**, and with the right stick. On a controller the thing you
 +stand on is the one the strip is about: **A** goes on to what can be done with it, and **B** comes
-+back to it. BACK says VOTE NOW while a vote for the next map is waiting behind it.
++back to it. BACK says VOTE NOW while a vote is waiting behind it, for the map or for how hard tonight is.
 +
  ## On a console with a pointer
  
@@ -579,7 +579,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/GU
  | tape | what happens |
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/INVENTORY.md joined/tree/docs/INVENTORY.md
 --- base/docs/INVENTORY.md	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/docs/INVENTORY.md	2026-12-28 06:45:57.365762477 +0000
++++ joined/tree/docs/INVENTORY.md	2026-12-28 07:05:37.211573821 +0000
 @@ -0,0 +1,60 @@
 +# INVENTORY
 +
@@ -627,8 +627,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/IN
 +- `Kits`: LoadoutController's own editor, taken out of its panel and hung in the page (`hang`, `hangAt`, `takeDown`).
 +  `Records`: the rounds, and `ServiceRecord.words` for the ladders.
 +- `Room`: the light (`UITheme.Backdrop`, as the menu and the shop have it) and the locker, which is out of Frames.
-+  `Figure`: the avatar, and turning it. `Card`, `Plate`: a name card and a badge, drawn by `UI/NameCard` and
-+  `UI/BadgePlate`, with something plain in their place while one of those is missing.
++  `Figure`: the avatar, and turning it. `Card`: one's own name card with what is being tried on, drawn by
++  `UI/NameCard`. A badge is `UI/BadgePlate` everywhere.
 +- `Note`: IN YOUR INVENTORY.
 +
 +**A new kind of cosmetic** is one more shelf in `Own.shelves` and its picture in `Cosmetics`. **A new page** is a row in
@@ -641,6 +641,102 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/IN
 +Scenes, in `tests/rig/scenes`: `inventory_fit` (sizes, places and type of everything, on nine devices), `inventory_act`
 +(what each press does), `inventory_arrive` (what is new and what is not), `inventory_more`, `inventory_off` and
 +`inventory_pics`.
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/PLAYTEST_ALPHA_80A.md joined/tree/docs/PLAYTEST_ALPHA_80A.md
+--- base/docs/PLAYTEST_ALPHA_80A.md	1970-01-01 00:00:00.000000000 +0000
++++ joined/tree/docs/PLAYTEST_ALPHA_80A.md	2026-12-28 07:06:02.278450366 +0000
+@@ -0,0 +1,92 @@
++# Playtest: alpha 80a, how hard is tonight, INVENTORY, badges, name cards and WHO IS HERE
++
++What is new here all belongs to one evening: you vote on how hard it is, a harder night pays more, some things you do earn a badge, and what you have is in one place
++where you can put it on. **What has no tick yet in `docs/PLAYTEST_ALPHA_79Z.md` is looked at on this build as well.**
++
++Tick a box when it behaves. When one does not, write down what you saw, the map, the device, and the yellow or red lines of the Output.
++
++## 0. Before you start
++
++- [ ] `git pull`, `rojo serve`, **Connect**, Play: the client's line says that all controllers are loaded, and no line in the Output is red.
++- [ ] **Nothing has to be imported.**
++- [ ] Your Dollars, Scrip, level, guns and loadouts are what they were.
++
++## 1. What is new
++
++| | Where | What it is |
++|---|---|---|
++| **HOW HARD IS TONIGHT?** | after the vote for the map, in Classic and Campaign | EASY, MEDIUM, HARD or DEVIL. The team votes for 12 seconds. A tie goes to the easier one |
++| **INVENTORY** | the menu, where LOADOUTS was | your loadouts, weapons, cosmetics, name cards, badges and records, with your own avatar under the light |
++| **Badges** | a card when you earn one, and in INVENTORY | nineteen of them. Three can be pinned to your name card |
++| **Name cards** | INVENTORY, and by your name | thirteen, and eight colors for your name. Bought with Scrip after a level, or earned |
++| **WHO IS HERE** | hold or press **Tab**; on a phone the button with the people on it | everybody on the server, with their card, badges and kills. It is in the place of Roblox's own list |
++| **Alone** | whoever plays a round alone | one special at a time, more time between two who hold you, and you can tear yourself free more often |
++
++MEDIUM is the game as it was, for two players and more. What each one does and pays is in `docs/DIFFICULTY.md`.
++
++## 2. One evening from the start to the end (about 20 minutes)
++
++- [ ] Press **PLAY**, then **CLASSIC**, and vote for a map. Then **HOW HARD IS TONIGHT?** comes up with four sheets of paper: one claw mark on EASY, four on DEVIL.
++- [ ] Press **HARD**. **YOUR PICK** is stamped on it at once. Alone that settles it.
++- [ ] The wait before the round says **PREPARE · HARD**.
++- [ ] Do the zombies hit harder, and are there more of them, than you know it?
++- [ ] After the round: if you won, the results say **SURVIVED ON HARD**, and what it paid: `HARD +$575, +15 SCRIP`.
++- [ ] Back in the menu the card **BADGE EARNED** comes up: FIRST NIGHT for your first round, FIRST LIGHT for a win, SURVIVED HARD for a win on HARD. One after the other, and never over
++      something you are reading. If you had played before, there is first one card for everything you had done so far.
++- [ ] The word INVENTORY has an orange square. Press it: it opens where the new things are, and they have **NEW** on them.
++- [ ] **RECORDS** has the round you just played on top: the map, the difficulty, the wave, your kills.
++- [ ] **NAME CARDS**: press one. It lies at your avatar's feet with your name on it before you buy it. Buy one and press **WEAR IT**.
++- [ ] Press **Tab**: your new card is on your row, and the others see it too.
++
++To look at one without a vote, in Studio, in the **server's** command bar: `workspace:SetAttribute("FL_DebugTest", "Hard:Devil")` before a round (`Hard:off` takes it back), and
++`"Badge:Lifeline"` or `"Badge:before"` for the badge cards. Nobody earns a badge by that.
++
++## 3. How hard is it?
++
++This is the one thing only people can say. The numbers were set with simple bots.
++
++- [ ] **EASY with friends**: you should win about two rounds in three.
++- [ ] **MEDIUM with friends**: about two in five.
++- [ ] **HARD**: about one in six. **DEVIL**: nearly never.
++- [ ] **EASY alone**: about every second round. Is it fair now when a Hunter or a Jockey has you and nobody can help? Tap **SHOVE** six times to tear free.
++- [ ] Is there enough to heal with on HARD and DEVIL, or is it only unfair?
++
++Write down for every round: the difficulty, how many you were, won or lost, and the wave.
++
++## 4. With friends
++
++- [ ] Two vote HARD and two vote EASY: it is EASY.
++- [ ] Somebody changes their vote. Somebody votes from the menu. Somebody joins while the vote is on.
++- [ ] Open the SHOP or INVENTORY while the vote is on: the way back says **VOTE NOW**, and leads there.
++- [ ] After a won round the next one still begins about 50 seconds later.
++- [ ] **WHO IS HERE** in a round: hold **Tab** and go on walking and shooting. Let go and it is gone. Press it shortly and it stays, with the mouse free.
++- [ ] Press the row of somebody who is not your friend: **ADD FRIEND** opens Roblox's own window. In the menu there is **INVITE TO PARTY** as well.
++- [ ] Somebody who is down, dead, AFK or in the menu: it says so.
++- [ ] Two people play together who wear different cards. Leave, come back: the card is still on.
++
++## 5. INVENTORY, page by page
++
++- [ ] **LOADOUT** does everything the LOADOUTS screen did.
++- [ ] **WEAPONS**: every gun you have, as you made it at the GUNSMITH, with its name and level. Press one and put it into kit 1, 2 or 3. BRICKBATTLER'S PACK is on top for whoever has it.
++- [ ] Buy a gun in the SHOP: a strip says **IN YOUR INVENTORY**, and a press on it goes there.
++- [ ] **COSMETICS**: paint and charms lead to the GUNSMITH, name colors are bought here, callsigns and accents are put on here.
++- [ ] **BADGES**: press one that you have and pin it to the first, second or third place.
++- [ ] Your avatar turns under the mouse or a finger. Is it the right one, and does it stand well?
++
++## 6. On a phone, an iPad and a controller
++
++- [ ] iPhone, iPad 9, iPad 10: the four sheets of the vote fit, and every one can be hit with a thumb.
++- [ ] INVENTORY on a phone: every label on the locker can be hit, the tiles scroll, and nothing is under the notch.
++- [ ] The button with the people on it is left of the pause button in a round, and at the right in the menu. Do you ever hit it by accident?
++- [ ] A badge that comes in the middle of a round is not on your thumbs and not on the crosshair.
++- [ ] Controller: the vote starts on MEDIUM, and A picks. **View and D-pad down** opens WHO IS HERE.
++
++## 7. If something is wrong
++
++Each part has a switch of its own in `src/shared/Config`: `HardnessConfig`, `InventoryConfig`, `BadgeConfig`, `LookConfig` (cards and colors) and `PlayerListConfig`, each with
++`Enabled = false`. `ALONE_FAIR = false` in `GameModeConfig` takes back what is new for somebody alone. Switched off, that part is as it was in alpha 79z.
++
++The badges you have not uploaded to Roblox yet show their letter in the game and work all the same. Where an id is pasted is in `docs/BADGES.md`.
++
++It has only been played in a stand-in for Roblox so far. What nobody can judge there: how hard it really is for people, how the paper and the cards look on a real screen, whether
++your avatar stands right under the light, and whether Roblox gives out the badges that are uploaded.
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/docs/RANDOM_EVENTS.md joined/tree/docs/RANDOM_EVENTS.md
 --- base/docs/RANDOM_EVENTS.md	2026-12-28 04:15:40.000000000 +0000
 +++ joined/tree/docs/RANDOM_EVENTS.md	2026-12-28 06:45:55.609430383 +0000
@@ -5259,8 +5355,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +return Cards
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/Inventory/Cosmetics.lua joined/tree/src/client/UI/Inventory/Cosmetics.lua
 --- base/src/client/UI/Inventory/Cosmetics.lua	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/src/client/UI/Inventory/Cosmetics.lua	2026-12-28 06:45:57.462030126 +0000
-@@ -0,0 +1,395 @@
++++ joined/tree/src/client/UI/Inventory/Cosmetics.lua	2026-12-28 07:05:28.026249240 +0000
+@@ -0,0 +1,393 @@
 +--!nonstrict
 +--[[
 +	Cosmetics — COSMETICS in INVENTORY: paint and charms for a gun, and the color, the callsign and the accent of a
@@ -5283,6 +5379,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +local SmithPieces = require(Shared.Util.SmithPieces)
 +local UITheme = require(Shared.Config.UITheme)
 +
++local Covering = require(script.Parent.Parent.Covering)
 +local Leaf = require(script.Parent.Leaf)
 +local Own = require(script.Parent.Own)
 +local Pieces = require(script.Parent.Parent.Gunsmith.Pieces)
@@ -5529,10 +5626,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +			line = word,
 +			look = "open",
 +			press = function()
-+				if
-+					Own.ask("MainMenuController", "isOpen") ~= true
-+					or Own.ask("MapVoteController", "isOpen") == true
-+				then
++				if Own.ask("MainMenuController", "isOpen") ~= true or Covering.voteUp() then
 +					leaf:say("NOT RIGHT NOW. TRY AGAIN IN THE MENU.")
 +					return
 +				end
@@ -5618,7 +5712,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +					name = thing.name,
 +					line = if kind == "Callsign"
 +						then "IT STANDS BY YOUR NAME, FOR EVERYBODY."
-+						else "YOUR NAME IS WRITTEN IN IT ON THE SCOREBOARD.",
++						else "IT IS THE COLOR OF YOUR CALLSIGN, FOR EVERYBODY.",
 +					acts = { wear(thing) },
 +				}
 +			end
@@ -12453,8 +12547,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
       through here as well, to be spaced out with the rest. ]]
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/client/UI/PlayerListController.lua joined/tree/src/client/UI/PlayerListController.lua
 --- base/src/client/UI/PlayerListController.lua	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/src/client/UI/PlayerListController.lua	2026-12-28 06:53:57.422770402 +0000
-@@ -0,0 +1,1428 @@
++++ joined/tree/src/client/UI/PlayerListController.lua	2026-12-28 07:04:53.929478945 +0000
+@@ -0,0 +1,1435 @@
 +--!nonstrict
 +--[[
 +	PlayerListController — WHO IS HERE: everybody on this server, each with their name card.
@@ -12507,6 +12601,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +local Enums = require(Shared.Enums)
 +local GameConfig = require(Shared.Config.GameConfig)
 +local GameModeConfig = require(Shared.Config.GameModeConfig)
++local InventoryConfig = require(Shared.Config.InventoryConfig)
++local LookConfig = require(Shared.Config.LookConfig)
 +local PlayerListConfig = require(Shared.Config.PlayerListConfig)
 +local Registry = require(Shared.Util.Registry)
 +local Trove = require(Shared.Util.Trove)
@@ -12839,9 +12935,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +	return other ~= player and not isGuest(other) and friends[other.UserId] ~= true
 +end
 +
++-- Whether there is a page to change one's card on at all: both switches, INVENTORY's and the cards' own.
++local CAN_DRESS = InventoryConfig.Enabled and LookConfig.Enabled
++
 +-- The way to the cards, for your own row: only where the inventory can be opened, which is the menu.
 +local function mayDress(other: Player): boolean
-+	return other == player and menuIsOpen() and Registry.find("InventoryController") ~= nil
++	return CAN_DRESS and other == player and menuIsOpen()
 +end
 +
 +local function closeMenu(focus: boolean?)
@@ -13173,7 +13272,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/src/cli
 +		row.partyWord.TextColor3 = if there then COLOR.TextSecondary else COLOR.TextPrimary
 +		row.nothing.Visible = not (row.own.Visible or row.friend.Visible or row.party.Visible)
 +		row.nothing.Text = if me
-+			then "THIS IS HOW THE OTHERS SEE YOU. YOUR CARD IS CHANGED IN THE MENU."
++			then "THIS IS HOW THE OTHERS SEE YOU." .. (if CAN_DRESS
++				then " YOUR CARD IS CHANGED IN THE MENU."
++				else "")
 +			elseif isGuest(other) then "A GUEST. THERE IS NOTHING TO ADD HERE."
 +			elseif group == GROUP.Party then "YOUR FRIEND, AND IN YOUR PARTY."
 +			else "YOU ARE FRIENDS ALREADY."
@@ -20257,13 +20358,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/badges_rounds.luau joined/tree/tests/rig/scenarios/badges_rounds.luau
 --- base/tests/rig/scenarios/badges_rounds.luau	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/tests/rig/scenarios/badges_rounds.luau	2026-12-28 06:45:55.886541895 +0000
-@@ -0,0 +1,149 @@
++++ joined/tree/tests/rig/scenarios/badges_rounds.luau	2026-12-28 07:07:28.721460189 +0000
+@@ -0,0 +1,150 @@
 +--[[
 +	badges_rounds — real rounds, begun by people who press PLAY and ended by RoundService itself: which badge each end
 +	is worth, to whom, and that nobody gets one a step before. Needs ProfileService's badges.
 +
-+	How hard a round is, is written on Workspace here before it begins: the vote is somebody else's test.
++	How hard a round is, they vote for as anybody does: a word written over it later would earn nobody a badge.
 +]]
 +
 +return {
@@ -20320,25 +20421,26 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +			S.till(function()
 +				return S.attr(GA.RoundState) == "Lobby"
 +			end, 120, "the lobby")
-+			S.attr(GA.Difficulty, hardness)
-+			S.round({ clients = clients, mode = mode })
++			S.round({ clients = clients, mode = mode, difficulty = hardness })
 +			S.ready(clients)
 +			S.till(function()
 +				return S.attr(GA.RoundState) == "InProgress"
 +			end, 90, "the first wave of " .. mode)
-+			-- A hardness service of the tree may have written its own word as the round began.
-+			S.attr(GA.Difficulty, hardness)
++			S.expect(S.attr(GA.Difficulty) == hardness, "it is on %s", tostring(S.attr(GA.Difficulty)))
 +			S.wait(0.5)
 +			for _, c in clients do
 +				S.expect(survivors:isAlive(c.player), "%s is in it", c.name)
 +			end
 +		end
-+		local function finish(outcome: string)
++		-- `after` is what Ana says to the next vote: after a won round that comes by itself.
++		local ana
++		local function finish(outcome: string, after: string?)
++			ana.hardness = after or ana.hardness
 +			rounds:endRound(outcome)
 +			S.wait(2)
 +		end
 +
-+		local ana = follow(S.join("Ana"))
++		ana = follow(S.join("Ana"))
 +		S.wait(4)
 +		is(ana, "AlphaSurvivor", "just joined")
 +
@@ -20357,7 +20459,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		survivors:kill(ben.player, { kind = "Test" })
 +		S.wait(0.5)
 +		S.expect(not survivors:isAlive(ben.player), "Ben is dead")
-+		finish("Victory")
++		finish("Victory", "Devil")
 +		is(ana, "FirstNight FirstLight AlphaSurvivor SurvivedHard", "won on HARD")
 +		is(ben, "FirstNight FirstLight AlphaSurvivor", "won on HARD, and dead")
 +
@@ -21704,8 +21806,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenarios/joined_evening.luau joined/tree/tests/rig/scenarios/joined_evening.luau
 --- base/tests/rig/scenarios/joined_evening.luau	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/tests/rig/scenarios/joined_evening.luau	2026-12-28 06:58:07.460719934 +0000
-@@ -0,0 +1,193 @@
++++ joined/tree/tests/rig/scenarios/joined_evening.luau	2026-12-28 07:04:06.055216111 +0000
+@@ -0,0 +1,301 @@
 +--[[
 +	joined_evening — one evening from the first step to the last, on one server, with everything that came new in alpha
 +	80a in the order a player meets it: join, PLAY, the vote for the map, HOW HARD IS TONIGHT?, the round, what the
@@ -21714,7 +21816,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +]]
 +
 +-- Somebody who has played for a while: high enough for a card, with next to no Scrip.
-+local PROFILE = { version = 1, xp = 60000, scrip = 110, dollars = 500, tourPaid = true, lifetime = { rounds = 4 } }
++local PROFILE =
++	{ version = 1, xp = 60000, scrip = 110, dollars = 500, tourPaid = true, lifetime = { rounds = 4 } }
 +local STORE = "FL_Profiles_v1"
 +
 +return {
@@ -21726,14 +21829,45 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		local mode, map, night = S.opt("mode", "Classic"), S.opt("map", "Zombieville"), S.opt("night", "Hard")
 +		local row = Hard.get(night)
 +
-+		-- What each has been told of badges, in the order it came.
-+		local told = {}
++		-- What each has been told of badges, in the order it came, and what each says when they are asked how hard.
++		local told, says = {}, {}
++		-- What was asked, in the order it came to Ana: "map", "hard", and the answer.
++		local asked = {}
 +		local function join(name, userId)
 +			local c = S.join(name, { userId = userId })
 +			told[c] = {}
 +			c.on("BadgeEarned", function(payload)
 +				for _, id in payload.ids do
 +					table.insert(told[c], id)
++				end
++			end)
++			--[[ They answer when they are asked, as people do. (After a won round both votes come by themselves and lie
++			     over whatever somebody is doing in the meantime.) ]]
++			c.on("MapVoteStarted", function()
++				if name == "Ana" then
++					table.insert(asked, "map")
++				end
++				S.wait(1)
++				c.fire("CastMapVote", map)
++			end)
++			c.on("DifficultyVoteState", function(state)
++				if name == "Ana" and (state.open or state.winner) then
++					local word = if state.open then "hard" else state.winner
++					if asked[#asked] ~= word then
++						table.insert(asked, word)
++						if state.open then
++							S.expect(
++								not S.attr(GA.RoundState) or S.attr(GA.RoundState) ~= "InProgress",
++								"the round waits for it"
++							)
++						end
++					end
++				end
++				if state.open and says[c] then
++					local id = says[c]
++					says[c] = nil
++					S.wait(0.5)
++					c.fire("CastDifficultyVote", id)
 +				end
 +			end)
 +			return c
@@ -21763,43 +21897,40 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		local all = { ana, ben }
 +		ready(ana, ben)
 +		S.expect(#synced(ana).history == 0 and ana.attr("FL_WornCard") == "", "Ana begins with nothing new")
-+		S.expect(vote(ana) == nil or vote(ana).open ~= true, "nobody is asked before anybody has pressed PLAY")
++		S.expect(
++			vote(ana) == nil or vote(ana).open ~= true,
++			"nobody is asked before anybody has pressed PLAY"
++		)
 +
-+		--[[ The map, and how hard. `picks` is what each of them votes, `asked` how many votes for a map there had been. ]]
-+		local function begin(picks, asked: number): string
++		-- Both votes, and the round they are for.
++		local function begin(winner: string)
 +			S.till(function()
-+				return (ana.count.MapVoteStarted or 0) > asked
-+			end, 40, "the vote for the map")
-+			S.expect(vote(ana) == nil or vote(ana).open ~= true, "one question at a time")
-+			S.wait(0.5)
-+			for _, c in all do
-+				c.fire("CastMapVote", map)
-+			end
++				return asked[#asked] == winner
++			end, 90, "both votes, and the answer " .. winner)
++			S.expect(
++				table.concat(asked, " ") == "map hard " .. winner,
++				"one question at a time: %s",
++				table.concat(asked, " ")
++			)
++			S.expect(vote(ben).winner == winner, "Ben has heard the same")
 +			S.till(function()
-+				return vote(ana) and vote(ana).open
-+			end, 40, "HOW HARD IS TONIGHT?")
-+			S.expect(S.attr(GA.RoundState) == "Lobby", "the round waits for it: %s", S.attr(GA.RoundState))
-+			S.wait(0.5)
-+			for c, id in picks do
-+				c.fire("CastDifficultyVote", id)
-+				S.wait(0.5)
-+			end
-+			S.till(function()
-+				return vote(ana).open == false and vote(ana).winner
-+			end, 20, "the answer")
-+			local winner = vote(ben).winner
-+			S.till(function()
-+				return S.attr(GA.RoundState) ~= "Lobby"
++				return S.attr(GA.RoundState) == "Starting" or S.attr(GA.RoundState) == "InProgress"
 +			end, 60, "the round")
-+			S.expect(S.attr(GA.Difficulty) == winner, "it is %s and not %s", tostring(S.attr(GA.Difficulty)), winner)
++			S.expect(
++				S.attr(GA.Difficulty) == winner,
++				"it is %s and not %s",
++				tostring(S.attr(GA.Difficulty)),
++				winner
++			)
 +			S.expect(S.attr(GA.CurrentMap) == map, "it is on %s", tostring(S.attr(GA.CurrentMap)))
 +			S.expect(S.attr(GA.Mode) == mode, "it is %s", tostring(S.attr(GA.Mode)))
-+			return winner
++			table.clear(asked)
 +		end
 +
 +		-- ── the first round, won ─────────────────────────────────────────────
++		says[ana], says[ben] = night, night
 +		ana.fire("RequestMode", mode)
-+		S.expect(begin({ [ana] = night, [ben] = night }, 0) == night, "both said %s", night)
++		begin(night)
 +		S.ready(all, 120)
 +		for _, c in all do
 +			c.fight({ home = c.root().Position, sway = 1.2 })
@@ -21812,19 +21943,42 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		local kills = ana.get("Player", "RoundKills")
 +		S.expect(ana.state() ~= "Dead", "Ana is %s", ana.state())
 +		ana.last.RoundPayout, ana.last.ProgressionAwarded = nil, nil
-+		local votesHeld = ana.count.MapVoteStarted
++		-- One voice each the next time, and then it is the easier one.
++		says[ana], says[ben] = "Devil", "Easy"
 +		S.service("RoundService"):endRound("Victory")
++		-- (At once: whoever goes on shooting at what is left goes on being paid for it.)
++		local came = profiles:getDollars(ana.player) - dollars
 +		S.wait(3)
 +
-+		local pay, award = ana.last.RoundPayout and ana.last.RoundPayout[1], ana.last.ProgressionAwarded and ana.last.ProgressionAwarded[1]
++		local pay, award =
++			ana.last.RoundPayout and ana.last.RoundPayout[1],
++			ana.last.ProgressionAwarded and ana.last.ProgressionAwarded[1]
 +		if S.expect(pay and award, "the results have come") then
 +			local extra = math.floor(Economy.VictoryBonus * row.win + 0.5) - Economy.VictoryBonus
 +			S.expect(pay.night and pay.night.hardness == night, "the results know it was %s", night)
-+			S.expect(pay.night.extra == extra and pay.night.scrip == row.scrip, "%s paid $%d and %d Scrip, not $%d and %d", night, pay.night.extra, pay.night.scrip, extra, row.scrip)
++			S.expect(
++				pay.night.extra == extra and pay.night.scrip == row.scrip,
++				"%s paid $%d and %d Scrip, not $%d and %d",
++				night,
++				pay.night.extra,
++				pay.night.scrip,
++				extra,
++				row.scrip
++			)
 +			S.expect(award.night and award.night.hardness == night, "and so does the card with the XP")
 +			-- (What the kills are worth has been paid as they were made.)
-+			S.expect(profiles:getDollars(ana.player) - dollars == pay.total - pay.kills, "$%d are on the card and $%d came", pay.total - pay.kills, profiles:getDollars(ana.player) - dollars)
-+			S.expect(profiles:getScrip(ana.player) - scrip >= row.scrip, "%d Scrip came", profiles:getScrip(ana.player) - scrip)
++			S.expect(
++				came >= pay.total - pay.kills and came <= pay.total,
++				"$%d are on the card, $%d of it for kills, and $%d came",
++				pay.total,
++				pay.kills,
++				came
++			)
++			S.expect(
++				profiles:getScrip(ana.player) - scrip >= row.scrip,
++				"%d Scrip came",
++				profiles:getScrip(ana.player) - scrip
++			)
 +		end
 +		local want = { "FirstNight", "FirstLight", "AlphaSurvivor" }
 +		if Badges.get("Survived" .. night) then
@@ -21832,32 +21986,61 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		end
 +		for _, c in all do
 +			for _, id in want do
-+				S.expect(table.find(told[c], id), "%s has not heard of %s (%s)", c.name, id, table.concat(told[c], " "))
++				S.expect(
++					table.find(told[c], id),
++					"%s has not heard of %s (%s)",
++					c.name,
++					id,
++					table.concat(told[c], " ")
++				)
 +				S.expect(synced(c).badges[id] == true, "%s: %s is not on the page BADGES", c.name, id)
 +			end
 +		end
 +		local first = synced(ana).history[1]
 +		if S.expect(first, "RECORDS has a row") then
 +			S.expect(
-+				first.mode == mode and first.map == map and first.difficulty == night and first.won == true and first.kills >= kills and first.wave >= 1,
-+				"the row says %s, %s, %s, %s, %s kills, wave %s", tostring(first.mode), tostring(first.map), tostring(first.difficulty), tostring(first.won), tostring(first.kills), tostring(first.wave)
++				first.mode == mode
++					and first.map == map
++					and first.difficulty == night
++					and first.won == true
++					and first.kills >= kills
++					and first.wave >= 1,
++				"the row says %s, %s, %s, %s, %s kills, wave %s",
++				tostring(first.mode),
++				tostring(first.map),
++				tostring(first.difficulty),
++				tostring(first.won),
++				tostring(first.kills),
++				tostring(first.wave)
 +			)
 +		end
 +
 +		-- ── back in the menu: a card, for the Scrip of tonight ───────────────
-+		S.till(function()
-+			return S.attr(GA.RoundState) == "Lobby"
-+		end, 120, "the menu")
++		-- (After a won round the next vote comes by itself: nobody has to press PLAY again.)
 +		local card = Looks.get("CardMovieTicket")
 +		local had = profiles:getScrip(ana.player)
-+		S.expect(had >= card.price, "a win on %s and what was there buy a card (%d of %d)", night, had, card.price)
++		S.expect(
++			had >= card.price,
++			"a win on %s and what was there buy a card (%d of %d)",
++			night,
++			had,
++			card.price
++		)
 +		ana.last.PurchaseResult = nil
 +		ana.fire("BuyLook", card.id)
 +		S.till(function()
 +			return ana.last.PurchaseResult
 +		end, 5, "an answer to BUY")
-+		S.expect(ana.last.PurchaseResult[1].ok == true, "it was not sold: %s", tostring(ana.last.PurchaseResult[1].reason))
-+		S.expect(had - profiles:getScrip(ana.player) == card.price, "it cost %d", had - profiles:getScrip(ana.player))
++		S.expect(
++			ana.last.PurchaseResult[1].ok == true,
++			"it was not sold: %s",
++			tostring(ana.last.PurchaseResult[1].reason)
++		)
++		S.expect(
++			had - profiles:getScrip(ana.player) == card.price,
++			"it cost %d",
++			had - profiles:getScrip(ana.player)
++		)
 +		S.wait(0.5)
 +		ana.fire("WearLook", "Card", card.id)
 +		S.wait(0.5)
@@ -21868,19 +22051,39 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		for _, player in S.world().Parent:GetService("Players"):GetPlayers() do
 +			seen = if player.UserId == 6001 then player else seen
 +		end
-+		S.expect(seen:GetAttribute("FL_WornCard") == card.id, "Ben sees the card %s", tostring(seen:GetAttribute("FL_WornCard")))
-+		S.expect(seen:GetAttribute("FL_WornBadges") == want[#want] .. ",FirstLight", "and the badges %s", tostring(seen:GetAttribute("FL_WornBadges")))
++		S.expect(
++			seen:GetAttribute("FL_WornCard") == card.id,
++			"Ben sees the card %s",
++			tostring(seen:GetAttribute("FL_WornCard"))
++		)
++		S.expect(
++			seen:GetAttribute("FL_WornBadges") == want[#want] .. ",FirstLight",
++			"and the badges %s",
++			tostring(seen:GetAttribute("FL_WornBadges"))
++		)
 +
 +		-- ── a second round, with two answers: the easier one, and lost ────────
-+		-- (After a won one the next begins by itself: nobody has to press PLAY again.)
 +		local before = #told[ana]
-+		S.expect(begin({ [ana] = "Devil", [ben] = "Easy" }, votesHeld) == "Easy", "one voice each: the easier one")
-+		S.wait(8)
++		begin("Easy")
++		S.till(function()
++			return S.attr(GA.WaveIndex) >= 1 and S.attr(GA.RoundState) == "InProgress"
++		end, 120, "its first wave")
++		S.wait(1)
 +		S.service("RoundService"):endRound("TeamWipe")
 +		S.wait(3)
-+		S.expect(#told[ana] == before, "nothing new for a lost round: %s", table.concat(told[ana], " ", before + 1))
++		S.expect(
++			#told[ana] == before,
++			"nothing new for a lost round: %s",
++			table.concat(told[ana], " ", before + 1)
++		)
 +		local rows = synced(ana).history
-+		S.expect(#rows == 2 and rows[1].won == false and rows[1].difficulty == "Easy" and rows[2].difficulty == night, "the newest row is on top")
++		S.expect(
++			#rows == 2
++				and rows[1].won == false
++				and rows[1].difficulty == "Easy"
++				and rows[2].difficulty == night,
++			"the newest row is on top"
++		)
 +		S.expect(ana.last.RoundPayout[1].night.extra == 0, "and a lost EASY takes nothing away")
 +
 +		-- ── home, and another server on another day ──────────────────────────
@@ -21892,9 +22095,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		local again = join("Ana", 6001)
 +		ready(again)
 +		local mine = synced(again)
-+		S.expect(again.attr("FL_WornCard") == card.id, "the card is still on: %s", tostring(again.attr("FL_WornCard")))
++		S.expect(
++			again.attr("FL_WornCard") == card.id,
++			"the card is still on: %s",
++			tostring(again.attr("FL_WornCard"))
++		)
 +		S.expect(mine.looks.owned[card.id] == true and mine.looks.worn.Card == card.id, "and hers")
-+		S.expect(#mine.history == 2 and mine.badges[want[#want]] == true, "RECORDS and BADGES are as they were")
++		S.expect(
++			#mine.history == 2 and mine.badges[want[#want]] == true,
++			"RECORDS and BADGES are as they were"
++		)
 +		S.wait(6)
 +		S.expect(#told[again] == 0, "and no badge is told twice: %s", table.concat(told[again], " "))
 +	end,
@@ -24955,8 +25165,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/rig/scenes/joined_evening.luau joined/tree/tests/rig/scenes/joined_evening.luau
 --- base/tests/rig/scenes/joined_evening.luau	1970-01-01 00:00:00.000000000 +0000
-+++ joined/tree/tests/rig/scenes/joined_evening.luau	2026-12-28 06:58:15.709461117 +0000
-@@ -0,0 +1,270 @@
++++ joined/tree/tests/rig/scenes/joined_evening.luau	2026-12-28 07:02:44.055211237 +0000
+@@ -0,0 +1,327 @@
 +--[[
 +	joined_evening — one evening on one screen, in the order somebody meets what came new in alpha 80a: the menu, PLAY,
 +	the vote for the map, HOW HARD IS TONIGHT?, the round, the results with what the difficulty paid, the badges for it,
@@ -25036,7 +25246,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +
 +-- ── HOW HARD IS TONIGHT? ────────────────────────────────────────────────────
 +expect(H.screen().Enabled and not playerGui.FL_MapVote.Enabled, "then how hard, with the map's page gone")
-+expect(string.find(H.screen():FindFirstChild("Kicker", true).Text, Maps.get(H.map).displayName, 1, true) ~= nil, "and it says for which map (%s)", H.screen():FindFirstChild("Kicker", true).Text)
++-- (Its letters stand apart.)
++local kicker = string.gsub(H.screen():FindFirstChild("Kicker", true).Text, " ", "")
++expect(
++	string.find(kicker, string.gsub(Maps.get(H.map).displayName, " ", ""), 1, true) ~= nil,
++	"and it says for which map (%s)",
++	kicker
++)
 +tap(H.hit("Hard"))
 +expect(H.sentAs("CastDifficultyVote") ~= nil, "a press")
 +local told = nil
@@ -25073,7 +25289,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +-- ── the round ───────────────────────────────────────────────────────────────
 +me:SetAttribute(PA.LeftMatch, false)
 +B.deaf = false
-+round({ map = H.map, mode = "Classic", difficulty = "Hard", mates = 3, wave = 14 })
++round({ map = H.map, mode = "Classic", difficulty = "Hard", mates = 0, wave = 14 })
 +H.lobby(0, { inProgress = true })
 +run(1)
 +expect(not Menu:isOpen() and not Page:isOpen() and not inv:isOpen(), "the round has the screen")
@@ -25100,26 +25316,65 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +workspace:SetAttribute(GA.RoundEndsAt, 0)
 +workspace:SetAttribute(GA.RoundState, "Victory")
 +hear("RoundPayout", {
-+	kills = 1240, bonus = 2050, waves = 15, victory = true, total = 3290, balance = B.dollars + 3290,
++	kills = 1240,
++	bonus = 2050,
++	waves = 15,
++	victory = true,
++	total = 3290,
++	balance = B.dollars + 3290,
 +	night = { hardness = "Hard", extra = 575, scrip = 15 },
 +})
 +hear("RoundEnded", {
-+	outcome = "Victory", waveReached = 15, elapsed = 912,
-+	scores = { [me.Name] = { state = "Healthy", alive = true, incaps = 0, kills = 143, headshots = 31, revives = 2, damage = 9000 } },
++	outcome = "Victory",
++	waveReached = 15,
++	elapsed = 912,
++	scores = {
++		[me.Name] = {
++			state = "Healthy",
++			alive = true,
++			incaps = 0,
++			kills = 143,
++			headshots = 31,
++			revives = 2,
++			damage = 9000,
++		},
++	},
 +})
 +hear("ProgressionAwarded", {
-+	kind = "Round", xp = 1450, scrip = 15, levels = 1, level = B.level, quests = {}, weekly = {}, bonuses = {},
++	kind = "Round",
++	xp = 1450,
++	scrip = 15,
++	levels = 1,
++	level = B.level,
++	quests = {},
++	weekly = {},
++	bonuses = {},
 +	night = { hardness = "Hard", extra = 200, scrip = 15 },
 +})
 +B.dollars += 3290
 +B.scrip += 15
 +B.badges.FirstNight, B.badges.FirstLight, B.badges.SurvivedHard = true, true, true
-+B.history = { { mode = "Classic", map = H.map, difficulty = "Hard", wave = 15, won = true, kills = 143, revives = 2, when = os.time() } }
++B.history = {
++	{
++		mode = "Classic",
++		map = H.map,
++		difficulty = "Hard",
++		wave = 15,
++		won = true,
++		kills = 143,
++		revives = 2,
++		when = os.time(),
++	},
++}
 +B.sync()
 +hear("BadgeEarned", { ids = { "FirstNight", "FirstLight", "SurvivedHard" }, before = false })
 +run(6)
 +local paid = playerGui.FL_MainMenu:FindFirstChild("Results", true):FindFirstChild("PayoutLine", true).Text
-+expect(string.find(paid, "HARD +$575, +15 SCRIP", 1, true) ~= nil, "the results say what HARD paid (%s)", (string.gsub(paid, "\n", " / ")))
++expect(
++	string.find(paid, "HARD +$575, +15 SCRIP", 1, true) ~= nil,
++	"the results say what HARD paid (%s)",
++	(string.gsub(paid, "\n", " / "))
++)
 +expect(not Card:isUp() and not note.Enabled, "and nothing lies on them")
 +SHOT("results")
 +
@@ -25150,7 +25405,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +		break
 +	end
 +end
-+expect(seen["FIRST NIGHT"] and seen["FIRST LIGHT"] and seen["SURVIVED HARD"], "the three badges of the evening come one after the other")
++expect(
++	seen["FIRST NIGHT"] and seen["FIRST LIGHT"] and seen["SURVIVED HARD"],
++	"the three badges of the evening come one after the other"
++)
 +watch(8, "after them")
 +
 +-- ── INVENTORY ───────────────────────────────────────────────────────────────
@@ -25174,8 +25432,17 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' base/tests/r
 +run(0.8)
 +local row = B.find("Rounds"):FindFirstChild("Round")
 +if expect(row ~= nil, "RECORDS has the row of tonight") then
-+	expect(row.Map.Text == Maps.get(H.map).displayName and row.Ended.Text == "WON", "%s, %s", row.Map.Text, row.Ended.Text)
-+	expect(string.find(row.What.Text, "HARD", 1, true) ~= nil and string.find(row.What.Text, "WAVE 15", 1, true) ~= nil, "with how hard it was (%s)", row.What.Text)
++	expect(
++		row.Map.Text == Maps.get(H.map).displayName and row.Ended.Text == "WON",
++		"%s, %s",
++		row.Map.Text,
++		row.Ended.Text
++	)
++	expect(
++		string.find(row.What.Text, "HARD", 1, true) ~= nil and string.find(row.What.Text, "WAVE 15", 1, true) ~= nil,
++		"with how hard it was (%s)",
++		row.What.Text
++	)
 +	expect(string.find(row.Did.Text, "143 KILLS", 1, true) ~= nil, "and the kills (%s)", row.Did.Text)
 +end
 +SHOT("records")

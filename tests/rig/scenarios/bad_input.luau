@@ -315,7 +315,7 @@ return {
 		for _, c in clients do
 			c.fire("LeaveMatch")
 		end
-		checks.menu(clients)
+		checks.menu(clients, "left")
 		S.leave(bad)
 		S.wait(5)
 		local saved = S.E.peek("FL_Profiles_v1", "player_" .. bad.userId)

@@ -113,7 +113,29 @@ It prints how many were won, how far the others came, minutes, kills, downs, dea
 
 ### Faults put in on purpose
 
-FAULTS
+Tests that never fail prove nothing, so 28 faults were put into copies of the game, one at a time (28 Dec 2026), and the scenarios that should notice were run. All 28 are seen now; two were missed at first, and the scenarios were mended for them.
+
+| fault | seen by |
+| --- | --- |
+| a misspelt property, a nil index in a rare event, an event that never ends | `events` |
+| a remote that is never answered, a gun or a part without its price | `shopping` |
+| a bought pass the screen never hears of | `passes` |
+| a bonus or a kill paid twice | `solo`, by the books (`checks.books`) |
+| a profile that could not be read and is written all the same | `saving` |
+| a special that never dies, does no harm, or holds on when it is dead | `specials` |
+| a common infected that shots in the head do not kill | `specials` (missed at first: a stray bullet in the chest did it) |
+| a Tank that never dies | `tank` |
+| a round that goes on with everybody dead; a menu that never opens after it | `solo` (the menu was missed at first: only the flag was looked at) |
+| a vote the winner of which does not win | `votes` |
+| a wave that never ends | `classic_full` |
+| a tower that never counts as lit | `campaign_full` |
+| the same side twice, two with the same place | `versus_full`, `everyman_full` |
+| no ammunition in the break | `breather` |
+| a pause in company, somebody who left and is back | `pause`, `rejoin` |
+| input that is not looked at, Scrip for the asking | `bad_input` |
+| an error only with deferred signals | `classic_short signals=deferred`; without that word nobody sees it, so run `all` both ways |
+
+What the game catches twice, a test sees only when both are broken: a special that forgets to let go is still seen to by the InfectedService and by the next step of the SurvivorService.
 
 ### How to write a scenario
 

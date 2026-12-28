@@ -21,3 +21,11 @@
 1. A board in a door and a horde behind it: do they come through the boards, or do they stand before the wall? If a set in the only door comes down by itself after about four seconds with THAT WAS THE ONLY WAY. KEEP ONE OPEN, a path does not go through planks in real Roblox, and `PassThrough` has to be looked at.
 2. A second door 15 studs further, open: they should take that one.
 3. Whether doorways of the owner's own maps are offered at all, and which are not.
+
+## For the join
+- `BarricadeService.lua`: `add` and `remove` stand at the very end, before `Registry.register`. The tear part's `smash`, `claimPlace` and `standingAt` go by `refreshProbeList` and by the planks' parent having the tag `FL_Boards`, which is so here. Its Charger already calls `BarricadeService:smash`; `BoardService:smash` stays for whoever has only the service.
+- `InfectedBrain`'s CreatePath needs `Costs = { FL_Boards = ClassicConfig.Boards.Cost }`: the tear part has it. `WaveShape` has it here.
+- `DestructionService.liveRoot`: the filter now has `FL_Classic.Boards` too. Beside the tear part's `hideLooks` and `showLooks`, at another place.
+- `PromptController`: one line before `scan`, and the offer's branch in `scan`, for words with nothing to press.
+- `ClassicConfig.Boards`, `Attributes` (after `BoardsTag`), `AudioConfig` (after `Barricade`), `LessonConfig` and `LessonController` (before `ping`), `TouchController.DOES`, `scripts/screen_edges.py` (after `FL_Notes`): a few lines each.
+- A job that lays out a place must tag it `JobGoalTag` or `JobStationTag`; then boards keep off by themselves (16 and 7 studs).

@@ -118,7 +118,12 @@ return {
 				S.wait(0.4)
 			end
 			local dollars2, scrip2 = purse()
-			S.expect(yes[item.id] == 1, "the gunsmith said yes %s times to %s", tostring(yes[item.id]), item.id)
+			S.expect(
+				yes[item.id] == 1,
+				"the gunsmith said yes %s times to %s",
+				tostring(yes[item.id]),
+				item.id
+			)
 			S.log("%s for %d %s", item.id, item.price, Smith.currencyOf(item.id))
 			S.expect(profiles():hasOnBench(c.player, item.id), "%s was paid for and is not there", item.id)
 			S.expect(
@@ -182,6 +187,6 @@ return {
 		)
 		S.expect((c.get("Loadout", "PrimaryBuild") or "") ~= "", "the gun in the hand has nothing on it")
 		c.fire("LeaveMatch")
-		checks.menu(clients)
+		checks.menu(clients, "left")
 	end,
 }
