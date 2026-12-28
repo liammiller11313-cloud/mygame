@@ -1,3 +1,8 @@
+8f8753f new guns: the hammer's check measures against the bolt's real way
+3ecf034 new guns: a sharper look at the hammer
+61ac950 new guns: the hammer is ahead of the bolt, and the P90 drops its casings out of the chute
+a26bc3a at-guns
+9eca555 the tester's list: what else a VERSUS match ends with
 1a03c85 test engine: a part's rotation is straightened as in Roblox, and what is not a number is named where it is given
 de18be5 shop: a tab keeps the part a thumb was given when the tabs are placed again
 e6fe28d fix-menu

@@ -536,7 +536,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
  	Ownership has to move to the server for the velocity to survive the victim's
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/server/Infected/Specials/Tongue.lua fix/near/tree/src/server/Infected/Specials/Tongue.lua
 --- rel80a/src/server/Infected/Specials/Tongue.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/near/tree/src/server/Infected/Specials/Tongue.lua	2026-12-28 10:38:48.765452450 +0000
++++ fix/near/tree/src/server/Infected/Specials/Tongue.lua	2026-12-28 12:42:26.583353693 +0000
 @@ -230,6 +230,8 @@
  	owned: BasePart?,
  	line: { Instance }?, -- everything the tongue is drawn with, destroyed together
@@ -573,7 +573,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
  			continue
  		end
  		if facing:Dot(delta.Unit) < math.cos(GRAB_CONE) then
-@@ -950,6 +954,30 @@
+@@ -950,6 +954,33 @@
  	end
  
  	if now < state.nextGrabAt or Support.isStaggered(brain) then
@@ -585,7 +585,10 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
 +	-- Too near to whoever there is: it goes back first, or does without. See Support.makeRoom.
 +	local near = state.near
 +	local _, nearRoot = Support.rootOf(near)
-+	local free = nearRoot ~= nil
++	-- (Nor with somebody between them by now: the aim would be over as it begins, and the grab spent for nothing.)
++	local free = near ~= nil
++		and nearRoot ~= nil
++		and lineHolds(model, root, near)
 +		and Support.makeRoom(
 +			model,
 +			brain,
@@ -604,7 +607,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
  		return
  	end
  
-@@ -959,11 +987,13 @@
+@@ -959,11 +990,13 @@
  	end
  	state.scanClock = 0
  
@@ -621,7 +624,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
  end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/server/Round/FindService.lua fix/near/tree/src/server/Round/FindService.lua
 --- rel80a/src/server/Round/FindService.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/near/tree/src/server/Round/FindService.lua	2026-12-28 10:44:51.949448211 +0000
++++ fix/near/tree/src/server/Round/FindService.lua	2026-12-28 12:39:58.453467332 +0000
 @@ -17,7 +17,9 @@
  	gold is the workbench's own (Shared/Util/GunPaint): a picture where the owner has imported Gold-1.glb, polished
  	metal where not, and it needs a gun with pieces that paint goes on, so one that has none is only laid out when
@@ -643,14 +646,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
  -- Counted up with every one that is laid out or cleared away, for the line that waits its turn.
  local turn = 0
  
-@@ -339,11 +344,45 @@
+@@ -339,11 +344,50 @@
  	end
  end
  
 +-- ── nobody has it any more ──────────────────────────────────────────────────
 +
 +function FindService:stays(): boolean
-+	return ClassicConfig.isOn("Finds") and ClassicConfig.Finds.Stays == true
++	-- Not once the round is over: whoever goes to the menu from the results leaves nobody anything.
++	local round = Registry.find("RoundService")
++	return ClassicConfig.isOn("Finds")
++		and ClassicConfig.Finds.Stays == true
++		and round ~= nil
++		and round:isRunning()
 +end
 +
 +local function giveBack()
@@ -689,7 +697,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
  		-- (The model is InventoryService's to destroy, and is gone after this.)
  		local enchant = EnchantConfig.get(one.enchantId)
  		clearGold()
-@@ -373,6 +412,8 @@
+@@ -373,6 +417,8 @@
  
  local function forgetRound()
  	clearGold()
@@ -1251,21 +1259,23 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/s
  			lerpRow(base, base, other, running)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/README.md fix/near/tree/tests/rig/README.md
 --- rel80a/tests/rig/README.md	2026-12-28 10:32:44.000000000 +0000
-+++ fix/near/tree/tests/rig/README.md	2026-12-28 11:14:29.701673355 +0000
-@@ -117,6 +117,12 @@
++++ fix/near/tree/tests/rig/README.md	2026-12-28 12:44:58.405561204 +0000
+@@ -117,6 +117,14 @@
  | `feedback_server` | what players say of a round: what is taken, what is not, what is kept of it, and who may read it |
  | `finds_gold` | the golden gun of a Classic round and the loot room's (Round/FindService): the lot is forced, no pad is free in the first break and nothing is said; in the second it lies on a pad of the map's own, far enough away, the radio says so once and behind the wave's own line; two press in the same moment and one has it ... |
  | `finds_round` | a whole Classic round with bots, the lot for the golden gun won: it is laid out in the break after wave 6 and nowhere else in time, the team fights on, and it is gone with the round |
 +| `fix_near_gold` | the golden gun when whoever has it dies, closes the game, leaves the match or falls into a hole: it lies there again with the rounds that were left in it |
++| `fix_near_gold_more` | the golden gun after it has been left behind once: twice into a hole, its pad kept and given back, two who press for it at once, a swap and a death, and none of it left on the floor by whoever wins with it and goes to the menu |
 +| `fix_near_nowhere` | bots in the Backrooms, eight on DEVIL whom nothing can hurt (`map=` `players=` `difficulty=` `mode=` `god=0`): every search of the Director that found no place, for whom and by which rule, and that none is lost that is asked for once |
 +| `fix_near_paid` | a kill while the results are up pays nothing, because the card is out (`outcome=wipe`) |
 +| `fix_near_pause` | somebody alone pauses and leaves the match, and their game never says that the pause is over |
 +| `fix_near_room` | a Charger, a Hunter, a Jockey and a Tongue put down too near for what they do, 30 s each: how often they attack and how, how long they back off, and that it is never into a wall or off an edge (`only=still/passage/wall/corner/ledge/walks/two` `kind=` `players=` `difficulty=` `trace=1`) |
 +| `fix_near_spitter` | a Spitter who has stared at somebody over something low goes on with them when her acid is ready, and not after a shove or when they are far away |
++| `fix_near_worst` | a special that is going back for room, and what can happen to it just then: a shove, a pipe bomb, CRYO BLAST that comes or wears off, a wall between them, a death, somebody who leaves, the end of the round (`only=` `kind=`) |
  | `finds_runs` | kills in a row (StatsService, ClassicConfig.Runs): 25 of them 2.4 seconds apart are one line, and at 50 there is another; 2.6 seconds apart they are none |
  | `first_book` | the waves lived through and the longest time held out, for everybody a round has: who was there from the start, who came late, who lost the connection and came back, who was out for good before the end, and who walked out |
  | `first_down` | nobody's profile can be read (run it with datastore=down): it says 0 rounds of everybody, so nobody is paid for a first match or given anything to start with, nothing goes into the book, and nothing is written |
-@@ -428,6 +434,7 @@
+@@ -428,6 +436,7 @@
  | `street_play` | THE STREET with the device's own hands: in from the menu's row, along all thirty lamps, a gift taken, one paid for, one that cannot be, an answer that never comes, codes, MISSIONS, and out again by every way there is |
  | `street_things` | a picture of everything that lies under a lamp of THE LONG NIGHT, small as it hangs there and large as the card shows it, all of it on one sheet (UI/ThingPicture) |
  | `tear_motion` | the haul at the boards (Effects/InfectedMotion.tear) on a body of six parts and on one of fifteen: the hands reach the wood, the body hangs back from it, the head stays inside its hit volume, and afterwards every joint is what it was |
@@ -1425,6 +1435,153 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +			S.wait(0.05)
 +			there(home, 7, "falls into a hole")
 +		end
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/fix_near_gold_more.luau fix/near/tree/tests/rig/scenarios/fix_near_gold_more.luau
+--- rel80a/tests/rig/scenarios/fix_near_gold_more.luau	1970-01-01 00:00:00.000000000 +0000
++++ fix/near/tree/tests/rig/scenarios/fix_near_gold_more.luau	2026-12-28 12:39:46.322600825 +0000
+@@ -0,0 +1,143 @@
++--[[
++	fix_near_gold_more — the golden gun after it has been left behind once: put back where it was found twice over, with
++	its pad kept for it and given back; swapped away for another gun and taken by somebody else, who then leaves with
++	it; two who press for it in the same moment; whoever had it last wins the round with it, goes to the menu, and
++	nothing of it lies there in the next one.
++]]
++
++return {
++	seconds = 1200,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local GA, PICKUP = Attributes.Game, Attributes.Pickup
++		local tags = S.G.services.CollectionService
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 4 })
++		local ana, ben, eve, dan = clients[1], clients[2], clients[3], clients[4]
++		S.ready(clients)
++		S.till(function()
++			return S.attr(GA.WavePhase) == "Active"
++		end, 90, "the first wave")
++		S.expect(checks.switch("Calm:on"))
++		S.wait(1)
++		local survivors, placer = S.service("SurvivorService"), S.service("ItemPlacer")
++		local kept = {}
++		local reserve, release = placer.reservePad, placer.releasePad
++		placer.reservePad = function(self, pad)
++			kept[pad] = true
++			return reserve(self, pad)
++		end
++		placer.releasePad = function(self, pad)
++			kept[pad] = nil
++			return release(self, pad)
++		end
++		local function pads(): number
++			local n = 0
++			for _ in kept do
++				n += 1
++			end
++			return n
++		end
++
++		local function golden(text: any): boolean
++			return typeof(text) == "string" and string.find(text, "Paint=Gold", 1, true) ~= nil
++		end
++		local function lying()
++			local out = {}
++			for _, pickup in tags:GetTagged(Attributes.PickupTag) do
++				if pickup:IsDescendantOf(S.world()) and golden(pickup:GetAttribute(PICKUP.Build)) then
++					table.insert(out, pickup)
++				end
++			end
++			return out
++		end
++		local function has(c): boolean
++			return golden(c.get("Loadout", "PrimaryBuild"))
++		end
++		local function one(how: string)
++			local all, hands = lying(), 0
++			for _, c in clients do
++				hands += if not c.gone and has(c) then 1 else 0
++			end
++			S.expect(#all + hands == 1, "%s: %d on the floor, %d in hands", how, #all, hands)
++			return all[1]
++		end
++		local function take(c, gun)
++			c.place(gun:GetPivot().Position + vector.create(2, 1, 0))
++			S.wait(0.3)
++			c.fire("BeginInteract", gun)
++			S.wait(0.5)
++			S.expect(has(c), "%s could not take it", c.name)
++		end
++		local function falls(c)
++			c.place(vector.create(4000, 200, 4000))
++			S.wait(0.05)
++			survivors:kill(c.player, { damageType = "Environment" })
++			S.wait(0.1)
++		end
++
++		S.expect(checks.switch("Gold"), "none was laid out on a pad")
++		S.wait(0.5)
++		local gun = one("laid out")
++		if not gun then
++			return
++		end
++		local home = gun:GetPivot().Position
++		S.expect(pads() == 1, "%d pads are kept for it", pads())
++		take(ana, gun)
++		S.expect(pads() == 0, "its pad is still kept while Ana has it")
++
++		-- Twice into a hole.
++		for _, c in { ana, ben } do
++			falls(c)
++			gun = one(c.name .. " falls")
++			if not gun then
++				return
++			end
++			S.expect(vector.magnitude(gun:GetPivot().Position - home) < 0.1, "it is not where it was found")
++			S.expect(pads() <= 1, "%d pads are kept for it", pads())
++			local next = if c == ana then ben else eve
++			take(next, gun)
++			S.expect(pads() == 0, "its pad is still kept while %s has it", next.name)
++		end
++
++		-- Eve puts it down for another, Dan and Eve press in the same moment, and one has it.
++		local inventory = S.service("InventoryService")
++		local model = inventory:dropWeapon(eve.player, "Primary")
++		S.expect(model ~= nil and #lying() == 1, "Eve could not put it down")
++		S.wait(0.3)
++		local at = lying()[1]:GetPivot().Position
++		dan.place(at + vector.create(2, 1, 0))
++		eve.place(at + vector.create(-2, 1, 0))
++		S.wait(0.3)
++		gun = lying()[1]
++		dan.fire("BeginInteract", gun)
++		eve.fire("BeginInteract", gun)
++		S.wait(0.5)
++		one("two at once")
++		local holder, other = dan, eve
++		if has(eve) then
++			holder, other = eve, dan
++		end
++
++		-- It was only swapped away, and is the round's all the same.
++		survivors:kill(holder.player, { damageType = "Environment" })
++		S.wait(0.5)
++		gun = one("dies after a swap")
++		if not gun then
++			return
++		end
++		take(other, gun)
++
++		-- The round is won with it in somebody's hands, and they go to the menu.
++		S.expect(checks.switch("EndRound:win"))
++		S.wait(3)
++		other.fire("LeaveMatch")
++		S.wait(1)
++		local left = lying()
++		S.log("%d of it on the floor after the round, %d pads kept", #left, pads())
++		S.expect(#left == 0, "the round is over, and %d of it gleams on the floor", #left)
++		S.expect(pads() == 0, "a pad is kept for it after the round")
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/fix_near_nowhere.luau fix/near/tree/tests/rig/scenarios/fix_near_nowhere.luau
@@ -1641,7 +1798,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenarios/fix_near_room.luau fix/near/tree/tests/rig/scenarios/fix_near_room.luau
 --- rel80a/tests/rig/scenarios/fix_near_room.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/near/tree/tests/rig/scenarios/fix_near_room.luau	2026-12-28 11:05:07.608075749 +0000
++++ fix/near/tree/tests/rig/scenarios/fix_near_room.luau	2026-12-28 12:42:26.585713323 +0000
 @@ -0,0 +1,281 @@
 +--[[
 +	fix_near_room — a special that starts nearer to somebody than it leaps from (InfectedConfig.Near, Support.makeRoom):
@@ -1881,7 +2038,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +			S.expect(faced <= 2, "a %s backs off without looking at them (%s, %d)", kind, case, faced)
 +			for _, long in tells do
 +				S.expect(
-+					long >= want.takes - 0.08,
++					long >= want.takes - 0.12, -- (seen from outside, twenty times a second)
 +					"a %s leaps after a wind-up of %.2f s (%s)",
 +					kind,
 +					long,

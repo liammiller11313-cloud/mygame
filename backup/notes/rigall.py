@@ -18,6 +18,8 @@ if 'c' in kind:
             t=open(f).read(); base=''.join(open(os.path.join(os.path.dirname(f),b+'.luau')).read() for b in re.findall(r'(\w+_base)\.luau"',t) if os.path.exists(os.path.join(os.path.dirname(f),b+'.luau')))
             if n.endswith('_base') or n.endswith('_off') and 'off' not in opt: continue
             boot=['boot=0'] if re.search(r'boot=0',t[:1500]+base[:1500]) else []
+            m=re.search(r'\bhz=(\d+)',t[:1500])
+            if m and not any(x.startswith('hz=') for x in opt): boot.append('hz='+m.group(1))
             for d in dev.split(','): jobs.append((n+'@'+d,['python3','-I',R+'/screens.py',T,f,d,'out='+O+'/shots',*boot,*[x for x in opt if x!='off']]))
 def run(j):
     n,c=j; t=time.time()

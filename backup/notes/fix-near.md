@@ -52,3 +52,27 @@ fix/near/gdb_run.sh with hold.gdb and peek6.luau stops it at its end and shows t
 | alone, after | 18 | 2 | 12.2 | 10.8 | 1.8 | 0 |
 | four, before | 12 | 0 | 11.3 | 9.8 | 1.6 | 0.7 |
 | four, after | 11 | 1 | 10.9 | 9.3 | 1.3 | 0.6 |
+
+## Added by whoever tried to break it
+
+**The step back gives the body back at the speed its brain believes in** (Specials/Support `giveBack`: `brain.speed`, no longer
+the speed it had before). Before, a special whose step back cut a claw short, or in which CRYO BLAST came or wore off, went on
+at the wrong speed (a Hunter at 11 where 27.6 was meant, or at 27.6 through the ice) until its brain wanted another speed.
+
+**A Tongue asks again whether the line is free** before it goes back and before it aims at somebody near. Somebody who had
+stepped in between in the last quarter of a second cost it the grab and its 11 seconds.
+
+**The golden gun stays only while the round runs** (`FindService:stays`). Whoever won with it in their hands and went to the
+menu left it gleaming on the map's floor until the next round began.
+
+**Rounds of bots that had not been tried**, with everything of this part but the last two points above, before and after:
+
+| | rounds | won | wave | minutes | downs each |
+|---|---|---|---|---|---|
+| Classic, HARD, alone, before | 8 | 0 | 8, 8, 9, 9, 11, 11, 11, 11 | 8.0 | 2.0 |
+| after | 8 | 0 | 8, 8, 8, 11, 11, 13, 14, 15 | 9.2 | 2.0 |
+| Campaign, MEDIUM, three, before | 5 | 2 | all towers, finale | 5.1 | 0.7 |
+| after | 5 | 1 | all towers, finale | 5.2 | 0.9 |
+
+**Left as it is.** In VERSUS a player who presses for a leap too near to somebody gets nothing, as before: the step back is
+never done with a body somebody drives. Nobody is told that the golden gun lies there again; it only gleams.
