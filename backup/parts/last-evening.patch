@@ -1,3 +1,77 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/server/Director/DirectorService.lua /tmp/claude-0/s/685061719814/scratchpad/b80/last/evening/tree/src/server/Director/DirectorService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/server/Director/DirectorService.lua	2026-12-28 13:08:46.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/evening/tree/src/server/Director/DirectorService.lua	2026-12-28 13:21:17.005677342 +0000
+@@ -2542,6 +2542,19 @@
+ 			break
+ 		end
+ 
++		--[[ A special that is being tried for again comes only if it might be asked for now: not over what the wave
++		     may have, and not into a silence that has begun meanwhile (what an event sends to a place is its own). ]]
++		if
++			request.since
++			and request.source == SOURCE_SPECIAL
++			and (
++				self:_aliveSpecials() >= self._budget.maxSpecialsAlive
++				or (not request.anchor and (self:isHushed() or not self:_specialsAllowed()))
++			)
++		then
++			continue
++		end
++
+ 		--[[ A boss whose kind is at its ceiling waits WITHOUT a search. The
+ 		     spawn below would refuse it anyway, and the request went straight
+ 		     back in the queue, so a Witch that survived wave 8, or a Metallic
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/server/Round/MatchmakingService.lua /tmp/claude-0/s/685061719814/scratchpad/b80/last/evening/tree/src/server/Round/MatchmakingService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/server/Round/MatchmakingService.lua	2026-12-28 13:08:46.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/evening/tree/src/server/Round/MatchmakingService.lua	2026-12-28 13:24:43.361679567 +0000
+@@ -322,6 +322,15 @@
+ 	return player:GetAttribute(Attributes.Player.LeftMatch) ~= true
+ end
+ 
++--[[ Whoever is put out of a VERSUS here gives up their side, as with LEAVE MATCH. It is theirs from one match to the
++     next: they sat in the menu, and a ghost of theirs stood in the fight and counted for one side of it. ]]
++local function leaveSides(player: Player)
++	local versus = Registry.find("VersusService")
++	if versus and typeof(versus.leaveMatch) == "function" then
++		pcall(versus.leaveMatch, versus, player)
++	end
++end
++
+ local function playerCount(): number
+ 	local count = 0
+ 	for _, player in Players:GetPlayers() do
+@@ -1398,6 +1407,7 @@
+ 			if survivors then
+ 				pcall(survivors.leaveRound, survivors, player)
+ 			end
++			leaveSides(player)
+ 		end
+ 		-- And whoever was still looking has a round now, if not the one they looked for.
+ 		if searching[player] and inMatch(player) and not teleporting[player] then
+@@ -1693,6 +1703,7 @@
+ 			-- Its bodies are still being handed out, or will be again at half time, and this player did not ask
+ 			-- for one.
+ 			player:SetAttribute(Attributes.Player.LeftMatch, true)
++			leaveSides(player)
+ 		end
+ 		local promise = if running == MODES.Campaign or not inMatch(player)
+ 			then "Pick a mode again when it ends."
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/server/Survivors/SurvivorService.lua /tmp/claude-0/s/685061719814/scratchpad/b80/last/evening/tree/src/server/Survivors/SurvivorService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/server/Survivors/SurvivorService.lua	2026-12-28 13:08:46.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/evening/tree/src/server/Survivors/SurvivorService.lua	2026-12-28 13:26:45.445643893 +0000
+@@ -2805,7 +2805,11 @@
+ 	if not again then
+ 		local before = roundXp(rescuer)
+ 		self.saved:fire(rescuer, player, how, kind)
+-		xp = roundXp(rescuer) - before
++		-- (Once the round is over its card is out, and nothing that is done after it is counted or paid, as with a kill.)
++		local round = Registry.find("RoundService")
++		if not round or round:isRunning() then
++			xp = roundXp(rescuer) - before
++		end
+ 		local economy = if xp > 0 then Registry.find("EconomyService") else nil
+ 		if economy and typeof(economy.payRescue) == "function" then
+ 			dollars = economy:payRescue(rescuer, player)
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenarios/last_evening_books.luau /tmp/claude-0/s/685061719814/scratchpad/b80/last/evening/tree/tests/rig/scenarios/last_evening_books.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenarios/last_evening_books.luau	1970-01-01 00:00:00.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/evening/tree/tests/rig/scenarios/last_evening_books.luau	2026-12-28 13:14:04.592535658 +0000
@@ -526,6 +600,314 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				return true
 +			end, 90, "everybody is in it")
 +		end
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenarios/last_evening_late.luau /tmp/claude-0/s/685061719814/scratchpad/b80/last/evening/tree/tests/rig/scenarios/last_evening_late.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenarios/last_evening_late.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/evening/tree/tests/rig/scenarios/last_evening_late.luau	2026-12-28 13:24:06.016571408 +0000
+@@ -0,0 +1,73 @@
++--[[
++	last_evening_late — a special that found no place is tried for again for some seconds (DirectorService, TRY_FOR). In
++	those seconds things change: a silence begins, the wave has as many specials as it may have, the wave is over. Then
++	it does not come after all, as one that is asked for in that moment would not; and with nothing changed it does.
++]]
++
++return {
++	seconds = 900,
++	config = { studio = true },
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local clients = S.round({ map = "Zombieville", players = 4 })
++		S.ready(clients)
++		S.till(function()
++			return S.attr(GA.WavePhase) == "Active"
++		end, 120, "the first wave")
++		S.expect(S.use("checks").switch("God:on"))
++		local director, infected = S.service("DirectorService"), S.service("InfectedService")
++		-- Nothing by itself: only what is asked for here.
++		director._updateSpecials = function() end
++		local budget = director._budget
++		local shut = false
++		local place = director._placeFor
++		director._placeFor = function(self, request, now)
++			if shut and request.source == "special" then
++				return nil, "shut for this test"
++			end
++			return place(self, request, now)
++		end
++		local function count(): number
++			return director:_aliveSpecials()
++		end
++		local function clear()
++			for _, body in S.K.infected() do
++				body.model:Destroy()
++			end
++			S.wait(1)
++		end
++		local function try(what: string, change: () -> (), comes: boolean)
++			clear()
++			budget.maxSpecialsAlive = 1
++			budget.isBreather = false
++			S.expect(count() == 0, "%s: %d are there before", what, count())
++			shut = true
++			director:_enqueue("special", "Spitter", nil, nil)
++			S.wait(2)
++			S.expect(
++				director:_queuedCount("special") == 1,
++				"%s: it is not tried for any more after 2 s",
++				what
++			)
++			change()
++			local before = count()
++			S.wait(0.5)
++			shut = false
++			S.wait(4)
++			local came = count() - before
++			S.log("%s: %d came", what, came)
++			S.expect(came == (if comes then 1 else 0), "%s: %d came", what, came)
++			S.attr(GA.HushUntil, 0)
++			S.expect(director:_queuedCount("special") == 0, "%s: it is still in the queue", what)
++		end
++		try("nothing changes", function() end, true)
++		try("a silence", function()
++			director:hush(8)
++		end, false)
++		try("as many as the wave may have", function()
++			local at = clients[1].root().Position + vector.create(20, 2, 0)
++			S.expect(infected:spawn("Tongue", at) ~= nil, "no Tongue")
++		end, false)
++		try("nothing changes, again", function() end, true)
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenarios/last_evening_saved.luau /tmp/claude-0/s/685061719814/scratchpad/b80/last/evening/tree/tests/rig/scenarios/last_evening_saved.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenarios/last_evening_saved.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/evening/tree/tests/rig/scenarios/last_evening_saved.luau	2026-12-28 13:26:41.727014887 +0000
+@@ -0,0 +1,80 @@
++--[[
++	last_evening_saved — a friend who is got up while the results are up. In the round that is worth money and XP, and both
++	stand on its card. Once the card is out it is worth neither, and the stamp says neither: as with a kill
++	(fix_near_paid). outcome=win or wipe.
++]]
++
++return {
++	seconds = 600,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local GA = S.lib("Net/Attributes").Game
++		local clients = S.round({ map = "Zombieville", players = 3 })
++		local ana = clients[1]
++		local card, stamp
++		ana.on("RoundPayout", function(payload)
++			card = payload
++		end)
++		ana.on("Rescued", function(payload)
++			stamp = payload
++		end)
++		S.ready(clients)
++		S.till(function()
++			return S.attr(GA.WavePhase) == "Active"
++		end, 120, "the first wave")
++		checks.switch("Calm:on")
++		local survivors, profiles = S.service("SurvivorService"), S.service("ProfileService")
++		local function down(c)
++			survivors:incapacitate(c.player, { kind = "Test" })
++			S.wait(0.3)
++			ana.place(c.root().Position + vector.create(3, 0, 0))
++			S.wait(0.5)
++			ana.fire("BeginInteract", c.body())
++		end
++		local function up(c)
++			S.till(function()
++				return survivors:getState(c.player) ~= "Incapacitated"
++			end, 8, c.name .. " is up")
++			S.wait(0.3)
++		end
++		local before = profiles:getDollars(ana.player)
++		down(clients[2])
++		up(clients[2])
++		local paid = profiles:getDollars(ana.player) - before
++		S.expect(
++			paid > 0 and stamp and stamp.dollars == paid and stamp.xp > 0,
++			"in the round it paid $%d",
++			paid
++		)
++		-- And one that is begun in the round and done when it is over.
++		stamp = nil
++		down(clients[3])
++		S.wait(2)
++		S.expect(checks.switch("EndRound:" .. S.opt("outcome", "win")))
++		S.till(function()
++			return card ~= nil
++		end, 10, "the card")
++		S.wait(0.3)
++		local balance = profiles:getDollars(ana.player)
++		S.expect(card.balance == balance, "the card says $%d and there are $%d", card.balance, balance)
++		up(clients[3])
++		local late = profiles:getDollars(ana.player) - balance
++		S.log(
++			"in the round $%d, while the card is up $%d; the stamp says $%s and %s XP",
++			paid,
++			late,
++			tostring(stamp and stamp.dollars),
++			tostring(stamp and stamp.xp)
++		)
++		S.expect(
++			late == 0,
++			"a friend who gets up while the results are up pays $%d, and that is on no card",
++			late
++		)
++		S.expect(
++			stamp and stamp.dollars == 0 and stamp.xp == 0,
++			"and the stamp says that it was worth something"
++		)
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenarios/last_evening_sides.luau /tmp/claude-0/s/685061719814/scratchpad/b80/last/evening/tree/tests/rig/scenarios/last_evening_sides.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenarios/last_evening_sides.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/evening/tree/tests/rig/scenarios/last_evening_sides.luau	2026-12-28 13:27:14.492582612 +0000
+@@ -0,0 +1,47 @@
++--[[
++	last_evening_sides — a second VERSUS match for those who are left of the first: eight have played it, the four of one
++	side ask for another one and the four of the other go home. It is two against two, and not three against one.
++]]
++
++return {
++	seconds = 2500,
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local round, versus = S.service("RoundService"), S.service("VersusService")
++		local clients = S.round({ mode = "Versus", map = "Clinton", players = 8 })
++		local function half(index: number)
++			S.till(function()
++				return round:isRunning()
++					and versus:getHalf() == index
++					and S.attr(GA.RoundState) == "InProgress"
++			end, 200, "half " .. index)
++			S.wait(6)
++		end
++		local function sides(): (number, number)
++			local count = { Survivor = 0, Infected = 0 }
++			for _, c in clients do
++				local role = c.attr("FL_VersusRole")
++				if role and c.get("Player", "LeftMatch") ~= true then
++					count[role] += 1
++				end
++			end
++			return count.Survivor, count.Infected
++		end
++		half(1)
++		local up, down = sides()
++		S.expect(up == 4 and down == 4, "eight are %d against %d", up, down)
++		round:endRound("TeamWipe")
++		half(2)
++		local side = versus:getSide(clients[1].player)
++		round:endRound("TeamWipe")
++		S.wait(3)
++		for _, c in clients do
++			c.fire(if versus:getSide(c.player) == side then "RequestMode" else "LeaveMatch", "Versus")
++		end
++		S.wait(1)
++		half(1)
++		up, down = sides()
++		S.log("the four that are left: %d against %d", up, down)
++		S.expect(up == 2 and down == 2, "the four that are left are %d against %d", up, down)
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenarios/last_evening_versus.luau /tmp/claude-0/s/685061719814/scratchpad/b80/last/evening/tree/tests/rig/scenarios/last_evening_versus.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenarios/last_evening_versus.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/evening/tree/tests/rig/scenarios/last_evening_versus.luau	2026-12-28 13:24:06.016571408 +0000
+@@ -0,0 +1,92 @@
++--[[
++	last_evening_versus — two VERSUS matches in one evening. After the first, two of six pick another mode while the
++	others ask for VERSUS again: the second match begins without the two. They are in the menu, with no side, no body and
++	no ghost in the fight, also when its second half begins, and they are let in again once they ask for it. `late=1`:
++	they change their mind only while that match is being set up.
++]]
++
++return {
++	seconds = 2500,
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local round, versus = S.service("RoundService"), S.service("VersusService")
++		local late = S.opt("late", 0) == 1
++		local clients = S.round({ mode = "Versus", map = "Clinton", players = 6 })
++		local function half(index: number)
++			S.till(function()
++				return round:isRunning() and versus:getHalf() == index
++			end, 150, "half " .. index)
++			S.till(function()
++				return S.attr(GA.RoundState) == "InProgress"
++			end, 150, "half " .. index .. " is on")
++			S.wait(6)
++		end
++		half(1)
++		round:endRound("TeamWipe")
++		half(2)
++		-- One of each side of that half.
++		local others = {}
++		for _, side in { "Survivor", "Infected" } do
++			for _, c in clients do
++				if c.attr("FL_VersusRole") == side then
++					table.insert(others, c)
++					break
++				end
++			end
++		end
++		S.expect(#others == 2, "%d sides have somebody on them", #others)
++		round:endRound("TeamWipe")
++		S.wait(3)
++		for _, c in clients do
++			c.fire("RequestMode", if table.find(others, c) and not late then "Campaign" else "Versus")
++		end
++		S.till(function()
++			return S.attr(GA.RoundState) == "Starting"
++		end, 150, "the second match")
++		if late then
++			S.wait(S.opt("after", 0))
++			for _, c in others do
++				c.fire("RequestMode", "Campaign")
++			end
++		end
++		local function out(tag: string)
++			S.expect(S.attr(GA.Mode) == "Versus", "%s: it is %s", tag, tostring(S.attr(GA.Mode)))
++			for _, c in others do
++				local left = c.get("Player", "LeftMatch") == true
++				S.log(
++					"%s: %s, %s, %s, side %s",
++					tag,
++					c.name,
++					if left then "out" else "in",
++					if c.body() then c.body().Name else "no body",
++					tostring(versus:getSide(c.player))
++				)
++				-- (Whoever had a body already when they changed their mind is in it.)
++				if not late or left then
++					S.expect(left, "%s: %s asked for another mode and is in it", tag, c.name)
++					S.expect(
++						c.body() == nil,
++						"%s: %s reads the menu and has a body in the fight",
++						tag,
++						c.name
++					)
++					S.expect(versus:getSide(c.player) == nil, "%s: %s has a side", tag, c.name)
++				end
++			end
++		end
++		half(1)
++		out("first half")
++		round:endRound("TeamWipe")
++		half(2)
++		out("second half")
++		-- And back in.
++		local one = others[1]
++		one.fire("RequestMode", "Versus")
++		S.wait(20)
++		S.expect(
++			versus:getSide(one.player) ~= nil and one.get("Player", "LeftMatch") ~= true,
++			"%s asks for VERSUS and has no side",
++			one.name
++		)
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenarios/last_evening_with.luau /tmp/claude-0/s/685061719814/scratchpad/b80/last/evening/tree/tests/rig/scenarios/last_evening_with.luau

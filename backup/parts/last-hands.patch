@@ -1,7 +1,76 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/Effects/WorkedGuns.lua /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/src/client/Effects/WorkedGuns.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/Effects/WorkedGuns.lua	2026-12-28 13:08:46.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/src/client/Effects/WorkedGuns.lua	2026-12-28 13:27:33.263819170 +0000
+@@ -30,6 +30,9 @@
+ local HANDS = "FL_CarriedHands" -- CarryVisualService's
+ local EVERY = 1 / 10
+ local FAR = 90
++--[[ A gun is there before all of its pieces and welds are: Roblox promises nothing about when they come. One that
++     was looked over too early was never worked, for as long as it was held. Nobody shoots sooner than this either. ]]
++local ARRIVES = 0.4
+ -- One stroke of a lever, in seconds, as in Weapon/Guns/Levered: down, held there, and home.
+ local DOWN, HELD, HOME = 0.12, 0.03, 0.13
+ 
+@@ -44,6 +47,8 @@
+ 
+ type Entry = {
+ 	mount: Instance?,
++	-- When it is to be looked over, or 0 once it has been.
++	due: number,
+ 	lever: Moving?,
+ 	bolt: Moving?,
+ 	-- A crossbow's pieces by their names, and how it was shown last.
+@@ -118,7 +123,7 @@
+ 	return 1 - gone * gone
+ end
+ 
+--- The gun in somebody's hands, looked over once for each one they take up. Nil for one nothing on which is worked.
++-- The gun in somebody's hands, looked over once for each one they take up. Nil for empty hands.
+ local function entryOf(other: Player): Entry?
+ 	local character = other.Character
+ 	local mount = character and character:FindFirstChild(HANDS)
+@@ -128,15 +133,26 @@
+ 		return nil
+ 	end
+ 	if not entry or entry.mount ~= mount then
++		entry = {
++			mount = mount,
++			due = os.clock() + ARRIVES,
++			lever = nil,
++			bolt = nil,
++			bow = nil,
++			loose = nil,
++			at = 0,
++		} :: Entry
++		entries[other] = entry
++	end
++	if entry.due > 0 and os.clock() >= entry.due then
++		entry.due = 0
+ 		local pieces = pieceOf(mount)
+-		entry = { mount = mount, lever = nil, bolt = nil, bow = nil, loose = nil, at = 0 }
+ 		if pieces[GunPieces.Lever] then
+ 			entry.lever = take(mount, pieces[GunPieces.Lever], true)
+ 			entry.bolt = if pieces[GunPieces.Bolt] then take(mount, pieces[GunPieces.Bolt], false) else nil
+ 		elseif pieces[GunPieces.Arrow] then
+ 			entry.bow = pieces
+ 		end
+-		entries[other] = entry
+ 	end
+ 	return entry
+ end
+@@ -169,7 +185,7 @@
+ 		return
+ 	end
+ 	local entry = entryOf(shooter)
+-	if entry and entry.lever then
++	if entry then
+ 		entry.at = os.clock() + 60 / math.max(definition.rpm, 1) * WeaponConfig.PumpPoint
+ 	end
+ end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_hands_busy.luau /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/tests/rig/scenes/last_hands_busy.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_hands_busy.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/tests/rig/scenes/last_hands_busy.luau	2026-12-28 13:16:07.336542954 +0000
-@@ -0,0 +1,293 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/tests/rig/scenes/last_hands_busy.luau	2026-12-28 13:20:09.833463085 +0000
+@@ -0,0 +1,294 @@
 +--[[
 +	last_hands_busy — the five new guns (Shared/Util/NewGuns) in one's own hands while somebody does everything at once:
 +	shoots and reloads at once, breaks a reload off with another gun, aims in it, slides, is pinned, goes down and gets up,
@@ -169,7 +238,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +end
 +
 +local other = { Primary = "Secondary", Secondary = "Primary" }
-+for _, id in lib.IDS do
++for _, id in if X.only then { X.only } else lib.IDS do
 +	give(id)
 +	local definition = Weapons.get(id)
 +	local fresh = looks()
@@ -267,12 +336,13 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	run(2)
 +	expect(View:getMuzzle() == nil, "%s: the dead hold nothing", id)
 +	survivors(function(service, player)
-+		service:defibrillate(player, nil)
-+		service:applyMedkitHeal(player)
++		-- (Not with a defibrillator, which Classic takes only as often as there are lives.)
++		service:spawnSurvivor(player)
 +	end)
 +	run(2)
 +	give(id)
 +	fill()
++	expect(View:getMuzzle() ~= nil, "%s: a gun is in the hands of somebody who came back", id)
 +	same(fresh, id .. ", after they were dead")
 +
 +	-- Taken away in the middle of one.
@@ -291,6 +361,289 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	same(fresh, id .. ", taken away and had again")
 +	print("DONE " .. id)
 +end
++
++for _, line in live.errors() do
++	expect(false, "the server: %s", line)
++end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_hands_friend.luau /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/tests/rig/scenes/last_hands_friend.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_hands_friend.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/hands/tree/tests/rig/scenes/last_hands_friend.luau	2026-12-28 13:26:45.249477851 +0000
+@@ -0,0 +1,279 @@
++--[[
++	last_hands_friend — a lever-action rifle and a crossbow in a friend's hands (Effects/WorkedGuns) when things do not
++	come in order: the gun is there before its pieces and its welds are, as Roblox sends it on a slow line, they put it
++	away in the middle of a stroke, die or leave in it, and wrap a medkit with a crossbow that has been shot.
++	boot=0.
++]]
++
++local X = CFG.extra
++local live = loadchunk(readfile(CFG.rig .. "/wire/live.luau"), "=tests/rig/wire/live.luau")()(
++	E,
++	CFG,
++	{ map = X.map, studio = true }
++)
++local lib = loadchunk(readfile(CFG.here .. "/../scenarios/guns_lib.luau"), "=guns_lib")()(live.server)
++lib.on = true
++loadchunk(readfile(CFG.rig .. "/wire/eyes.luau"), "=tests/rig/wire/eyes.luau")()()
++live.start()
++live.join()
++expect(E.boot() ~= nil, "the client came up")
++Registry = require(moduleAt("shared/Util/Registry"))
++local Attributes = require(moduleAt("shared/Net/Attributes"))
++local Weapons = require(moduleAt("shared/Config/WeaponConfig"))
++local GunPieces = require(moduleAt("shared/Util/GunPieces"))
++local LA = Attributes.Loadout
++local server = live.server
++local w, h = ui.viewport()
++
++local function till(f, seconds: number, what: string)
++	for _ = 1, seconds * 10 do
++		if f() then
++			return true
++		end
++		run(0.1)
++	end
++	return expect(false, "after %d s still not: %s", seconds, what)
++end
++run(4)
++if Registry.find("SplashController"):isRunning() then
++	input.down(w / 2, h / 2)
++	run(0.07)
++	input.up()
++end
++till(function()
++	return Registry.find("MainMenuController"):page() == "Root"
++end, 40, "the menu")
++local ben = live.behind(function()
++	return server.join("Ben")
++end)
++live.behind(function()
++	server.wait(1)
++	for _, c in { live.ana, ben } do
++		c.fire("RequestMode", "Classic")
++	end
++	server.till(function()
++		for _, c in { live.ana, ben } do
++			c.fire("CastMapVote", "Zombieville")
++		end
++		server.wait(0.5)
++		return live.ana.root() ~= nil
++	end, 90, "a round begins")
++	return true
++end)
++till(function()
++	return me.Character ~= nil and workspace:GetAttribute("FL_RoundState") == "InProgress"
++end, 60, "a round")
++live.behind(function()
++	server.till(function()
++		for _, c in server.K.clients or { live.ana } do
++			c.fire("SetReady", true)
++		end
++		server.wait(1)
++		return server.attr("FL_WavePhase") == "Active"
++	end, 120, "a wave")
++	local checks = server.use("checks")
++	checks.switch("God:on")
++	checks.switch("Calm:on")
++	for _, body in server.K.infected() do
++		body.model:Destroy()
++	end
++	return true
++end)
++run(3)
++
++local other: any
++for _, each in game:GetService("Players"):GetPlayers() do
++	other = if each ~= me then each else other
++end
++local function theirs(): any
++	return other.Character and other.Character:FindFirstChild("FL_CarriedHands")
++end
++local function pieces(model: any): { [string]: any }
++	local out = {}
++	for _, part in model and model:GetDescendants() or {} do
++		local name = part:GetAttribute(GunPieces.Attribute)
++		if name then
++			out[name] = part
++		end
++	end
++	return out
++end
++local function give(id: string, piece: string)
++	live.behind(function()
++		server.service("InventoryService"):giveWeapon(ben.player, id)
++		ben.switch("Primary")
++		return true
++	end)
++	till(function()
++		return pieces(theirs())[piece] ~= nil
++	end, 8, "Ben has the " .. id)
++end
++local function shoot()
++	live.behind(function()
++		ben.place(live.ana.root().Position + vector.create(6, 0, -8))
++		ben.shoot(ben.eye() + vector.create(0, 60, 0))
++		return true
++	end)
++end
++-- How far the lever goes in the next `seconds`, and where it is after them, in degrees.
++local function swing(seconds: number): (number, number)
++	local most, last, from = 0, 0, nil
++	for _ = 1, seconds * 30 do
++		run(1 / 30)
++		local lever = pieces(theirs()).Lever
++		local weld = lever and lever:FindFirstChild("FL_Worked")
++		if weld then
++			from = from or weld.C0
++			local _, angle = (from:Inverse() * weld.C0):ToAxisAngle()
++			last = math.deg(angle)
++			most = math.max(most, last)
++		end
++	end
++	return most, last
++end
++local function bow(): string
++	local here, out = pieces(theirs()), {}
++	for _, name in { "Arrow", "String", "Limbs", "StringShot", "LimbsShot" } do
++		if here[name] and here[name].Transparency < 0.5 then
++			table.insert(out, name)
++		end
++	end
++	return table.concat(out, " ")
++end
++--[[ The gun in their hands comes again, and what `late` names of it comes `seconds` after the rest. ]]
++local function again(seconds: number, late: (Instance) -> boolean)
++	local old = theirs()
++	local new = old:Clone()
++	local kept: { { any } } = {}
++	-- (As the server has it: nothing of this screen's own on it.)
++	for _, item in new:GetDescendants() do
++		if item.Name == "FL_Worked" then
++			item:Destroy()
++		elseif item:IsA("WeldConstraint") then
++			item.Enabled = true
++		end
++	end
++	for _, item in new:GetDescendants() do
++		if late(item) then
++			table.insert(kept, { item, item.Parent })
++		end
++	end
++	expect(#kept > 0, "something comes late (%d)", #kept)
++	for _, pair in kept do
++		pair[1].Parent = nil
++	end
++	old:Destroy()
++	new.Parent = other.Character
++	run(seconds)
++	for _, pair in kept do
++		pair[1].Parent = pair[2]
++	end
++	run(0.6)
++end
++-- And the real one again: the server never heard of any of that.
++local function real()
++	theirs():Destroy()
++	for _, slot in { "Secondary", "Primary" } do
++		live.behind(function()
++			ben.switch(slot)
++			return true
++		end)
++		run(1)
++	end
++	expect(theirs() ~= nil, "Ben has it in their hands again")
++end
++
++give("LeverAction", "Lever")
++run(1)
++shoot()
++local most, last = swing(1.2)
++expect(most > 45 and last < 1, "the lever swings %.0f degrees and rests at %.0f", most, last)
++again(0.2, function(item)
++	return item:IsA("BasePart") and item:GetAttribute(GunPieces.Attribute) ~= nil
++end)
++shoot()
++most, last = swing(1.2)
++expect(most > 45 and last < 1, "its pieces came late: the lever swings %.0f degrees and rests at %.0f", most, last)
++real()
++-- A weld that comes when the piece has long been taken off it holds it all the same: the lever stood still.
++again(0.2, function(item)
++	return item:IsA("WeldConstraint")
++end)
++local held = 0
++local here = pieces(theirs())
++for _, joint in theirs():GetDescendants() do
++	if joint:IsA("WeldConstraint") and joint.Enabled and (joint.Part1 == here.Lever or joint.Part1 == here.Bolt) then
++		held += 1
++	end
++end
++expect(held == 0 and here.Lever:FindFirstChild("FL_Worked") ~= nil, "its welds came late: %d still hold what moves", held)
++
++real()
++
++-- Put away in the middle of a stroke, and had again.
++shoot()
++run(0.35)
++live.behind(function()
++	ben.switch("Secondary")
++	return true
++end)
++run(1)
++live.behind(function()
++	ben.switch("Primary")
++	return true
++end)
++run(1.5)
++shoot()
++most, last = swing(1.2)
++expect(most > 45 and last < 1, "had again, the lever swings %.0f degrees and rests at %.0f", most, last)
++
++give("Crossbow", "Arrow")
++run(1)
++expect(bow() == "Arrow String Limbs", "a crossbow that is loaded shows %s", bow())
++again(0.2, function(item)
++	return item:IsA("BasePart") and item:GetAttribute(GunPieces.Attribute) ~= nil
++end)
++shoot()
++run(0.6)
++expect(bow() == "StringShot LimbsShot", "its pieces came late: a shot one shows %s", bow())
++
++real()
++
++-- A medkit wrapped with it in the hands: nothing of the gun is seen, and then it is the shot one again.
++other:SetAttribute(Attributes.Player.HealSeconds, 2)
++other:SetAttribute(Attributes.Player.Healing, "Self")
++run(1)
++expect(bow() == "", "in the middle of wrapping, the crossbow shows %s", bow())
++other:SetAttribute(Attributes.Player.Healing, "")
++run(0.5)
++expect(bow() == "StringShot LimbsShot", "and after it %s", bow())
++
++-- Shot and gone, on their way through a stroke.
++give("LeverAction", "Lever")
++run(1)
++shoot()
++run(0.3)
++live.behind(function()
++	server.service("SurvivorService"):kill(ben.player, {})
++	return true
++end)
++run(1.5)
++expect(theirs() == nil, "the dead carry nothing")
++live.behind(function()
++	server.service("SurvivorService"):spawnSurvivor(ben.player)
++	return true
++end)
++run(1)
++give("LeverAction", "Lever")
++run(1)
++shoot()
++run(0.3)
++live.behind(function()
++	server.G.leave(ben)
++	return true
++end)
++run(2)
 +
 +for _, line in live.errors() do
 +	expect(false, "the server: %s", line)

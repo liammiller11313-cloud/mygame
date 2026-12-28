@@ -138,6 +138,30 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  end
  
  -- The button of `id`, or the first one there is.
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/UI/TouchController.lua /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/client/UI/TouchController.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/client/UI/TouchController.lua	2026-12-28 13:08:46.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/client/UI/TouchController.lua	2026-12-28 13:23:12.445572599 +0000
+@@ -1458,7 +1458,7 @@
+ 				running
+ 			)
+ 			idle = item ~= nil and running == nil and uses ~= nil and not uses:would(activeSlot)
+-		elseif entry.action == "Aim" then
++		elseif entry.action == "Aim" and not arrow then
+ 			showGlyph(entry, PadGlyph.forAction(entry.action))
+ 		end
+ 		if not slot then
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/shared/Config/SettingsConfig.lua /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/shared/Config/SettingsConfig.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/shared/Config/SettingsConfig.lua	2026-12-28 13:08:46.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/shared/Config/SettingsConfig.lua	2026-12-28 13:27:03.990594082 +0000
+@@ -119,7 +119,7 @@
+ 		kind = "choice",
+ 		options = { "HIGH", "MEDIUM", "LOW" },
+ 		default = "HIGH",
+-		blurb = "How much blood, debris and particle the game draws.",
++		blurb = "How much blood, debris and other effects the game draws.",
+ 	},
+ 	{
+ 		key = "gore",
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/shared/Util/GunBuild.lua /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/shared/Util/GunBuild.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/src/shared/Util/GunBuild.lua	2026-12-28 13:08:46.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/src/shared/Util/GunBuild.lua	2026-12-28 13:16:47.245453421 +0000
@@ -159,8 +183,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	local shot = definition.damage * definition.pellets
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_screens_lists.luau /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/tests/rig/scenes/last_screens_lists.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_screens_lists.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/tests/rig/scenes/last_screens_lists.luau	2026-12-28 13:17:12.820909798 +0000
-@@ -0,0 +1,114 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/tests/rig/scenes/last_screens_lists.luau	2026-12-28 13:20:12.621481301 +0000
+@@ -0,0 +1,123 @@
 +--[[
 +	last_screens_lists — three things the lists of guns say and show, with the five new ones in them.
 +
@@ -174,8 +198,6 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +local NewGuns = require(moduleAt("shared/Util/NewGuns"))
 +local Economy = require(moduleAt("shared/Config/EconomyConfig"))
 +local Pass = require(moduleAt("shared/Config/PassConfig")).Passes[1]
-+local GunBuild = require(moduleAt("shared/Util/GunBuild"))
-+local Weapons = require(moduleAt("shared/Config/WeaponConfig"))
 +
 +workspace:SetAttribute(GA.NewGuns, table.concat(NewGuns.Ids, ","))
 +guns()
@@ -200,6 +222,11 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	for _, each in screen:GetDescendants() do
 +		if each:IsA("ScrollingFrame") and ui.shown(each) then
 +			local card = each:FindFirstChild(id, true)
++			for _, tile in each:GetChildren() do
++				if tile:GetAttribute("Key") == id then
++					card = tile
++				end
++			end
 +			if card and card:IsA("GuiObject") then
 +				list = each
 +				local _, y, _, high = absolute(card)
@@ -238,10 +265,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	end
 +	return false
 +end
-+expect(GunBuild.rate(Weapons.get("Crossbow") :: any) == 40, "a bolt every second and a half is forty a minute")
-+expect(GunBuild.rate(Weapons.get("LeverAction") :: any) == 105, "a gun with a magazine keeps its own")
 +Shop:open("PRIMARY", "Crossbow")
 +run(1)
++expect(said(playerGui.FL_Shop, "50"), "the shop: the M24 beside it keeps its own 50")
 +expect(said(playerGui.FL_Shop, "40") and not said(playerGui.FL_Shop, "120"), "the shop: FIRE RATE 40")
 +Shop:close()
 +run(0.6)
@@ -255,8 +281,6 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +-- ── what is in the shop ──
 +Inventory:open("Weapons")
 +run(1.2)
-+whole(playerGui.FL_Inventory, "M24", "inventory")
-+SHOT("inventory")
 +local off = CFG.extra.shop == "off"
 +local have, all = 0, 0
 +for _, each in playerGui.FL_Inventory:GetDescendants() do
@@ -275,3 +299,69 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	if off then "" else " and the four of the pass"
 +)
 +Inventory:close()
++run(1)
++-- One of them has come: the page is opened on it.
++owned.Crossbow = true
++who({ owned = owned })
++run(1)
++Inventory:open("Weapons")
++run(1.2)
++whole(playerGui.FL_Inventory, "Crossbow", "inventory")
++SHOT("inventory")
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_screens_watch.luau /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/tests/rig/scenes/last_screens_watch.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_screens_watch.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/tests/rig/scenes/last_screens_watch.luau	2026-12-28 13:23:21.922792129 +0000
+@@ -0,0 +1,31 @@
++--[[
++	last_screens_watch — a dead player who watches the others is told TAP THE ARROWS TO CHANGE, and there are two of them:
++	NEXT where FIRE was and BACK where AIM was. AIM kept its sights and its own word. Up again it is AIM.
++]]
++menu()
++round({ wave = 6, mates = 3 })
++
++local function reads(word: string): boolean
++	for _, label in playerGui.FL_Touch:GetDescendants() do
++		if label:IsA("TextLabel") and label.Text == word and ui.shown(label) then
++			return true
++		end
++	end
++	return false
++end
++
++run(1)
++expect(reads("AIM") and reads("FIRE") and not reads("BACK"), "alive: FIRE and AIM")
++me:SetAttribute(PA.Deaths, 1)
++me:SetAttribute(PA.Health, 0)
++me:SetAttribute(PA.State, "Dead")
++me.Character:FindFirstChildOfClass("Humanoid").Health = 0
++run(6)
++SHOT("watching")
++expect(reads("NEXT") and not reads("FIRE"), "watching: NEXT")
++expect(reads("BACK") and not reads("AIM"), "watching: BACK")
++me.Character:FindFirstChildOfClass("Humanoid").Health = 100
++me:SetAttribute(PA.Health, 100)
++me:SetAttribute(PA.State, "Healthy")
++run(1.5)
++expect(reads("AIM") and reads("FIRE") and not reads("BACK"), "up again: FIRE and AIM")
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_screens_words.luau /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/tests/rig/scenes/last_screens_words.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/b80/last/base/tests/rig/scenes/last_screens_words.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/b80/last/screens/tree/tests/rig/scenes/last_screens_words.luau	2026-12-28 13:27:18.206431329 +0000
+@@ -0,0 +1,18 @@
++--[[
++	last_screens_words — SETTINGS, EFFECT QUALITY: "How much blood, debris and particle the game draws" is not a sentence.
++	What stands under a setting ends like one and says none of the builder's words.
++]]
++menu()
++Registry.find("SettingsController"):open()
++run(1)
++local found, seen = false, 0
++for _, label in playerGui:GetDescendants() do
++	if label:IsA("TextLabel") and ui.shown(label) and string.find(label.Text, "the game draws", 1, true) then
++		found = true
++		expect(not string.find(label.Text, "particle", 1, true), "it says: %s", label.Text)
++		expect(label.TextFits, "and it fits its line: %s", label.Text)
++	end
++	seen += 1
++end
++expect(found and seen > 50, "EFFECT QUALITY has its line")
++SHOT("settings")
