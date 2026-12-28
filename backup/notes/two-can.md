@@ -19,8 +19,6 @@ Under "You build nothing else: the junction box, the fuse and its case, the cans
 > others are not. The orange band, the tag and the element of the fuse glow in both. The faces of the box (the screen, the
 > keypad, the switches, the lamps ...) are the game's own in both.
 
-(Take the number from the Output of the finished build.)
-
 ## docs/ARCHITECTURE.md
 
 - In the list of `Round/Campaign/`: after `TowerPuzzleThings`: "`TowerPuzzleMeshes` (the can, the key, the fuse, its case and
@@ -61,13 +59,13 @@ Under "You build nothing else: the junction box, the fuse and its case, the cans
 
 ## For whoever joins this
 
-- `puzzle_meshes.luau` (beside this file) is a scenario for `tests/rig/server.py`: `import=good` (the default), `none`, `short`. It
+- `puzzle_meshes.luau` (beside this file) is a scenario for `tests/rig/server.py`: `import=good` (the default), `none`, `short`. It covers all five groups and
   reads the pieces out of the tree's `ImportedPuzzlePieces.lua`. It can go into `tests/rig/scenarios/` as it is.
 - The tag hangs on a real ring now: its middle lies 0.17 studs farther from the bow than the block's did. Nothing in the game
   asks for its place; the light on it moves along.
 - `models/source/puzzle/before_after.py <folder>` makes the pictures out of the packed file and the rows CAN and KEY.
 - In `models/source/puzzle/*/final/` the .glb and the pictures are not for the repository (`.gitignore`), `pieces.json` is.
-  `pack_puzzle.py` needs the .glb there, so bring those folders along until the last group is packed.
+  `pack_puzzle.py` needs the .glb there, so keep those folders somewhere for as long as a group may still be changed.
 - `models/source/puzzle/before_after_box.py <folder>` makes the pictures of the fuse, the case and the box, before and after.
 - The pictures inside the .glb files are kept in steps of 2 (color, normals) and 4 (metal, rough) of 255 (`lighter` in group.py):
   a third less to import, and nothing one can see. 12 MB is the limit the pack holds the file to.

@@ -29,6 +29,14 @@ return function(S: any)
 		local Economy = S.lib("Config/EconomyConfig")
 		local profiles = S.service("ProfileService")
 		local director = S.service("DirectorService")
+		-- Older trees have neither.
+		local function maybe(name: string): any
+			local ok, config = pcall(S.lib, name)
+			return if ok then config else nil
+		end
+		local Hardness, Classic = maybe("Config/HardnessConfig"), maybe("Config/ClassicConfig")
+		local work = Classic and Classic.Jobs
+		local jobs = if work then (work.Pay or work.Dollars or 60) * #(work.After or { 1, 2, 3 }) else 0
 		local rows = {}
 		for _, c in clients do
 			S.till(function()
@@ -37,9 +45,11 @@ return function(S: any)
 			local row =
 				{ dollars = profiles:getDollars(c.player), kills = 0, late = 0, cards = 0, card = nil :: any }
 			rows[c.player] = row
+			row.first = (profiles:getLifetime(c.player).rounds or 0) == 0
 			c.on("RoundPayout", function(payload)
 				row.cards += 1
 				row.card = payload
+				row.win = if Hardness then Hardness.current().win else nil
 			end)
 		end
 		local open = true
@@ -90,11 +100,27 @@ return function(S: any)
 					row.kills
 				)
 				if not flat then
+					-- Since alpha 80a: the first match ever, how hard it was (for whoever lived through it), and the radio's jobs.
+					local extra = if card.night then card.night.extra else 0
+					if extra ~= 0 or (won and row.win and row.win < 1) then
+						S.expect(
+							won
+								and extra
+									== math.floor(Economy.VictoryBonus * (row.win or 1) + 0.5) - Economy.VictoryBonus,
+							"%s got $%d for how hard it was; a win is worth %s times as much there",
+							c.name,
+							extra,
+							tostring(row.win)
+						)
+					end
 					local least = (if won then Economy.VictoryBonus else Economy.DefeatBonus)
 						+ Economy.WaveBonus * card.waves
+						+ extra
+						+ (if row.first then Economy.FirstMatchPay or 0 else 0)
 					local most = least
 						+ Economy.RescuesPaid * Economy.RescueReward
 						+ (if won then Economy.TeamBonus else 0)
+						+ jobs
 						-- The first tower's fuse, connected without a mistake.
 						+ (if S.attr(GA.Mode) == "Campaign" then Economy.CleanFuseBonus else 0)
 					S.expect(

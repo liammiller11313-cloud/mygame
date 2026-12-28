@@ -2,10 +2,12 @@
 """How hard is it? Whole rounds played by bots (scenarios/bots.luau), and what came of them.
 
     python3 -I tests/rig/bench.py <tree> [mode=Campaign|Classic] [map=Zombieville] [players=3] [skill=0.5]
-                                  [rounds=8] [seed=1] [difficulty=Easy|Medium|Hard|Devil] [at_once=3] [out=<file>]
+                                  [rounds=8] [seed=1] [difficulty=Easy|Medium|Hard|Devil] [played=5] [at_once=3] [out=<file>]
 
 `skill` is 0 for somebody's first evening, 0.5 for the usual player, 1 for a good one. Round n has the seed seed + n - 1,
 so two trees that are given the same seeds play the same evenings. Every other name=value goes to the engine (hz=, ...).
+`played` is how many rounds each of them has finished before: with 0 they are newcomers, whom the game helps, and who
+play on EASY when they are alone, whatever `difficulty` says.
 One JSON line per round is written to `out` (a file in the temporary folder unless it is given), with a first line that
 says what was asked for.
 

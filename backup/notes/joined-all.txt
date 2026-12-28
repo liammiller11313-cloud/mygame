@@ -1,3 +1,7 @@
+d2cc29b The first match's pay with a rescue on top
+59b0534 at-hud
+a3a8760 Comments
+de3818a Dead when the line goes is no better than dead; the save tests know the new counters
 051936c at-rounds
 4e28a36 at-classic
 4e10b7c at-money

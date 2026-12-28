@@ -50,7 +50,7 @@ def own(at):
     part((1.8, 1.6, .1), Matrix.Translation((0, .35, -.5)), (30, 32, 34), 'SmoothPlastic', (), at); part((1.62, .544, .004), Matrix.Translation((0, .814, -.552)), (10, 14, 12), 'SmoothPlastic', (), at); words('NO FUSE', (0, .814, -.556), (1.2, .22), (255, 72, 60), at, False)
     part((.42, .42, .42), Matrix.Translation((.6, 1.47, 0)), (220, 40, 30), 'Neon', ('ball',), at); below = Matrix.Translation((0, .35 - 1.6 * .19, -.55)); lay('SOCKET', at, below); f = at @ TURN @ below @ TURN.inverted(); words('70A', (0, 0, -.103), (.5, .26), INK, f)
     for i in range(7): [bar((.81 - 1.62 * (.2 + i * .1), y, -.101), (.113, .03), INK, f) for y in (.236, -.236)]
-    words('MAIN FUSE', (0, -.565, -.645), (1.5, .14), WHITE, at, False); words('JB-1', (.45, -.80, -.624), (.7, .155), INK, at)
+    words('MAIN FUSE', (0, -.565, -.637), (1.5, .14), WHITE, at, False); words('JB-1', (.45, -.80, -.6135), (.7, .155), INK, at)
 def danger(at, size, place): x, y, z = at; bar((x, y + size[1] * .27, z), (size[0], size[1] * .46), RED, place); words('DANGER', (x, y + size[1] * .27, z - .004), (size[0] * .8, size[1] * .27), WHITE, place); words('HIGH VOLTAGE', (x, y - size[1] * .22, z - .004), (size[0] * .84, size[1] * .24), INK, place)
 
 
@@ -75,7 +75,7 @@ def wall(at):
     part((14, 9, .2), Matrix.Translation((0, 0, .58)), (150, 98, 32), 'SmoothPlastic', (), at)
 
 
-CAMS = {'box': ((-.7, 8.6, 4.35), (.62, 0, 3.62), 66), 'fuse': ((.50, 2.55, 1.35), (0, 0, .22), 62), 'case': ((1.5, 4.7, 3.7), (.0, -.15, .74), 60), 'close_box': ((-1.6, 6.0, 4.5), (.55, .1, 3.55), 60), 'close_case': ((1.55, 3.9, 3.0), (.0, -.1, .72), 62), 'close_fuse': ((.42, 2.0, 1.05), (0, 0, .23), 70), 'stand': ((-3.2, 8.4, 3.6), (.5, 0, 2.2), 50), 'mirrored': ((.7, 8.6, 4.35), (-.62, 0, 3.62), 66)}
+CAMS = {'box': ((-.7, 8.6, 4.35), (.62, 0, 3.62), 66), 'fuse': ((.50, 2.55, 1.35), (0, 0, .22), 62), 'case': ((1.5, 4.7, 3.7), (.0, -.15, .84), 54), 'close_box': ((-1.6, 6.0, 4.5), (.55, .1, 3.55), 60), 'close_case': ((1.55, 3.9, 3.0), (.0, -.1, .72), 62), 'close_fuse': ((.42, 2.0, 1.05), (0, 0, .23), 70), 'stand': ((-3.2, 8.4, 3.6), (.5, 0, 2.2), 50), 'mirrored': ((.7, 8.6, 4.35), (-.62, 0, 3.62), 66)}
 LIE = Matrix.Translation((0, 0, .24))
 def lamps(name):
     """The box hangs higher than the things on the ground: the lamps go up with it."""

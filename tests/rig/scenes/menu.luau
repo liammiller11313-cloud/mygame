@@ -5,6 +5,14 @@
 
 guns()
 local Menu = menu()
+-- Since alpha 80a the kits are the first page of INVENTORY, unless that is switched off.
+local KITS = if Menu:spot("Inventory")[1]
+	then { "Inventory", "InventoryController", "FL_Inventory" }
+	else { "Loadouts", "LoadoutController", "FL_Loadouts" }
+-- And with a season running THE STREET is where CODES was.
+local STREET = if Menu:spot("Season")[1]
+	then { "Season", "SeasonController", "FL_Season" }
+	else { "Codes", "CodesController", "FL_Codes_Panel" }
 SHOT("root")
 local gui = gui("FL_MainMenu")
 checkGlass(gui, "menu")
@@ -18,11 +26,11 @@ local function byName(screen: string, name: string)
 end
 local PAGES = {
 	{ "Shop", "ShopController", "FL_Shop" },
-	{ "Loadouts", "LoadoutController", "FL_Loadouts" },
+	KITS,
 	{ "Abilities", "AbilityPanelController", "FL_Abilities_Panel" },
 	{ "Career", "CareerController", "FL_Career" },
 	{ "Ranks", "LeaderboardController", "FL_Leaderboard" },
-	{ "Codes", "CodesController", "FL_Codes_Panel" },
+	STREET,
 	{ "Settings", "SettingsController", "FL_Settings" },
 	{ "Gunsmith", "GunsmithController", "FL_Gunsmith" },
 }
@@ -44,8 +52,9 @@ for _, page in PAGES do
 		continue
 	end
 	SHOT(id)
-	-- The gunsmith's way out is a strip of tape that says BACK.
-	local close = byName(screen, if id == "Gunsmith" then "Back" else "Close")()
+	-- The way out of the gunsmith, the inventory and the street is a strip of tape that says BACK.
+	local tape = id == "Gunsmith" or id == "Inventory" or id == "Season"
+	local close = byName(screen, if tape then "Back" else "Close")()
 	if expect(close ~= nil, "%s has a CLOSE", id) then
 		tap(close)
 		run(2)

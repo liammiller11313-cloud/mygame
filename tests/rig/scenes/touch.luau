@@ -9,6 +9,7 @@
 for name, least in
 	{
 		["FL_Loadouts%.Scaled%.Panel%.Body%.Cards%.Card%d%.Title"] = 16, -- the loadout's own name, to write in
+		["FL_Inventory%.Scaled%.Front%.Board%.Paper%.Page%.Loadout%.Body%.Cards%.Card%d%.Title"] = 16, -- and on its page there
 		["FL_Settings%.Scaled%.Panel%.Reset"] = 30,
 		["FL_%w+%.Scaled%.Panel%.Close"] = 33,
 		["FL_Abilities_Panel%.Scaled%.Panel%.Close"] = 33,
@@ -44,6 +45,14 @@ end
 
 guns()
 local Menu = menu()
+-- Since alpha 80a the kits are the first page of INVENTORY, unless that is switched off.
+local KITS = if Menu:spot("Inventory")[1]
+	then { "Inventory", "InventoryController", "FL_Inventory" }
+	else { "Loadouts", "LoadoutController", "FL_Loadouts" }
+-- And with a season running THE STREET is where CODES was.
+local STREET = if Menu:spot("Season")[1]
+	then { "Season", "SeasonController", "FL_Season" }
+	else { "Codes", "CodesController", "FL_Codes_Panel" }
 
 local function look(screen, tag: string)
 	settleScreen(screen)
@@ -65,11 +74,11 @@ run(1.5)
 for _, page in
 	{
 		{ "Shop", "ShopController", "FL_Shop" },
-		{ "Loadouts", "LoadoutController", "FL_Loadouts" },
+		KITS,
 		{ "Abilities", "AbilityPanelController", "FL_Abilities_Panel" },
 		{ "Career", "CareerController", "FL_Career" },
 		{ "Ranks", "LeaderboardController", "FL_Leaderboard" },
-		{ "Codes", "CodesController", "FL_Codes_Panel" },
+		STREET,
 		{ "Settings", "SettingsController", "FL_Settings" },
 		{ "Gunsmith", "GunsmithController", "FL_Gunsmith" },
 	}

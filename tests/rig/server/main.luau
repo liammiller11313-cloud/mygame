@@ -297,7 +297,8 @@ end
 
 --[[
 	A round that runs, the way players get there: they join, pick the mode, vote for the map, and the countdown runs
-	out. `options`: map, mode, players (a number, or names), difficulty, clients (who are here already).
+	out. `options`: map, mode, players (a number, or names), difficulty, clients (who are here already), played (how
+	many rounds each has behind them; without it they are here for the first time).
 ]]
 function X.round(options: any?): { any }
 	options = options or {}
@@ -320,6 +321,19 @@ function X.round(options: any?): { any }
 		end
 		return true
 	end, 20, "every client has loaded")
+	-- Whoever has never finished a round is treated as new: EASY without a vote for somebody alone, and a medkit to
+	-- start with. `played` says how many rounds they have behind them.
+	if options.played then
+		local profiles = X.service("ProfileService")
+		for _, c in clients do
+			X.till(function()
+				return c.gone or profiles:isReady(c.player)
+			end, 40, c.name .. "'s profile is there")
+			if not c.gone then
+				profiles:getLifetime(c.player).rounds = options.played
+			end
+		end
+	end
 	local GA = G.lib("Net/Attributes").Game
 	-- Trees that ask how hard it is to be (Config/HardnessConfig) are told by a vote, as the map is.
 	if options.difficulty then

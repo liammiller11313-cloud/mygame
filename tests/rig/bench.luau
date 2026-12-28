@@ -16,6 +16,8 @@ return {
 			players = S.opt("players", 3),
 			skill = S.opt("skill", 0.5),
 			difficulty = difficulty,
+			-- 0 is somebody's first evening, with what the game does for newcomers.
+			played = S.opt("played", 5),
 			limit = S.opt("limit", 3600),
 		})
 		if difficulty then
@@ -33,6 +35,7 @@ return {
 			minutes = r.minutes,
 			most = r.most,
 			difficulty = S.attr(S.lib("Net/Attributes").Game.Difficulty),
+			played = S.opt("played", 5),
 			players = r.players,
 		}))
 	end,

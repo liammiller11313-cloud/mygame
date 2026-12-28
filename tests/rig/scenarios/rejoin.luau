@@ -122,9 +122,9 @@ return {
 			return ben.root() ~= nil
 		end, 260, "Ben is back a second time")
 		S.expect(ben.get("Player", "Deaths") == 2, "his deaths are %s", tostring(ben.get("Player", "Deaths")))
-		S.known(
+		S.expect(
 			ben.get("Player", "IncapCount") == Classic.RespawnFalls,
-			"RoundService (falls = if fresh or dead then 0): dead when his line went, he comes back with %s falls; the dead who stay get %d",
+			"Ben was dead when his line went, and comes back with %s falls; the dead who stay get %d",
 			tostring(ben.get("Player", "IncapCount")),
 			Classic.RespawnFalls
 		)

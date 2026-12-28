@@ -466,6 +466,43 @@ return function(S: any)
 		end
 	end
 
+	--[[ Acid and fire on the floor, as anybody sees them: where they are, and how wide. Looked up once for all bots. ]]
+	local HAZARD = G.lib("Config/InfectedConfig").HazardTag
+	local pools, pooledAt = {}, -1
+	local function onFloor(): { any }
+		if pooledAt ~= clock.now then
+			pooledAt, pools = clock.now, {}
+			for _, part in I.tagEntry(HAZARD).order do
+				if part._w and part.Parent then
+					table.insert(pools, { at = part.Position, wide = math.max(part.Size.Y, part.Size.Z) / 2 })
+				end
+			end
+			for _, fire in S.service("ProjectileService")._fires or {} do
+				table.insert(pools, { at = fire.origin, wide = fire.radius })
+			end
+		end
+		return pools
+	end
+	-- The one that `at` is in, with so much room round it.
+	local function poolAt(at: vector, room: number): any
+		for _, pool in onFloor() do
+			if flat(pool.at, at) < pool.wide + room and math.abs(pool.at.y - at.y) < 8 then
+				return pool
+			end
+		end
+		return nil
+	end
+	--[[ Whether this one stands in it and has understood that: a moment after it began, and the better the sooner. ]]
+	local function burning(bot: any): boolean
+		local root = bot.c.root()
+		if not root or not poolAt(root.Position, 0.5) then
+			bot.burnsFrom = nil
+			return false
+		end
+		bot.burnsFrom = bot.burnsFrom or clock.now + mix(0.8, 0.3, bot.skill) * roll(0.8, 1.3)
+		return clock.now >= bot.burnsFrom
+	end
+
 	--[[ Whether what is near is reason enough to give way. Somebody on the way to a friend, or into a tower's ring,
 	     takes more. ]]
 	local function pressed(bot: any, bold: boolean?): boolean
@@ -498,7 +535,7 @@ return function(S: any)
 		end
 		local from = root.Position
 		local best, bestWorth
-		local boss = false
+		local boss, hot = false, false
 		for i = 0, 11 do
 			local angle = i * math.pi / 6
 			local way = create(math.cos(angle), 0, math.sin(angle))
@@ -512,6 +549,18 @@ return function(S: any)
 						local heavy = BOSS[entry.kind]
 						boss = boss or (heavy ~= nil and far < 34)
 						worth -= dot(way, to / far) * (if heavy then 40 else 10) / far
+					end
+				end
+			end
+			for _, pool in onFloor() do
+				local to = (pool.at - from) * FLAT
+				local far = math.max(magnitude(to), 0.5)
+				if math.abs(pool.at.y - from.y) < 8 then
+					if far < pool.wide + 0.5 then
+						worth -= dot(way, to / far) * 6 -- out of it by the shortest way
+						hot = true
+					elseif flat(from + way * 9, pool.at) < pool.wide + 1 then
+						worth -= 4
 					end
 				end
 			end
@@ -539,7 +588,7 @@ return function(S: any)
 		c.order += 1 -- whatever way it was on is off
 		c.going = false
 		bot.lastWay = best
-		sprint(bot, boss)
+		sprint(bot, boss or hot)
 		humanoid:MoveTo(from + best * 12)
 	end
 
@@ -574,9 +623,17 @@ return function(S: any)
 				c.stand()
 				return true
 			end
-			if pressed(bot, bold) then
+			local step = (at - root.Position) * FLAT
+			local ahead = root.Position + step * math.min(5 / math.max(magnitude(step), 0.1), 1)
+			if burning(bot) or pressed(bot, bold) then
 				giveWay(bot)
 				headed = nil
+				clock.sleep(0.25)
+			elseif poolAt(ahead, 0.5) and not poolAt(root.Position, 0.5) then
+				-- It lies between here and there: nobody walks into it, it is gone in a few seconds.
+				bot.goal = at
+				headed = nil
+				c.stand()
 				clock.sleep(0.25)
 			else
 				bot.goal = at
@@ -613,7 +670,7 @@ return function(S: any)
 				ok = false
 				break
 			end
-			if #bot.near >= 2 and ends - clock.now > 1.2 and pressed(bot, false) then
+			if ends - clock.now > 1.2 and (burning(bot) or #bot.near >= 2 and pressed(bot, false)) then
 				c.release()
 				ok = false
 				break
@@ -636,7 +693,7 @@ return function(S: any)
 				ok = false
 				break
 			end
-			if #bot.near > 0 and pressed(bot, false) then
+			if burning(bot) or #bot.near > 0 and pressed(bot, false) then
 				ok = false
 				break
 			end
@@ -754,7 +811,7 @@ return function(S: any)
 			local ends = clock.now + 6.2
 			while clock.now < ends and able(bot) do
 				clock.sleep(0.1)
-				if #bot.near > 0 then
+				if #bot.near > 0 or burning(bot) then
 					c.fire("UseItem", "Health", true)
 					break
 				end
@@ -915,7 +972,7 @@ return function(S: any)
 			go(bot, place, math.max(within * 0.6, 3), 12, false, function()
 				return bot.team.alarm == true
 			end)
-		elseif pressed(bot, false) then
+		elseif burning(bot) or pressed(bot, false) then
 			giveWay(bot)
 			clock.sleep(0.25)
 		else
@@ -1297,6 +1354,11 @@ return function(S: any)
 			return
 		end
 		bot.home = bot.home or c.root().Position
+		if burning(bot) then
+			giveWay(bot)
+			clock.sleep(0.25)
+			return
+		end
 		for item, at in bot.shunned do
 			if clock.now - at > 45 then
 				bot.shunned[item] = nil

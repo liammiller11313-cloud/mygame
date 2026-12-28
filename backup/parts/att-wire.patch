@@ -9,6 +9,49 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  end
  
  -- On their feet in a running round, on the survivors' side of it, with the middle of the screen to themselves.
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/BoardsController.lua att/wire/tree/src/client/UI/BoardsController.lua
+--- t4base/src/client/UI/BoardsController.lua	2026-12-28 07:34:51.000000000 +0000
++++ att/wire/tree/src/client/UI/BoardsController.lua	2026-12-28 08:40:43.177442376 +0000
+@@ -318,6 +318,7 @@
+ -- ── how many ────────────────────────────────────────────────────────────────
+ 
+ local CHIP_WIDTH, CHIP_HEIGHT = 62, 30
++local LB_HEIGHT = 26
+ -- The papers a team has read are a tile at the slots' left end, or on that end where there is no room beside it.
+ local TILE = 62
+ local WOOD, WOOD_DARK = Color3.fromRGB(176, 132, 84), Color3.fromRGB(134, 98, 60)
+@@ -371,14 +372,27 @@
+ 		return
+ 	end
+ 	local left = hud:getHotbarLeft()
+-	if left ~= state.left then
+-		state.left = left
+-		local beside = TouchLayout.now().width - left - LAYOUT.ItemSlotGap - 6 - TILE >= LAYOUT.ScreenMargin
++	-- A controller has LB there, over the first slot, and the count goes over that.
++	local over = if input and input:getScheme() == "Gamepad" then LB_HEIGHT else 0
++	local screen = TouchLayout.now()
++	if screen.touch and screen.width - left - LAYOUT.ItemSlotGap - CHIP_WIDTH >= LAYOUT.ScreenMargin then
++		-- Under fingers the abilities are keys of the pad and the place in front of the slots is free: over them the
++		-- count lay on the subtitles, which on a phone and a tablet reach across the first slot.
++		state.left = -1
++		chip.Position = UDim2.new(
++			1,
++			-left - LAYOUT.ItemSlotGap - CHIP_WIDTH,
++			1,
++			-(LAYOUT.ScreenMargin + (LAYOUT.HotbarSlotHeight - CHIP_HEIGHT) / 2)
++		)
++	elseif left + over ~= state.left then
++		state.left = left + over
++		local beside = screen.width - left - LAYOUT.ItemSlotGap - 6 - TILE >= LAYOUT.ScreenMargin
+ 		chip.Position = UDim2.new(
+ 			1,
+ 			-left + (if beside then 0 else TILE + LAYOUT.ElementGap),
+ 			1,
+-			-(LAYOUT.ScreenMargin + LAYOUT.HotbarSlotHeight + LAYOUT.ElementGap)
++			-(LAYOUT.ScreenMargin + LAYOUT.HotbarSlotHeight + LAYOUT.ElementGap + over)
+ 		)
+ 	end
+ end
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/InventoryController.lua att/wire/tree/src/client/UI/InventoryController.lua
 --- t4base/src/client/UI/InventoryController.lua	2026-12-28 07:34:51.000000000 +0000
 +++ att/wire/tree/src/client/UI/InventoryController.lua	2026-12-28 08:24:45.733490795 +0000
@@ -188,7 +231,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  	return run ~= nil and run.kind == "Tour"
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/WaveFx.lua att/wire/tree/src/client/UI/WaveFx.lua
 --- t4base/src/client/UI/WaveFx.lua	2026-12-28 07:34:51.000000000 +0000
-+++ att/wire/tree/src/client/UI/WaveFx.lua	2026-12-28 08:24:46.007503812 +0000
++++ att/wire/tree/src/client/UI/WaveFx.lua	2026-12-28 08:39:41.160832191 +0000
 @@ -139,6 +139,7 @@
  local Stage = require(script.Parent.Stage)
  local TitleFlicker = require(script.Parent.TitleFlicker)
@@ -197,18 +240,16 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/c
  local UiMotion = require(script.Parent.UiMotion)
  local UiSound = require(script.Parent.UiSound)
  local WaveTubes = require(script.Parent.WaveTubes)
-@@ -489,7 +490,13 @@
- 		total += downWidth + TALLY_GAP
+@@ -490,6 +491,12 @@
  	end
  
--	local left = -total / 2
-+	-- On a phone the middle is not between the health bars and the pad: NO ONE DOWN ran into MELEE there.
+ 	local left = -total / 2
 +	local screen = TouchLayout.now()
-+	local from, to = TouchLayout.promptRoom(screen)
-+	local left = math.max(
-+		math.min(-total / 2, to - screen.width / 2 - total),
-+		math.min(from - screen.width / 2, -total / 2)
-+	)
++	if screen.short then
++		-- Left of the middle on a phone, where a full line is longer than up to the pad: NO ONE DOWN ran into MELEE.
++		local _, to = TouchLayout.promptRoom(screen)
++		left = math.min(left, to - screen.width / 2 - total)
++	end
  	if kills then
  		place(p.kills, left, killsWidth)
  		left += killsWidth + TALLY_GAP
@@ -439,6 +480,127 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests
 +		end
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_wire_boards.luau att/wire/tree/tests/rig/scenes/att_wire_boards.luau
+--- t4base/tests/rig/scenes/att_wire_boards.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/wire/tree/tests/rig/scenes/att_wire_boards.luau	2026-12-28 08:38:47.375553826 +0000
+@@ -0,0 +1,49 @@
++--[[
++	att_wire_boards — two boards in hand, and somebody says something: the count of the boards must not lie on the
++	words, on no screen.
++]]
++local W = game:GetService("Workspace")
++
++menu()
++round({ wave = 3 })
++W:SetAttribute(Attributes.Game.Mode, "Classic")
++W:SetAttribute(Attributes.Game.WavePhase, "Breather")
++me:SetAttribute(Attributes.Player.Boards or "FL_Boards", 2)
++run(1)
++for _, text in
++	{
++		"Supplies are out there. Grab what you need.",
++		"Wave 9 down. It will be quiet first. Do not trust it. 12 seconds.",
++	}
++do
++	hear("Subtitle", { speaker = "", text = text, duration = 3 })
++	run(0.8)
++	SHOT("said" .. #text)
++	local chip = playerGui.FL_BoardsHud.Scaled.Boards
++	expect(playerGui.FL_BoardsHud.Enabled, "the count is there")
++	local at, size = chip.AbsolutePosition, chip.AbsoluteSize
++	expect(at.X >= 0 and at.X + size.X <= DEVICE.w and at.Y + size.Y <= DEVICE.h, "and on the glass")
++	for _, screen in playerGui:GetChildren() do
++		for _, word in
++			if screen:IsA("ScreenGui")
++					and screen.Enabled
++					and screen.Name ~= "FL_BoardsHud"
++				then words(screen)
++				else {}
++		do
++			local label = word.object
++			local wide = label.TextBounds.X
++			local x = label.AbsolutePosition.X
++			if label.TextXAlignment == Enum.TextXAlignment.Right then
++				x += label.AbsoluteSize.X - wide
++			elseif label.TextXAlignment == Enum.TextXAlignment.Center then
++				x += (label.AbsoluteSize.X - wide) / 2
++			end
++			local y, tall = label.AbsolutePosition.Y, label.AbsoluteSize.Y
++			if x + wide > at.X and x < at.X + size.X and y + tall > at.Y and y < at.Y + size.Y then
++				expect(false, 'the count of the boards lies on "%s"', word.text)
++			end
++		end
++	end
++	run(3)
++end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_wire_cleared.luau att/wire/tree/tests/rig/scenes/att_wire_cleared.luau
+--- t4base/tests/rig/scenes/att_wire_cleared.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/wire/tree/tests/rig/scenes/att_wire_cleared.luau	2026-12-28 08:38:47.335561407 +0000
+@@ -0,0 +1,64 @@
++--[[
++	att_wire_cleared — the card of a wave that is won with everybody on their feet, with kills, dollars and XP on it:
++	its line must not run into the keys of a phone or a tablet, nor into the health bars.
++]]
++local W = game:GetService("Workspace")
++
++menu()
++round({ wave = 1, mates = 3 })
++local function stats(kills: number)
++	local book = {}
++	for _, each in game:GetService("Players"):GetPlayers() do
++		book[each.Name] = { kills = kills, headshots = 2, revives = 0, downs = 0, damageTaken = 0 }
++	end
++	hear("StatsUpdated", book)
++end
++local function wave(over: boolean)
++	W:SetAttribute(Attributes.Game.WaveIndex, 1)
++	W:SetAttribute(Attributes.Game.WavePhase, if over then "Breather" else "Active")
++	hear("WaveChanged", {
++		index = 1,
++		name = "First Contact",
++		announcement = "THEY'RE COMING",
++		isBreather = over,
++		endsAt = W:GetServerTimeNow() + 30,
++	})
++end
++stats(0)
++wave(false)
++stats(0)
++run(8)
++wave(true)
++stats(96)
++run(0.1)
++require(moduleAt("client/UI/WaveFx")).noteEarned(310)
++run(1.4)
++SHOT("card")
++local pad = {}
++for _, screen in playerGui:GetChildren() do
++	for _, word in if screen:IsA("ScreenGui") and screen.Enabled then words(screen) else {} do
++		if word.text == "MELEE" or word.text == "RELOAD" then
++			table.insert(pad, word.object.Parent)
++		end
++	end
++end
++local seen = 0
++for _, screen in playerGui:GetChildren() do
++	for _, word in if screen:IsA("ScreenGui") and screen.Enabled then words(screen) else {} do
++		if word.text == "NO ONE DOWN" or string.find(word.text, "KILLS$") then
++			seen += 1
++			local label = word.object
++			local wide = label.TextBounds.X
++			local x = label.AbsolutePosition.X + (label.AbsoluteSize.X - wide) / 2
++			local y, tall = label.AbsolutePosition.Y, label.AbsoluteSize.Y
++			print(word.text, math.floor(x), math.floor(x + wide), "of", DEVICE.w)
++			expect(x >= 0 and x + wide <= DEVICE.w, "%s is on the glass", word.text)
++			for _, key in pad do
++				local at, size = key.AbsolutePosition, key.AbsoluteSize
++				local meets = x + wide > at.X and x < at.X + size.X and y + tall > at.Y and y < at.Y + size.Y
++				expect(not meets, "%s runs into %s", word.text, key.Name)
++			end
++		end
++	end
++end
++expect(seen > 0, "the card is there")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_wire_play_now.luau att/wire/tree/tests/rig/scenes/att_wire_play_now.luau
 --- t4base/tests/rig/scenes/att_wire_play_now.luau	1970-01-01 00:00:00.000000000 +0000
 +++ att/wire/tree/tests/rig/scenes/att_wire_play_now.luau	2026-12-28 08:26:38.361515466 +0000

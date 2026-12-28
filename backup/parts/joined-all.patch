@@ -747,9 +747,18 @@ index 5a4e85a..d851bf7 100644
 +- **To keep boards off a place of your map**, put an unseen part there and tag it `FL_NoBoards`. `FL_NoBoardsReach` is how
 +  far round it, `FL_NoBoardsWhy` one of the words of `Openings.Why` (`Goal`, for one), by which the prompt says why.
 diff --git a/docs/CAMPAIGN.md b/docs/CAMPAIGN.md
-index 6ccb307..c7976fb 100644
+index 6ccb307..54844fc 100644
 --- a/docs/CAMPAIGN.md
 +++ b/docs/CAMPAIGN.md
+@@ -471,7 +471,7 @@ sky goes a notch darker, until you relight it.
+   quits the game, and is back on the same server while the round is still
+   running is put back in it as their game finishes loading, with nothing to pick:
+   at the next breather, or at once if one is running (in the finale, as its next
+-  wave starts). They come back with the lives they had left and 50 health, and as
++  wave starts). They come back with the lives they had left and 30 health, and as
+   many falls behind them as they had, so nothing is gained by it. Nothing they had
+   done is lost by it either: their kills, how far their orders had got, and their
+   pay for the round all go on from where they were. Dropping out
 @@ -1229,6 +1229,13 @@ where each one went (section 3).
  You build nothing else: the junction box, the fuse and its case, the cans, the key, the
  note and the tag are all made by the game.
@@ -1144,7 +1153,7 @@ index 4bebf35..25bbb4f 100644
  their last free pad and then get nothing new. To see what a restock does on a
  real map, section by section, use the `Restock` test switch
 diff --git a/docs/PAUSE_AND_LEAVING.md b/docs/PAUSE_AND_LEAVING.md
-index 8811903..c7529d8 100644
+index 8811903..cfa7850 100644
 --- a/docs/PAUSE_AND_LEAVING.md
 +++ b/docs/PAUSE_AND_LEAVING.md
 @@ -185,6 +185,28 @@ and be lost three seconds into its prep. Nor is there a vote on the next map whe
@@ -1176,6 +1185,15 @@ index 8811903..c7529d8 100644
  ## Coming in late, and coming back
  
  Classic and Campaign take people in while they run. Nobody is put into the
+@@ -210,7 +232,7 @@ somebody quit or was cut off, so both are treated alike. If they are back on the
+ same server while the round is still running, the server puts them back in it as
+ soon as their game has loaded, without a trip through the menu: at the next
+ breather, or at once if one is running. They come back with the lives they had
+-left, the falls they had taken, and 50 health. The rest of the team reads
++left, the falls they had taken, and 30 health. The rest of the team reads
+ `BEN has dropped out.` as they go, and that they are coming once they are back.
+ 
+ The same goes for somebody who went before the round had cost them anything,
 diff --git a/docs/PLAYTEST_ALPHA_80A.md b/docs/PLAYTEST_ALPHA_80A.md
 new file mode 100644
 index 0000000..f61c1c9
@@ -3337,7 +3355,7 @@ index 0000000..8f41d63
 +
 +return AwardLamp
 diff --git a/src/client/UI/BadgeCard.lua b/src/client/UI/BadgeCard.lua
-index dc1a0bd..4bb858f 100644
+index dc1a0bd..1528167 100644
 --- a/src/client/UI/BadgeCard.lua
 +++ b/src/client/UI/BadgeCard.lua
 @@ -41,6 +41,7 @@ local Attributes = require(Shared.Net.Attributes)
@@ -3348,7 +3366,15 @@ index dc1a0bd..4bb858f 100644
  local Registry = require(Shared.Util.Registry)
  local Remotes = require(Shared.Net.Remotes)
  local Trove = require(Shared.Util.Trove)
-@@ -301,7 +302,8 @@ local function dressBefore(ids: { string }, size: Size, room: number): (number,
+@@ -52,6 +53,7 @@ local Covering = require(script.Parent.Covering)
+ local LobbyClock = require(script.Parent.LobbyClock)
+ local ScaleLayer = require(script.Parent.ScaleLayer)
+ local Stage = require(script.Parent.Stage)
++local TopStack = require(script.Parent.TopStack)
+ local TouchLayout = require(script.Parent.TouchLayout)
+ local UiMotion = require(script.Parent.UiMotion)
+ local UiSound = require(script.Parent.UiSound)
+@@ -301,7 +303,8 @@ local function dressBefore(ids: { string }, size: Size, room: number): (number,
  	local title = if #ids == 1
  		then "A BADGE FOR WHAT YOU HAVE DONE SO FAR"
  		else string.format("%d BADGES FOR WHAT YOU HAVE DONE SO FAR", #ids)
@@ -3358,6 +3384,24 @@ index dc1a0bd..4bb858f 100644
  	local widest = math.min(WIDEST, room)
  	local inside = widest - PAD * 2
  	-- As many in a row as fit, and rows that are about as long as each other.
+@@ -409,8 +412,15 @@ local function fitsRound(id: string): boolean
+ 	elseif not screen.short then
+ 		return true
+ 	end
+-	local tall = measure(id, PHONE, room, true).tall
+-	return phoneTop(screen, tall) + tall <= TouchLayout.columnFloor() - CLEAR
++	local shape = measure(id, PHONE, room, true)
++	local top = phoneTop(screen, shape.tall)
++	--[[ And not over what hangs under the clock, which reaches down past its top there: a boss's bar and the count of
++	     what the radio asked for are read in the fight, and the badge has time. ]]
++	local x = LAYOUT.ScreenMargin - screen.width / 2
++	if TopStack.covers(x, top - CLEAR, x + shape.wide, top + shape.tall) then
++		return false
++	end
++	return top + shape.tall <= TouchLayout.columnFloor() - CLEAR
+ end
+ 
+ -- Where a card may stand at this moment, or nil.
 diff --git a/src/client/UI/BestLine.lua b/src/client/UI/BestLine.lua
 new file mode 100644
 index 0000000..d0fdc0f
@@ -3477,10 +3521,10 @@ index 2437098..9de0e5e 100644
  				press.Visible = down == true
  			end
 diff --git a/src/client/UI/BoardsController.lua b/src/client/UI/BoardsController.lua
-index dd4bb58..bf8db1e 100644
+index dd4bb58..bfb6c7a 100644
 --- a/src/client/UI/BoardsController.lua
 +++ b/src/client/UI/BoardsController.lua
-@@ -1,23 +1,430 @@
+@@ -1,23 +1,453 @@
  --!strict
  --[[
 -	BoardsController — the boards on this screen.
@@ -3679,9 +3723,8 @@ index dd4bb58..bf8db1e 100644
 +		thing:SetAttribute(WORK.Note, note)
 +	end
 +	worded[thing] = if verb then true else nil
- end
- 
--function BoardsController:start() end
++end
++
 +local VERB: { [string]: string } = { Nail = NAIL, Mend = MEND, Down = DOWN }
 +
 +local function wordSet(set: Model, from: Vector3?, have: number)
@@ -3810,6 +3853,13 @@ index dd4bb58..bf8db1e 100644
 +local CHIP_WIDTH, CHIP_HEIGHT = 62, 30
 +-- The papers a team has read are a tile at the slots' left end, or on that end where there is no room beside it.
 +local TILE = 62
++-- Whether a paper's name stands beside that tile at the moment, on the line the count has there.
++local function paperNamed(): boolean
++	local papers = (player:FindFirstChild("PlayerGui") :: any):FindFirstChild("FL_Notes")
++	local name = if papers and papers.Enabled then papers:FindFirstChild("Say", true) else nil
++	return name ~= nil and name.TextTransparency < 1
++end
++
 +local WOOD, WOOD_DARK = Color3.fromRGB(176, 132, 84), Color3.fromRGB(134, 98, 60)
 +
 +local function buildChip()
@@ -3861,8 +3911,24 @@ index dd4bb58..bf8db1e 100644
 +		return
 +	end
 +	local left = hud:getHotbarLeft()
-+	if left ~= state.left then
++	--[[ Beside the slots, on their line. Over them, where it was, is the line of the captions on a phone and a
++	     tablet, and the radio talks in just the break in which boards are carried. ]]
++	local papers = Registry.find("NotesController")
++	local out = left + LAYOUT.ItemSlotGap + 6
++	if papers and papers:count() > 0 then
++		out += TILE + LAYOUT.ItemSlotGap + 6
++	end
++	local screen = TouchLayout.now()
++	if
++		screen.width - out - CHIP_WIDTH
++		>= math.max(screen.stickRight, LAYOUT.ScreenMargin) + LAYOUT.ElementGap
++	then
++		state.left = -1
++		chip.Visible = not paperNamed()
++		chip.Position = UDim2.new(1, -out - CHIP_WIDTH, 1, -LAYOUT.ScreenMargin)
++	elseif left ~= state.left then
 +		state.left = left
++		chip.Visible = true
 +		local beside = TouchLayout.now().width - left - LAYOUT.ItemSlotGap - 6 - TILE >= LAYOUT.ScreenMargin
 +		chip.Position = UDim2.new(
 +			1,
@@ -3871,8 +3937,9 @@ index dd4bb58..bf8db1e 100644
 +			-(LAYOUT.ScreenMargin + LAYOUT.HotbarSlotHeight + LAYOUT.ElementGap)
 +		)
 +	end
-+end
-+
+ end
+ 
+-function BoardsController:start() end
 +-- ── lifecycle ───────────────────────────────────────────────────────────────
 +
 +local function update(dt: number)
@@ -6695,7 +6762,7 @@ index 88a5dba..7b5df76 100644
 +
  return HelpClock
 diff --git a/src/client/UI/HudController.lua b/src/client/UI/HudController.lua
-index 654c4e7..33c8049 100644
+index 654c4e7..980fde3 100644
 --- a/src/client/UI/HudController.lua
 +++ b/src/client/UI/HudController.lua
 @@ -93,6 +93,7 @@ local Glyph = require(script.Parent.Glyph)
@@ -6706,6 +6773,15 @@ index 654c4e7..33c8049 100644
  local RoundBar = require(script.Parent.RoundBar)
  local ScaleLayer = require(script.Parent.ScaleLayer)
  local TeamPanel = require(script.Parent.TeamPanel)
+@@ -405,7 +406,7 @@ local itemSlots: {
+ } =
+ 	{}
+ local objective: { frame: Frame, label: TextLabel, bar: Frame, fill: Frame }
+-local notice: { label: TextLabel, bounds: UITextSizeConstraint, until_: number }
++local notice: { label: TextLabel, bounds: UITextSizeConstraint, until_: number, held: boolean? }
+ local earnLabels: { { label: TextLabel, until_: number, amount: number } } = {}
+ local earnCursor = 0
+ local wallet: { label: TextLabel, litUntil: number }? = nil
 @@ -480,6 +481,8 @@ local state = {
  	--[[ How tall the survivor stack is as relayout last built it, gaps and all.
  	     The cards above it ask (getPanelTop). ]]
@@ -6739,6 +6815,15 @@ index 654c4e7..33c8049 100644
  		relayout()
  	end
  	layoutFeed()
+@@ -1814,7 +1817,7 @@ local function showNotice(text: string, color: Color3)
+ 	notice.label.TextColor3 = color
+ 	notice.label.TextTransparency = 0
+ 	notice.label.TextStrokeTransparency = 0.4
+-	notice.label.Visible = true
++	notice.label.Visible = notice.held ~= true
+ 	notice.until_ = os.clock() + NOTICE_SECONDS
+ 	placeNotice()
+ end
 @@ -2106,7 +2109,7 @@ local function refreshWallet(lit: boolean)
  		return
  	end
@@ -6748,7 +6833,26 @@ index 654c4e7..33c8049 100644
  	wallet.label.Text = EconomyConfig.format(store:getDollars())
  	if lit then
  		wallet.litUntil = os.clock() + WALLET_FLASH
-@@ -2801,6 +2804,7 @@ end
+@@ -2229,6 +2232,18 @@ local function update(dt: number)
+ 	stepWallet(now)
+ 
+ 	if notice.until_ > 0 then
++		--[[ On a phone WAVE 6 CLEARED and a wave's poster stand in the strip, and a notice was printed through them. It
++		     waits the two seconds they last, and is up for its whole time then. ]]
++		local waves = Registry.find("WaveController")
++		local held = TouchLayout.now().short and waves ~= nil and waves:getCardBand() ~= nil
++		if notice.held ~= held then
++			notice.held = held
++			notice.label.Visible = not held
++			placeNotice()
++		end
++		if held then
++			notice.until_ += dt
++		end
+ 		local remaining = notice.until_ - now
+ 		if remaining <= 0 then
+ 			notice.until_ = 0
+@@ -2801,6 +2816,7 @@ end
       on the screen to say it in. In the warning's red, as the server's are. ]]
  function HudController:showNotice(text: string)
  	if text ~= "" then
@@ -6756,7 +6860,7 @@ index 654c4e7..33c8049 100644
  		showNotice(string.upper(text), COLOR.Danger)
  	end
  end
-@@ -2829,10 +2833,24 @@ function HudController:getPanelTop(): number?
+@@ -2829,10 +2845,24 @@ function HudController:getPanelTop(): number?
  	return screen.height
  		- TouchLayout.panelFoot(screen)
  		- state.panelRise
@@ -6781,7 +6885,7 @@ index 654c4e7..33c8049 100644
  --[[ How far in from the right edge the hotbar's own left end is, in ScaleLayer pixels.
       The papers the team has read are a tile beside it (UI/NotesController). ]]
  function HudController:getHotbarLeft(): number
-@@ -3143,6 +3161,10 @@ function HudController:start()
+@@ -3143,6 +3173,10 @@ function HudController:start()
  		if payload.sting == true and HudController:isVisible() then
  			UiSound.play(AudioConfig.UI.BossKillMarker)
  		end
@@ -6792,7 +6896,7 @@ index 654c4e7..33c8049 100644
  	end)
  
  	--[[
-@@ -3170,9 +3192,23 @@ function HudController:start()
+@@ -3170,9 +3204,23 @@ function HudController:start()
  	-- The tile of what was just asked for, lit on the press: see getSlot.
  	if inputController and inputController.slotAsked then
  		for _, signal in { inputController.slotAsked, inputController.slotDropped } do
@@ -6818,7 +6922,7 @@ index 654c4e7..33c8049 100644
  		end
  	end
 diff --git a/src/client/UI/InfectedController.lua b/src/client/UI/InfectedController.lua
-index a2d35ff..3dfe621 100644
+index a2d35ff..54c46ba 100644
 --- a/src/client/UI/InfectedController.lua
 +++ b/src/client/UI/InfectedController.lua
 @@ -30,6 +30,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -6863,6 +6967,15 @@ index a2d35ff..3dfe621 100644
  
  		local entry = {
  			kind = kind,
+@@ -454,7 +457,7 @@ local function update()
+ 		clockLabel.Text = if chosenName ~= "" and state.queued
+ 			then string.format("%s IN %d", chosenName, remaining)
+ 			elseif chosenName ~= "" then string.format("TAP %s AGAIN · %d", chosenName, remaining)
+-			else string.format("MATERIALISING IN %d", remaining)
++			else string.format("MATERIALIZING IN %d", remaining)
+ 		clockLabel.TextColor3 = COLOR.TextSecondary
+ 	elseif chosenName ~= "" and state.queued then
+ 		clockLabel.Text = chosenName
 @@ -474,7 +477,7 @@ end
  local function placeRoot()
  	if Device.isHandheld() then
@@ -7899,7 +8012,7 @@ index 0000000..bc09581
 +
 +return KilledBy
 diff --git a/src/client/UI/LessonController.lua b/src/client/UI/LessonController.lua
-index b7883db..6079fc3 100644
+index b7883db..a90d26c 100644
 --- a/src/client/UI/LessonController.lua
 +++ b/src/client/UI/LessonController.lua
 @@ -28,6 +28,11 @@
@@ -7933,15 +8046,16 @@ index b7883db..6079fc3 100644
  
  local CalloutWheel = require(script.Parent.CalloutWheel)
  local CampaignGuide = require(script.Parent.CampaignGuide)
-@@ -61,6 +71,7 @@ local KeyCap = require(script.Parent.KeyCap)
+@@ -61,6 +71,8 @@ local KeyCap = require(script.Parent.KeyCap)
  local PadGlyph = require(script.Parent.PadGlyph)
  local ScaleLayer = require(script.Parent.ScaleLayer)
  local Stage = require(script.Parent.Stage)
 +local TipLine = require(script.Parent.TipLine)
++local TopStack = require(script.Parent.TopStack)
  local TouchLayout = require(script.Parent.TouchLayout)
  local UiMotion = require(script.Parent.UiMotion)
  local UiSound = require(script.Parent.UiSound)
-@@ -577,6 +588,27 @@ local MOMENTS: { [string]: Moment } = {
+@@ -577,6 +589,27 @@ local MOMENTS: { [string]: Moment } = {
  				and (justPressed("Throw", 2) or justPressed("Fire", 2) or justPressed("Slot3", 2))
  		end,
  	},
@@ -7969,7 +8083,7 @@ index b7883db..6079fc3 100644
  	ping = {
  		wait = 20,
  		now = function()
-@@ -715,6 +747,8 @@ local FULL = table.freeze({ say = 22, why = 16, cap = 42, word = 16 })
+@@ -715,6 +748,8 @@ local FULL = table.freeze({ say = 22, why = 16, cap = 42, word = 16 })
  local PHONE = table.freeze({ say = 24, why = 18, cap = 46, word = 18 })
  local PAD = 12
  local GAP = 12
@@ -7978,7 +8092,17 @@ index b7883db..6079fc3 100644
  -- A picture of a strip: its tile, the drawing in it, the arrow between two, the space over its word.
  local STRIP = table.freeze({ tile = 58, picture = 40, arrow = 22, over = 5 })
  -- How see-through the card is, how long it takes to come and go, and how far it comes from.
-@@ -815,7 +849,7 @@ local function place()
+@@ -811,11 +846,17 @@ local function place()
+ 			local under = top + (ask("VaultController", "getTrackerHeight") or 0) + LAYOUT.ElementGap
+ 			top = if under + tall <= TouchLayout.columnFloor() - LAYOUT.ElementGap then under else top
+ 		end
++		-- A boss's bar ends a few px under its top: it stands lower then, as far as the health bars let it.
++		local from = left - screen.width / 2
++		if TopStack.covers(from, top - 4, from + wide, top + tall) then
++			local lowest = TouchLayout.columnFloor() - LAYOUT.ElementGap - tall
++			top = math.max(top, math.min(TopStack.bottom() + LAYOUT.ElementGap, lowest))
++		end
+ 	else
  		left = math.max(math.min((screen.width - wide) / 2, right - wide), left)
  		top = TouchLayout.loadout(screen, 3, 0, 0).top + LAYOUT.ElementGap
  		-- With a thumb to keep off, YOU ARE DOWN is in the prompt's place, and taller than a prompt.
@@ -7987,7 +8111,7 @@ index b7883db..6079fc3 100644
  			top += 46
  		end
  	end
-@@ -879,6 +913,51 @@ local function dressStrip(steps: { { string } }, room: number, size: any)
+@@ -879,6 +920,51 @@ local function dressStrip(steps: { { string } }, room: number, size: any)
  	ui.wide, ui.tall = x + PAD, PAD * 2 + tile + STRIP.over + size.word + 4
  end
  
@@ -8039,7 +8163,7 @@ index b7883db..6079fc3 100644
  -- What is on the key: a warning's mark, the pad's picture, the verb's key, or words of the lesson's own.
  local function signOf(lesson: any, way: any, mode: string): KeyCap.Sign?
  	if lesson.threat then
-@@ -899,6 +978,9 @@ local function dress()
+@@ -899,6 +985,9 @@ local function dress()
  	local lesson = state.now
  	if not lesson then
  		return
@@ -8049,7 +8173,7 @@ index b7883db..6079fc3 100644
  	end
  	local screen = TouchLayout.now()
  	local mode = scheme()
-@@ -970,6 +1052,45 @@ local function dress()
+@@ -970,6 +1059,45 @@ local function dress()
  	paint(state.shown)
  end
  
@@ -8095,7 +8219,7 @@ index b7883db..6079fc3 100644
  -- ── one tip, from its coming to its going ───────────────────────────────────
  
  -- On the pad, the button it is about, until it is pressed or the tip is gone.
-@@ -988,6 +1109,13 @@ local function put(lesson: any, who: any, press: string?)
+@@ -988,6 +1116,13 @@ local function put(lesson: any, who: any, press: string?)
  	state.now, state.who, state.press = lesson, who, press
  	state.clock, state.lapsed, state.done, state.leaving, state.shown = 0, 0, false, false, 0
  	state.left = if lesson.read and not lesson.strip then LessonConfig.HoldRead else LessonConfig.Hold
@@ -8109,7 +8233,7 @@ index b7883db..6079fc3 100644
  	tried[lesson.id] = (tried[lesson.id] or 0) + 1
  	shownAt[lesson.id] = os.clock()
  	ui.pop:settle()
-@@ -1004,6 +1132,10 @@ local function finish(done: boolean)
+@@ -1004,6 +1139,10 @@ local function finish(done: boolean)
  	if not lesson or state.leaving or state.done then
  		return
  	end
@@ -8120,7 +8244,7 @@ index b7883db..6079fc3 100644
  	glow(false)
  	if done then
  		mark(lesson.id)
-@@ -1050,6 +1182,73 @@ local function isPlaying(): boolean
+@@ -1050,6 +1189,73 @@ local function isPlaying(): boolean
  		and not infected
  end
  
@@ -8194,7 +8318,7 @@ index b7883db..6079fc3 100644
  -- What the player has done since the last look, whether or not anything is being taught.
  local function watch(root: BasePart?)
  	local at = root and root.Position
-@@ -1078,11 +1277,18 @@ local function think()
+@@ -1078,11 +1284,18 @@ local function think()
  	readRecord()
  	state.hidden = isCovered()
  	if not root or not isPlaying() then
@@ -8214,7 +8338,26 @@ index b7883db..6079fc3 100644
  
  	local mode = scheme()
  	local now = os.clock()
-@@ -1265,7 +1471,11 @@ local function hearTaps()
+@@ -1095,6 +1308,9 @@ local function think()
+ 			-- They have picked something else up, which this one has nothing to say about.
+ 			if state.now == lesson and not fits then
+ 				finish(false)
++			elseif state.now == lesson and id == "held" and not moment.now() then
++				-- HOLD ON is over with the hold: free again, it was untrue for seconds.
++				finish(false)
+ 			end
+ 			continue
+ 		end
+@@ -1110,7 +1326,7 @@ local function think()
+ 		since[id] = if here and not state.hidden then (since[id] or 0) + EVERY else 0
+ 		if state.now == lesson then
+ 			-- The moment is over and nothing was done about it. What is only read stays to be read.
+-			state.lapsed = if here or lesson.read then 0 else state.lapsed + EVERY
++			state.lapsed = if here or (lesson.read and id ~= "held") then 0 else state.lapsed + EVERY
+ 			if state.lapsed > (moment.lingers or 0) then
+ 				finish(false)
+ 			end
+@@ -1265,7 +1481,11 @@ local function hearTaps()
  		touch = nil
  		local still = (input.Position - from).Magnitude <= TAP_SLACK and os.clock() - at <= TAP_TIME
  		if still and lesson and lesson == state.now and not state.done then
@@ -17544,6 +17687,33 @@ index 5b4d4bf..4aacc32 100644
  	end
  	if shown then
  		hideCallout()
+diff --git a/src/client/UI/WaveFx.lua b/src/client/UI/WaveFx.lua
+index 394c733..86efa2b 100644
+--- a/src/client/UI/WaveFx.lua
++++ b/src/client/UI/WaveFx.lua
+@@ -139,6 +139,7 @@ local ScaleLayer = require(script.Parent.ScaleLayer)
+ local Stage = require(script.Parent.Stage)
+ local TitleFlicker = require(script.Parent.TitleFlicker)
+ local TopStack = require(script.Parent.TopStack)
++local TouchLayout = require(script.Parent.TouchLayout)
+ local UiMotion = require(script.Parent.UiMotion)
+ local UiSound = require(script.Parent.UiSound)
+ local WaveTubes = require(script.Parent.WaveTubes)
+@@ -1165,6 +1166,14 @@ function WaveFx.slam(title: string, subtitle: string, tone: string): boolean
+ 	card.folded = false
+ 
+ 	p.title.Text = string.upper(title)
++	-- The longest of them ran under the pad's first button on a phone.
++	local screen = TouchLayout.now()
++	local _, _, half = TouchLayout.stripFloor(screen)
++	local pad = screen.short and screen.touch
++	p.title.TextScaled = not pad
++	if pad then
++		p.title.TextSize = TouchLayout.fitText(p.title.Text, FONT.Display, half * 2, TEXT.Display, TEXT.Body)
++	end
+ 	p.title.TextColor3 = if boss then COLOR.Danger else COLOR.TextPrimary
+ 	p.title.TextTransparency = 1
+ 	local line = string.upper(subtitle)
 diff --git a/src/client/UI/Widgets.lua b/src/client/UI/Widgets.lua
 index c96789f..983ce37 100644
 --- a/src/client/UI/Widgets.lua
@@ -18629,6 +18799,19 @@ index ed8a77e..637c1d5 100644
  			})
  		end
  		return false
+diff --git a/src/server/Director/DirectorService.lua b/src/server/Director/DirectorService.lua
+index 942b7b3..24e14dc 100644
+--- a/src/server/Director/DirectorService.lua
++++ b/src/server/Director/DirectorService.lua
+@@ -1607,7 +1607,7 @@ function DirectorService:_aliveSpecials(): number
+ 	return total
+ end
+ 
+---[[ Whether a special who HOLDS somebody may be sent now. Not before the wave his headcount says; and never at
++--[[ Whether a special who HOLDS somebody may be sent now. Not before the wave this headcount says; and never at
+      somebody alone while another one is there, or was a moment ago (GameModeConfig.Alone, HolderGap). ]]
+ function DirectorService:_mayHold(): boolean
+ 	if self._waveMode and self._budget.waveIndex < self:_crew().holdersFrom then
 diff --git a/src/server/Director/ItemPlacer.lua b/src/server/Director/ItemPlacer.lua
 index 7e84afb..ff93b62 100644
 --- a/src/server/Director/ItemPlacer.lua
@@ -28106,7 +28289,7 @@ index 8dde188..6c52591 100644
  		beginRound(mode)
  	end
 diff --git a/src/server/Round/RoundService.lua b/src/server/Round/RoundService.lua
-index bdbbf6c..9eb6a02 100644
+index bdbbf6c..f896d2b 100644
 --- a/src/server/Round/RoundService.lua
 +++ b/src/server/Round/RoundService.lua
 @@ -53,6 +53,7 @@ local AudioConfig = require(Shared.Config.AudioConfig)
@@ -28291,6 +28474,19 @@ index bdbbf6c..9eb6a02 100644
  -- How many seconds the round's own voice, RADIO included, has been quiet for.
  function RoundService:quietFor(): number
  	return serverNow() - spokeAt
+@@ -3246,7 +3329,11 @@ function RoundService:start()
+ 		dropped[id] = {
+ 			fresh = fresh,
+ 			deaths = if fresh then 0 else player:GetAttribute(Attributes.Player.Deaths) or 0,
+-			falls = if fresh or dead then 0 else player:GetAttribute(Attributes.Player.IncapCount) or 0,
++			-- Whoever lies dead gets what the dead who stay get (_respawnSurvivor), or pulling the plug would be worth it.
++			falls = if fresh
++				then 0
++				elseif dead then CLASSIC.RespawnFalls
++				else player:GetAttribute(Attributes.Player.IncapCount) or 0,
+ 			dead = dead,
+ 			breathers = breathers,
+ 		}
 diff --git a/src/server/Round/StageService.lua b/src/server/Round/StageService.lua
 index 4e36962..8337b37 100644
 --- a/src/server/Round/StageService.lua
@@ -29640,7 +29836,7 @@ index 0000000..4511b60
 +
 +return table.freeze(SpawnApart)
 diff --git a/src/server/Survivors/SurvivorService.lua b/src/server/Survivors/SurvivorService.lua
-index f543b87..29afb2e 100644
+index f543b87..e606e7d 100644
 --- a/src/server/Survivors/SurvivorService.lua
 +++ b/src/server/Survivors/SurvivorService.lua
 @@ -52,11 +52,15 @@ local Rivals = require(Shared.Util.Rivals)
@@ -29845,6 +30041,15 @@ index f543b87..29afb2e 100644
  end
  
  --[[ Standing back up. Most of what a survivor comes up with is TEMP health, so a
+@@ -2937,7 +3039,7 @@ end
+      where what has them is a player, nor in EVERY MAN FOR THEMSELVES, where nobody ever
+      comes and a pin is meant to be the end of it. ]]
+ function SurvivorService:_canTear(record, now: number): boolean
+-	-- (Sooner for somebody who plays alone, and it costs him less: GameModeConfig.Alone, TearAgain and TearCost.)
++	-- (Sooner for somebody who plays alone, and it costs them less: GameModeConfig.Alone, TearAgain and TearCost.)
+ 	local again = if self:getRosterCount() == 1 then GameModeConfig.Alone.TearAgain else S.TearFreeAgain
+ 	if
+ 		record.state ~= STATE.Pinned
 @@ -3142,6 +3244,7 @@ function SurvivorService:_respawn(player: Player, cframe: CFrame?, health: numbe
  	record.stamina = S.MaxStamina
  	record.sprintLocked = false
@@ -39374,10 +39579,10 @@ index 0000000..f45ce52
 +}
 diff --git a/tests/rig/scenarios/first_match.luau b/tests/rig/scenarios/first_match.luau
 new file mode 100644
-index 0000000..540749f
+index 0000000..9c8d255
 --- /dev/null
 +++ b/tests/rig/scenarios/first_match.luau
-@@ -0,0 +1,322 @@
+@@ -0,0 +1,327 @@
 +--[[
 +	first_match — the first match pays, once in a life and never to somebody who has rounds; the first one of a day
 +	pays a little, won or lost; and the fuller book counts what it says.
@@ -39518,14 +39723,19 @@ index 0000000..540749f
 +			"Ana's first match paid %s",
 +			tostring(pays.Ana and pays.Ana.first)
 +		)
-+		S.expect(pays.Ana.bonus == BASE + 3 * WAVE + FIRST, "her bonus is %s", tostring(pays.Ana.bonus))
++		-- Whoever got somebody off a friend, or up, has had the reward for that on top.
++		local function isPay(got: any, base: number): boolean
++			local more = (tonumber(got) or -1) - base
++			return more >= 0 and more % Economy.RescueReward == 0
++		end
++		S.expect(isPay(pays.Ana.bonus, BASE + 3 * WAVE + FIRST), "her bonus is %s", tostring(pays.Ana.bonus))
 +		S.expect(bonus(ana, "firstmatch") == Progression.FirstMatch.xp, "no FIRST MATCH on her card")
 +		S.expect(
 +			#cards.Ana.quests == 0 or not table.find(cards.Ana.quests, "firstmatch"),
 +			"it is counted as an order too"
 +		)
 +		S.expect(
-+			pays.Ben and pays.Ben.first == nil and pays.Ben.bonus == BASE + 3 * WAVE,
++			pays.Ben and pays.Ben.first == nil and isPay(pays.Ben.bonus, BASE + 3 * WAVE),
 +			"Ben has rounds and got %s",
 +			tostring(pays.Ben and pays.Ben.bonus)
 +		)
@@ -46099,6 +46309,1519 @@ index 0000000..e955126
 +tap(play())
 +run(0.8)
 +expect(MENU:page() == "Modes", "and turns the page")
+diff --git a/tests/rig/scenes/att_hud_eyes.luau b/tests/rig/scenes/att_hud_eyes.luau
+new file mode 100644
+index 0000000..f4fa701
+--- /dev/null
++++ b/tests/rig/scenes/att_hud_eyes.luau
+@@ -0,0 +1,354 @@
++--[[
++	att_hud_eyes — what the att_hud_ scenes look with: where every word on the screen stands, and what lies on what. A
++	scene takes it with E2 = loadchunk(readfile(CFG.here .. "/att_hud_eyes.luau"), "=eyes")(). Run by itself it only
++	says that it loads.
++]]
++
++local eyes = {}
++
++local W = game:GetService("Workspace")
++local GA = Attributes.Game
++
++local function plain(text: string): string
++	return (string.gsub(string.gsub(text, "<[^>]+>", ""), "%s+", " "))
++end
++eyes.plain = plain
++
++-- How far one can see through what a piece stands in: a CanvasGroup fades all of it.
++local function veil(object): number
++	local at, left = object.Parent, 1
++	while at and at:IsA("GuiObject") do
++		if at.ClassName == "CanvasGroup" then
++			left *= 1 - at.GroupTransparency
++		end
++		at = at.Parent
++	end
++	return 1 - left
++end
++
++-- The letters of a label and not its box: { x1, y1, x2, y2 } in points of the glass.
++local function letters(each): { number }
++	local box, set = each.item.box, each.set
++	if not set or each.item.turn then
++		return each.rect
++	end
++	local ax, ay = each.object.TextXAlignment.Name, each.object.TextYAlignment.Name
++	local wide, high = math.min(set.width, box.inW), set.height
++	local x = box.inX + (box.inW - wide) * (if ax == "Left" then 0 elseif ax == "Right" then 1 else 0.5)
++	local y = box.inY + (box.inH - high) * (if ay == "Top" then 0 elseif ay == "Bottom" then 1 else 0.5)
++	x, y = ui.glass(x, y)
++	-- A line has air over and under its letters.
++	return { x, y + high * 0.12, x + wide, y + high * 0.88 }
++end
++
++--[[ Every word there is, the lowest screen first: { screen, object, text, rect, order }. ]]
++function eyes.all(skip): { any }
++	local out = {}
++	for _, screen in playerGui:GetChildren() do
++		if screen:IsA("ScreenGui") and screen.Enabled and not (skip and skip[screen.Name]) then
++			for _, each in words(screen) do
++				local text = plain(each.object.Text)
++				if
++					text ~= ""
++					and text ~= " "
++					and each.rect
++					and each.object.TextTransparency < 0.6
++					and veil(each.object) < 0.6
++				then
++					table.insert(out, {
++						screen = screen.Name,
++						order = screen.DisplayOrder,
++						object = each.object,
++						text = text,
++						rect = letters(each),
++					})
++				end
++			end
++		end
++	end
++	return out
++end
++
++local function meet(a, b): (number, number)
++	return math.min(a[3], b[3]) - math.max(a[1], b[1]), math.min(a[4], b[4]) - math.max(a[2], b[2])
++end
++eyes.meet = meet
++
++-- Plates: pieces one cannot see through, with what they cover.
++local function plates()
++	local out = {}
++	for _, screen in playerGui:GetChildren() do
++		-- The dark round the edges of the glass covers nothing one reads.
++		local dim = string.find(screen.Name, "Dread") or string.find(screen.Name, "Vignette")
++		if screen:IsA("ScreenGui") and screen.Enabled and not dim then
++			for index, item in pieces(screen) do
++				local object = item.object
++				local rect = seen(item)
++				if
++					rect
++					and (rect[3] - rect[1]) < DEVICE.w * 0.9
++					and object.BackgroundTransparency < 0.6
++					and veil(object) < 0.6
++					and (rect[3] - rect[1]) > 12
++					and (rect[4] - rect[2]) > 8
++				then
++					table.insert(out, {
++						screen = screen.Name,
++						order = screen.DisplayOrder,
++						object = object,
++						rect = rect,
++						index = index,
++					})
++				end
++			end
++		end
++	end
++	return out
++end
++eyes.plates = plates
++
++--[[ What a round needs clear: the buttons under the thumbs, the crosshair. ]]
++function eyes.needs(): { any }
++	local out = {}
++	if DEVICE.touch then
++		for _, name in { "FL_Touch" } do
++			local pad = playerGui:FindFirstChild(name)
++			if pad and pad.Enabled then
++				for _, each in buttons(pad) do
++					-- What a thumb may miss a button by is clear and has whatever lies there anyway.
++					if each.object.Name == "Reach" then
++						continue
++					end
++					table.insert(
++						out,
++						{ name = each.object.Name, rect = each.rect, object = each.object, screen = name }
++					)
++				end
++			end
++		end
++	end
++	local x, y = DEVICE.w / 2, DEVICE.h / 2
++	table.insert(out, { name = "the crosshair", rect = { x - 16, y - 16, x + 16, y + 16 } })
++	return out
++end
++
++local function at(rect): string
++	return string.format("%.0f,%.0f-%.0f,%.0f", rect[1], rect[2], rect[3], rect[4])
++end
++eyes.at = at
++
++--[[ What lies on what: a list of lines. `allow` is a list of patterns that are meant to be. ]]
++function eyes.faults(allow: any?): { string }
++	local out = {}
++	local function say(format, ...)
++		local line = string.format(format, ...)
++		for _, pattern in allow or {} do
++			if string.find(line, pattern) then
++				return
++			end
++		end
++		table.insert(out, line)
++	end
++	local all = eyes.all()
++	for i = 1, #all do
++		for j = i + 1, #all do
++			local a, b = all[i], all[j]
++			local wide, high = meet(a.rect, b.rect)
++			-- Two copies of one word are its edge or its glow.
++			if wide > 2 and high > 2 and not (a.text == b.text and a.screen == b.screen) then
++				say(
++					"WORDS %s '%s' (%s) and %s '%s' (%s)",
++					a.screen,
++					a.text,
++					at(a.rect),
++					b.screen,
++					b.text,
++					at(b.rect)
++				)
++			end
++		end
++	end
++	for _, need in eyes.needs() do
++		for _, each in all do
++			if
++				not (need.object and (each.object:IsDescendantOf(need.object) or each.object == need.object))
++			then
++				local wide, high = meet(need.rect, each.rect)
++				if wide > 2 and high > 2 and each.screen ~= "FL_Touch" then
++					say("OVER %s: %s '%s' (%s)", need.name, each.screen, each.text, at(each.rect))
++				end
++			end
++		end
++	end
++	for _, plate in plates() do
++		for _, each in all do
++			if plate.screen ~= each.screen and plate.order >= each.order then
++				local wide, high = meet(plate.rect, each.rect)
++				if wide > 3 and high > 3 then
++					say(
++						"PLATE %s %s (%s) covers %s '%s' (%s)",
++						plate.screen,
++						plate.object.Name,
++						at(plate.rect),
++						each.screen,
++						each.text,
++						at(each.rect)
++					)
++				end
++			end
++		end
++		for _, need in eyes.needs() do
++			if plate.screen ~= "FL_Touch" then
++				local wide, high = meet(plate.rect, need.rect)
++				if wide > 3 and high > 3 then
++					say(
++						"PLATE %s %s (%s) over %s",
++						plate.screen,
++						plate.object.Name,
++						at(plate.rect),
++						need.name
++					)
++				end
++			end
++		end
++	end
++	return out
++end
++
++function eyes.list(tag: string)
++	for _, each in eyes.all() do
++		print(
++			string.format(
++				"  [%s] %-18s %-20s '%s'",
++				tag,
++				each.screen,
++				at(each.rect),
++				string.sub(each.text, 1, 90)
++			)
++		)
++	end
++end
++
++function eyes.find(what: string): any
++	for _, each in eyes.all() do
++		if string.find(string.upper(each.text), string.upper(what), 1, true) then
++			return each
++		end
++	end
++	return nil
++end
++
++--[[ Nobody puts the camera back here as Roblox's own script does, and what the game lays on it adds up. ]]
++eyes.view = nil :: any
++function eyes.hold(seconds: number, each: any?)
++	for _ = 1, math.ceil(seconds * 10) do
++		W.CurrentCamera.CFrame = eyes.view or W.CurrentCamera.CFrame
++		run(0.1)
++		if each then
++			each()
++		end
++	end
++end
++function eyes.look(from, to)
++	eyes.view = CFrame.lookAt(from, to)
++	W.CurrentCamera.CFrame = eyes.view
++end
++
++-- A picture and what is wrong with it.
++function eyes.shot(tag: string, allow: any?): number
++	SHOT(tag)
++	local faults = eyes.faults(allow)
++	for _, line in faults do
++		if CFG.extra.look then
++			print(string.format("  <%s> %s", tag, line))
++		else
++			expect(false, "%s: %s", tag, line)
++		end
++	end
++	return #faults
++end
++
++-- ── what the server says ────────────────────────────────────────────────────
++
++function eyes.now(): number
++	return W:GetServerTimeNow()
++end
++
++local goal
++function eyes.job(
++	id: string,
++	name: string,
++	noun: string,
++	target: number,
++	count: number,
++	seconds: number,
++	where: any
++)
++	local tags = game:GetService("CollectionService")
++	if not goal then
++		goal = P.part("Goal", V(12, 6, 12), CFrame.new(where), W)
++		goal.Transparency, goal.CanQuery, goal.CanCollide = 1, false, false
++	end
++	goal.CFrame = CFrame.new(where)
++	tags:AddTag(goal, Attributes.JobGoalTag)
++	W:SetAttribute(GA.JobName, name)
++	W:SetAttribute(GA.JobNoun, noun)
++	W:SetAttribute(GA.JobTarget, target)
++	W:SetAttribute(GA.JobCount, count)
++	W:SetAttribute(GA.JobEndsAt, eyes.now() + seconds)
++	W:SetAttribute(GA.JobId, id)
++	return goal
++end
++function eyes.jobOver()
++	W:SetAttribute(GA.JobId, "")
++	if goal then
++		game:GetService("CollectionService"):RemoveTag(goal, Attributes.JobGoalTag)
++	end
++end
++
++function eyes.boss(kind: string, share: number, at: any)
++	local model = newInstance("Model", kind, nil)
++	local root = P.part("HumanoidRootPart", V(4, 6, 3), CFrame.new(at), model)
++	model.PrimaryPart = root
++	model:SetAttribute(Attributes.Infected.Kind, kind)
++	model:SetAttribute(Attributes.Infected.MaxHealth, 6000)
++	model:SetAttribute(Attributes.Infected.Health, 6000 * share)
++	local folder = W:FindFirstChild("Infected") or newInstance("Folder", "Infected", W)
++	model.Parent = folder
++	game:GetService("CollectionService"):AddTag(model, Attributes.InfectedTag or "FL_Infected")
++	return model
++end
++
++function eyes.fall(killer: string?, deaths: number?)
++	if killer then
++		hear("KillFeed", { killer = killer, victim = me.Name, weaponId = "", headshot = false })
++	end
++	me:SetAttribute(PA.Deaths, deaths or 1)
++	me:SetAttribute(PA.Health, 0)
++	me:SetAttribute(PA.State, "Dead")
++	me.Character:FindFirstChildOfClass("Humanoid").Health = 0
++end
++function eyes.rise()
++	me:SetAttribute(PA.Eliminated, false)
++	me.Character:FindFirstChildOfClass("Humanoid").Health = 100
++	me:SetAttribute(PA.Health, 82)
++	me:SetAttribute(PA.State, "Healthy")
++end
++function eyes.wave(index: number, seconds: number?)
++	local Modes = require(moduleAt("shared/Config/GameModeConfig"))
++	local Classic = require(moduleAt("shared/Config/ClassicConfig"))
++	local row, part = Modes.getWave(index), Classic.Stages.List[Classic.stageOf(index)]
++	W:SetAttribute(GA.WaveIndex, index)
++	W:SetAttribute(GA.WavePhase, "Active")
++	W:SetAttribute(GA.WaveEndsAt, eyes.now() + (seconds or 50))
++	hear("WaveChanged", {
++		index = index,
++		name = row.name,
++		announcement = row.announcement,
++		isBreather = false,
++		endsAt = eyes.now() + (seconds or 50),
++		stage = if part.from == index then part.name else nil,
++	})
++end
++
++return eyes
+diff --git a/tests/rig/scenes/att_hud_gone.luau b/tests/rig/scenes/att_hud_gone.luau
+new file mode 100644
+index 0000000..6bacfc4
+--- /dev/null
++++ b/tests/rig/scenes/att_hud_gone.luau
+@@ -0,0 +1,280 @@
++--[[
++	att_hud_gone — what stays when its reason is gone: a job, a boss, a tip, a badge, a caption, boards and a hold are up,
++	and then the round is won or lost, one leaves for the menu while the others play on, or another mode begins. No word
++	of the round stays on the screen, nothing is dark, and no loop plays on.
++]]
++
++local eyes = loadchunk(readfile(CFG.here .. "/att_hud_eyes.luau"), "=eyes")()
++local only = CFG.extra.only
++menu(only == "held" and { rounds = 0 } or nil)
++guns()
++round({ wave = 6, throwable = "Molotov", health = "Medkit", pills = "PainPills" })
++
++local W = game:GetService("Workspace")
++local GA = Attributes.Game
++local mainMenu = Registry.find("MainMenuController")
++local root = me.Character.HumanoidRootPart
++local eye = root.Position + V(0, 1.5, 0)
++local mates = {}
++for _, each in game:GetService("Players"):GetPlayers() do
++	if each ~= me then
++		table.insert(mates, each)
++	end
++end
++eyes.look(eye, eye + V(0, 0, -80))
++eyes.hold(3)
++
++-- What belongs to a round of Classic and to nothing else.
++local ITS = {
++	"NEST",
++	"SIGNAL",
++	"INFECTED",
++	"SECONDS",
++	"TANK",
++	"RADIO",
++	"ANTENNA",
++	"BADGE EARNED",
++	"NAIL",
++	"BOARDS",
++	"PULL",
++	"REVIVE",
++	"HOLD ON",
++	"NO BOARDS",
++	"GOLD M4A1",
++	"WAVE",
++	"CLEARED",
++	"ESCALATION",
++	"LAST LIGHT",
++	"BRACE",
++	"TIP",
++	"x2",
++	"HAS YOU",
++	"SPECTATING",
++	"YOU ARE BACK",
++}
++local function its(tag: string, allowed: any?)
++	-- What lies under the menu or the poster is not seen; a badge belongs to the player and not to the round.
++	local cover = if mainMenu:isOpen() then playerGui.FL_MainMenu.DisplayOrder else -math.huge
++	for _, each in eyes.all({ FL_BadgeCard = true }) do
++		if each.order < cover then
++			continue
++		end
++		for _, word in ITS do
++			local at = string.find(string.upper(each.text), string.upper(word), 1, true)
++			if at and not (allowed and (allowed[word] or allowed[each.screen])) then
++				expect(false, "%s: %s still says '%s' (%s)", tag, each.screen, each.text, eyes.at(each.rect))
++				break
++			end
++		end
++	end
++end
++local function loops(tag: string): { string }
++	local out = {}
++	for _, one in game:GetDescendants() do
++		if one:IsA("Sound") and one.Looped and one.Playing and one.Volume > 0.001 then
++			table.insert(out, one:GetFullName() .. string.format(" %.2f", one.Volume))
++		end
++	end
++	table.sort(out)
++	for _, each in out do
++		print("  loop " .. tag .. ": " .. each)
++	end
++	return out
++end
++local function dark(tag: string)
++	for _, one in game:GetService("Lighting"):GetChildren() do
++		if one:IsA("ColorCorrectionEffect") and one.Enabled and one.Brightness < -0.12 then
++			print(string.format("  dark %s: %s %.2f", tag, one.Name, one.Brightness))
++		end
++	end
++end
++
++local tank
++local function mess(state: string?)
++	eyes.wave(4)
++	W:SetAttribute(GA.Stage, 2)
++	eyes.job("Nest", "NEST", "INFECTED", 6, 2, 60, root.Position + V(-30, 0, -60))
++	tank = eyes.boss("Tank", 0.6, V(10, 3, -70))
++	eyes.hold(5)
++	me:SetAttribute(PA.Boards, 2)
++	hear("Subtitle", {
++		speaker = "RADIO",
++		text = "We can barely hear you. Stand at the antenna until the signal is through.",
++		duration = 6,
++	})
++	hear(
++		"Subtitle",
++		{ speaker = "RADIO", text = "There is a nest close to you. Clear it before it wakes.", duration = 6 }
++	)
++	hear("Notice", { text = "NightOwl_77 FOUND THE GOLD M4A1", tone = "Good" })
++	hear("BadgeEarned", { ids = { "Lifeline", "LootRoom" }, before = false })
++	hear("InteractPromptChanged", {
++		visible = true,
++		verb = "REVIVE",
++		subject = "NIGHTOWL_77",
++		duration = 5,
++		elapsed = 0,
++		player = mates[1],
++	})
++	if state == "Dead" then
++		eyes.fall("Charger", 2)
++	elseif state then
++		me:SetAttribute(PA.State, state)
++	end
++	eyes.hold(1.2)
++end
++local function clean()
++	if tank then
++		tank:Destroy()
++		tank = nil
++	end
++	eyes.jobOver()
++	me:SetAttribute(PA.Boards, 0)
++	hear("InteractPromptChanged", { visible = false })
++end
++local function part(name: string, fn: () -> ())
++	if only and not string.find("," .. only .. ",", "," .. name .. ",", 1, true) then
++		return
++	end
++	print("== " .. name)
++	fn()
++end
++loops("in the round")
++
++local function again(mode: string?)
++	W:SetAttribute(GA.Stage, 1)
++	W:SetAttribute(GA.WavePhase, "Active")
++	W:SetAttribute(GA.Mode, mode or "Classic")
++	W:SetAttribute(GA.RoundEndsAt, eyes.now() + 600)
++	W:SetAttribute(GA.RoundState, "InProgress")
++	eyes.rise()
++	hear("RoundInProgress", {})
++	hear("RoundStateChanged", { state = "InProgress", payload = {} })
++	if mainMenu:isOpen() then
++		mainMenu:close()
++	end
++	eyes.hold(4)
++end
++
++-- ── won and lost, on one's feet and on the floor ────────────────────────────
++for _, outcome in { "Victory", "TeamWipe" } do
++	for _, state in { "Healthy", "Incapacitated", "Dead" } do
++		part(outcome .. state, function()
++			mess(if state == "Healthy" then nil else state)
++			SHOT(outcome .. state .. "_mess")
++			W:SetAttribute(GA.WavePhase, "Over")
++			W:SetAttribute(GA.RoundEndsAt, 0)
++			clean()
++			W:SetAttribute(GA.RoundState, outcome)
++			hear("RoundStateChanged", { state = outcome, payload = {} })
++			hear("RoundPayout", {
++				kills = 1240,
++				bonus = 2860,
++				waves = 15,
++				victory = outcome == "Victory",
++				total = 4100,
++				balance = 16500,
++			})
++			hear("RoundEnded", {
++				outcome = outcome,
++				waveReached = 6,
++				elapsed = 420,
++				scores = {
++					[me.Name] = {
++						state = state,
++						alive = true,
++						incaps = 0,
++						kills = 212,
++						headshots = 31,
++						revives = 2,
++						saves = 3,
++					},
++				},
++			})
++			eyes.hold(9)
++			SHOT(outcome .. state)
++			-- The poster itself counts waves and may name what was earned.
++			its(outcome .. " " .. state, { FL_MainMenu = true, FL_AwardCard = true })
++			loops(outcome .. " " .. state)
++			dark(outcome)
++			hear("ReturnToMenu", { reason = outcome })
++			W:SetAttribute(GA.RoundState, "Lobby")
++			eyes.hold(4)
++			again()
++		end)
++	end
++end
++
++-- ── one leaves, the others play on ──────────────────────────────────────────
++part("leave", function()
++	mess()
++	hear("InteractPromptChanged", { visible = false })
++	me:SetAttribute(PA.State, "Spectating")
++	me:SetAttribute(PA.Boards, 0)
++	hear("ReturnToMenu", { reason = "Left" })
++	eyes.hold(3)
++	SHOT("leave1")
++	its("left", { WAVE = true })
++	-- The round goes on without them, and everybody is told of it.
++	hear("Subtitle", {
++		speaker = "RADIO",
++		text = "We can barely hear you. Stand at the antenna until the signal is through.",
++		duration = 6,
++	})
++	hear("Notice", { text = "NightOwl_77 FOUND THE GOLD M4A1", tone = "Good" })
++	eyes.wave(5)
++	eyes.hold(1.2)
++	SHOT("leave2")
++	its("left, a wave later", { FL_MainMenu = true })
++	hear(
++		"WaveChanged",
++		{ index = 5, name = "", announcement = "", isBreather = true, endsAt = eyes.now() + 12 }
++	)
++	W:SetAttribute(GA.WavePhase, "Breather")
++	eyes.hold(1.2)
++	SHOT("leave3")
++	its("left, a break later", { FL_MainMenu = true })
++	loops("left")
++	clean()
++	again()
++end)
++
++-- ── another map, another mode ───────────────────────────────────────────────
++part("mode", function()
++	for _, mode in { "Campaign", "Versus", "EveryMan" } do
++		mess()
++		clean()
++		W:SetAttribute(GA.WavePhase, "Over")
++		W:SetAttribute(GA.RoundState, "Lobby")
++		hear("ReturnToMenu", { reason = "Victory" })
++		W:SetAttribute(GA.MapPhase, "Unload")
++		eyes.hold(3)
++		its("the menu after it", { FL_MainMenu = true })
++		W:SetAttribute(GA.MapPhase, "Ready")
++		W:SetAttribute(GA.Stage, nil)
++		again(mode)
++		if mode == "Versus" then
++			me:SetAttribute(PA.VersusRole, "Survivor")
++		end
++		eyes.hold(6)
++		SHOT("mode_" .. mode)
++		its(mode, { WAVE = true })
++		loops(mode)
++	end
++end)
++
++-- ── HOLD ON is over with the hold ───────────────────────────────────────────
++part("held", function()
++	W:SetAttribute(GA.Mode, "Classic")
++	eyes.hold(8)
++	me:SetAttribute(PA.PinnedBy, "Hunter")
++	me:SetAttribute(PA.State, "Pinned")
++	eyes.hold(3)
++	expect(eyes.find("HOLD ON") ~= nil, "held, and no word of what to do")
++	SHOT("held")
++	me:SetAttribute(PA.PinnedBy, "")
++	me:SetAttribute(PA.State, "Healthy")
++	eyes.hold(1)
++	SHOT("freed")
++	expect(eyes.find("HOLD ON") == nil, "free for a second, and it still says HOLD ON")
++end)
+diff --git a/tests/rig/scenes/att_hud_modes.luau b/tests/rig/scenes/att_hud_modes.luau
+new file mode 100644
+index 0000000..08edb84
+--- /dev/null
++++ b/tests/rig/scenes/att_hud_modes.luau
+@@ -0,0 +1,80 @@
++--[[
++	att_hud_modes — Campaign, VERSUS on both sides and EVERY MAN: none of what Classic alone has is on the screen there,
++	even with boards in the pocket and a job left over from the round before, and each mode has its own.
++]]
++
++local eyes = loadchunk(readfile(CFG.here .. "/att_hud_eyes.luau"), "=eyes")()
++menu()
++guns()
++round({ wave = 3, mode = CFG.extra.mode })
++local W = game:GetService("Workspace")
++local GA = Attributes.Game
++local root = me.Character.HumanoidRootPart
++eyes.look(root.Position + V(0, 1.5, 0), root.Position + V(0, 1.5, -80))
++eyes.hold(2)
++
++local NOT = {
++	Campaign = { "NAIL", "NO BOARDS", "ESCALATION", "OUTBREAK ·", "LAST LIGHT" },
++	Versus = { "NAIL", "NO BOARDS", "ESCALATION", "OUTBREAK ·", "LAST LIGHT" },
++	EveryMan = { "NAIL", "NO BOARDS", "ESCALATION", "OUTBREAK ·", "LAST LIGHT" },
++}
++for _, mode in { "Campaign", "Versus", "EveryMan" } do
++	W:SetAttribute(GA.Mode, mode)
++	W:SetAttribute(GA.Stage, 2)
++	me:SetAttribute(PA.Boards, 3)
++	me:SetAttribute(PA.VersusRole, if mode == "Versus" then "Survivor" else nil)
++	eyes.hold(2)
++	expect(not playerGui.FL_BoardsHud.Enabled, "%s: the count of boards", mode)
++	-- The server takes them away before another mode begins, and names a part of the night only in Classic.
++	me:SetAttribute(PA.Boards, 0)
++	eyes.hold(8)
++	W:SetAttribute(GA.WaveIndex, 5)
++	hear("WaveChanged", {
++		index = 5,
++		name = "HEAVY",
++		announcement = "TANK INBOUND",
++		isBreather = false,
++		endsAt = eyes.now() + 50,
++	})
++	for index = 1, 8 do
++		eyes.hold(0.7)
++		if index % 2 == 0 then
++			eyes.shot(mode .. index)
++		end
++		for _, word in NOT[mode] do
++			local found = eyes.find(word)
++			expect(
++				found == nil,
++				"%s: %s says '%s'",
++				mode,
++				found and found.screen or "",
++				found and found.text or ""
++			)
++		end
++		expect(not playerGui.FL_BoardsHud.Enabled, "%s: the count of boards", mode)
++	end
++	if CFG.extra.list then
++		eyes.list(mode)
++	end
++end
++
++-- As a zombie: the picker, then a body, and what a survivor gets told is not for them.
++W:SetAttribute(GA.Mode, "Versus")
++me:SetAttribute(PA.VersusRole, "Infected")
++me:SetAttribute(PA.State, "Spectating")
++hear("VersusTeamChanged", { player = me, team = "Infected", side = "B" })
++hear("InfectedSpawnOptions", {
++	kinds = { "Hunter", "Jockey", "Charger", "Tank" },
++	respawnAt = eyes.now() + 4,
++	teammates = { { name = "Moth", kind = "Hunter" } },
++})
++eyes.hold(2)
++expect(eyes.find("MATERIALIZING IN") ~= nil, "the picker counts down in American English")
++eyes.shot("zombie_picker")
++eyes.wave(5)
++hear("BadgeEarned", { ids = { "Lifeline" }, before = false })
++eyes.hold(1.5)
++eyes.shot("zombie_wave")
++expect(eyes.find("NAIL") == nil and not playerGui.FL_BoardsHud.Enabled, "a zombie carries boards")
++eyes.hold(8)
++eyes.shot("zombie_after")
+diff --git a/tests/rig/scenes/att_hud_sounds.luau b/tests/rig/scenes/att_hud_sounds.luau
+new file mode 100644
+index 0000000..9e1871a
+--- /dev/null
++++ b/tests/rig/scenes/att_hud_sounds.luau
+@@ -0,0 +1,88 @@
++--[[
++	att_hud_sounds — how many sounds of the client start in one second when all of it comes at once (a wave with a new
++	part, a badge, a notice, a job, a boss, a friend down, twelve kills, the radio), and whether anything of it plays on.
++]]
++
++local eyes = loadchunk(readfile(CFG.here .. "/att_hud_eyes.luau"), "=eyes")()
++menu()
++guns()
++round({ wave = 3 })
++local W = game:GetService("Workspace")
++local root = me.Character.HumanoidRootPart
++eyes.look(root.Position + V(0, 1.5, 0), root.Position + V(0, 1.5, -80))
++eyes.hold(6)
++local mate
++for _, each in game:GetService("Players"):GetPlayers() do
++	mate = if each ~= me then mate or each else mate
++end
++
++local function busiest(from: number): (number, string)
++	local most, names = 0, ""
++	for index = from, #E.heard do
++		local count, all = 0, {}
++		for other = index, #E.heard do
++			if E.heard[other].at - E.heard[index].at <= 1 then
++				count += 1
++				all[E.heard[other].name] = (all[E.heard[other].name] or 0) + 1
++			end
++		end
++		if count > most then
++			local list = {}
++			for name, times in all do
++				table.insert(list, name .. " " .. times)
++			end
++			table.sort(list)
++			most, names = count, table.concat(list, ", ")
++		end
++	end
++	return most, names
++end
++
++local from = #E.heard + 1
++W:SetAttribute(Attributes.Game.Stage, 2)
++eyes.wave(4)
++hear("BadgeEarned", { ids = { "Lifeline", "LootRoom" }, before = false })
++hear("Notice", { text = "NightOwl_77 FOUND THE GOLD M4A1", tone = "Good" })
++eyes.job("Nest", "NEST", "INFECTED", 6, 2, 9, root.Position + V(-30, 0, -60))
++local tank = eyes.boss("Tank", 1, V(10, 3, -70))
++hear(
++	"Subtitle",
++	{ speaker = "RADIO", text = "There is a nest close to you. Clear it before it wakes.", duration = 5 }
++)
++mate:SetAttribute(PA.State, "Incapacitated")
++mate:SetAttribute(PA.Health, 0)
++for index = 1, 12 do
++	hear("HitConfirmed", {
++		region = "Head",
++		damage = 90,
++		killed = true,
++		isHeadshot = true,
++		position = V(0, 3, -30),
++		damageType = "Bullet",
++		isBoss = false,
++		kind = "Common",
++	})
++	if index % 4 == 0 then
++		W:SetAttribute(Attributes.Game.JobCount, 2 + index / 4)
++	end
++	eyes.hold(0.1)
++end
++eyes.hold(10)
++local most, names = busiest(from)
++print(string.format("the busiest second: %d sounds: %s", most, names))
++-- Twelve of them are the hits.
++expect(most <= 30, "%d sounds in one second", most)
++eyes.jobOver()
++tank:Destroy()
++mate:SetAttribute(PA.State, "Healthy")
++eyes.hold(6)
++from = #E.heard + 1
++eyes.hold(6)
++most, names = busiest(from)
++print(string.format("when it is over: %d a second: %s", most, names))
++expect(most <= 4, "%d sounds a second go on: %s", most, names)
++for _, one in game:GetDescendants() do
++	if one:IsA("Sound") and one.Looped and one.Playing and one.Volume > 0.001 then
++		expect(false, "a loop plays on: %s", one:GetFullName())
++	end
++end
+diff --git a/tests/rig/scenes/att_hud_together.luau b/tests/rig/scenes/att_hud_together.luau
+new file mode 100644
+index 0000000..854c13f
+--- /dev/null
++++ b/tests/rig/scenes/att_hud_together.luau
+@@ -0,0 +1,351 @@
++--[[
++	att_hud_together — what a round of Classic can put on the screen in one second, from many parts at once: a job with a
++	boss while the radio talks and a friend falls, a badge as the part of the round changes, the dark with boards asked
++	for, the last wave with all of it, a death under a tip. No word lies on another, on a button or on the crosshair.
++]]
++
++local eyes = loadchunk(readfile(CFG.here .. "/att_hud_eyes.luau"), "=eyes")()
++local only = CFG.extra.only
++menu(CFG.extra.new and { rounds = 0 } or nil)
++guns()
++round({ wave = 3, throwable = "Molotov", health = "Medkit", pills = "PainPills" })
++
++local W = game:GetService("Workspace")
++local tags = game:GetService("CollectionService")
++local GA = Attributes.Game
++local root = me.Character.HumanoidRootPart
++local eye = root.Position + V(0, 1.5, 0)
++W:SetAttribute(GA.Mode, "Classic")
++W:SetAttribute(GA.Stage, 1)
++local mates = {}
++for _, each in game:GetService("Players"):GetPlayers() do
++	if each ~= me then
++		table.insert(mates, each)
++	end
++end
++eyes.look(eye, eye + V(0, 0, -80))
++eyes.hold(1)
++
++local function part(name: string, fn: () -> ())
++	if only and not string.find("," .. only .. ",", "," .. name .. ",", 1, true) then
++		return
++	end
++	print("== " .. name)
++	fn()
++end
++local function kills(count: number)
++	for _ = 1, count do
++		hear("HitConfirmed", {
++			region = "Torso",
++			damage = 40,
++			killed = true,
++			isHeadshot = false,
++			position = V(0, 3, -30),
++			damageType = "Bullet",
++			isBoss = false,
++			kind = "Common",
++		})
++		eyes.hold(0.1)
++	end
++end
++local function shot(tag: string)
++	if CFG.extra.list then
++		eyes.list(tag)
++	end
++	-- What a hit does floats up from where it was, over the crosshair: that is where one looks.
++	eyes.shot(tag, { "FL_Hitmarkers '%d+'" })
++end
++
++part("plain", function()
++	eyes.hold(2)
++	shot("plain")
++end)
++
++-- A job runs, a boss comes, the radio talks, a friend falls, and a run is on.
++part("jobboss", function()
++	eyes.job("Signal", "SIGNAL", "SECONDS", 20, 7, 40, root.Position + V(20, 0, -60))
++	eyes.hold(1)
++	local tank = eyes.boss("Tank", 1, V(10, 3, -70))
++	hear("Subtitle", {
++		speaker = "RADIO",
++		text = "We can barely hear you. Stand at the antenna until the signal is through.",
++		duration = 5,
++	})
++	kills(12)
++	shot("jobboss1")
++	mates[1]:SetAttribute(PA.State, "Incapacitated")
++	mates[1]:SetAttribute(PA.Health, 0)
++	mates[1]:SetAttribute(PA.IncapLeft, 0.7)
++	W:SetAttribute(GA.JobCount, 10)
++	hear("Notice", { text = "NightOwl_77 FOUND THE GOLD M4A1", tone = "Good" })
++	eyes.hold(0.7)
++	shot("jobboss2")
++	W:SetAttribute(GA.JobEndsAt, eyes.now() + 7)
++	eyes.hold(1)
++	shot("jobboss3")
++	-- In the circle, with the friend beside: USE says REVIVE.
++	mates[1].Character:PivotTo(CFrame.new(root.Position + V(0, -1, -4)))
++	eyes.hold(0.8)
++	shot("jobboss4")
++	hear("InteractPromptChanged", {
++		visible = true,
++		verb = "REVIVE",
++		subject = "NIGHTOWL_77",
++		duration = 5,
++		elapsed = 0,
++		player = mates[1],
++	})
++	eyes.hold(0.5)
++	shot("jobboss5")
++	hear("InteractPromptChanged", { visible = false })
++	eyes.rise()
++	mates[1]:SetAttribute(PA.State, "Healthy")
++	mates[1]:SetAttribute(PA.Health, 40)
++	mates[1].Character:PivotTo(CFrame.new(4, 3, -12))
++	eyes.jobOver()
++	tank:Destroy()
++	eyes.hold(6)
++	shot("jobboss_after")
++end)
++
++-- A badge is earned while the next part of the round begins, with a notice.
++part("badge", function()
++	hear("BadgeEarned", { ids = { "Lifeline" }, before = false })
++	eyes.wave(4)
++	W:SetAttribute(GA.Stage, 2)
++	for i = 1, 14 do
++		eyes.hold(0.5)
++		if i % 2 == 0 then
++			shot("badge" .. i)
++		end
++	end
++end)
++
++-- The power is out while boards are asked for, a tip is due and Wally's lesson too.
++part("dark", function()
++	W:SetAttribute(GA.WavePhase, "Active")
++	me:SetAttribute(PA.Boards, 2)
++	local station = P.part("Generator Station", V(5.2, 3.4, 3.2), CFrame.new(eye + V(0, -2, -5)), W)
++	tags:AddTag(station, Attributes.JobStationTag)
++	station:SetAttribute(Attributes.Work.Verb, "PULL")
++	station:SetAttribute(Attributes.Work.Subject, "THE GENERATOR CORD")
++	station:SetAttribute(Attributes.Work.Note, "TWO PEOPLE ARE FASTER")
++	eyes.job("Power", "POWER", "PULLS", 8, 0, 90, root.Position + V(0, 0, -5))
++	hear("Subtitle", {
++		speaker = "RADIO",
++		text = "You lost your lights. Get to the generator and pull the cord.",
++		duration = 5,
++	})
++	hear("Notice", { text = "NO BOARDS HERE: KEEP ONE OPEN", tone = "Warn", no = true })
++	eyes.hold(1)
++	shot("dark1")
++	me:SetAttribute(PA.ReviveProgress, 0.4)
++	hear(
++		"InteractPromptChanged",
++		{ visible = true, verb = "PULL", subject = "THE GENERATOR CORD", duration = 8, elapsed = 3 }
++	)
++	W:SetAttribute(GA.JobCount, 3)
++	eyes.hold(1)
++	shot("dark2")
++	hear(
++		"InteractPromptChanged",
++		{ visible = false, why = "Hit", verb = "PULL", subject = "THE GENERATOR CORD" }
++	)
++	me:SetAttribute(PA.ReviveProgress, 0)
++	eyes.hold(0.4)
++	shot("dark3")
++	eyes.jobOver()
++	station:Destroy()
++	me:SetAttribute(PA.Boards, 0)
++	eyes.hold(2)
++	shot("dark_after")
++end)
++
++-- The last wave: its card, a Tank, Last Light, a job's words, a badge, a friend down and somebody who calls.
++part("last", function()
++	eyes.wave(15, 34)
++	W:SetAttribute(GA.Stage, 6)
++	eyes.hold(1.2)
++	shot("last1")
++	local tank = eyes.boss("Tank", 0.6, V(10, 3, -70))
++	hear("BadgeEarned", { ids = { "BigGame" }, before = false })
++	eyes.hold(3)
++	mates[2]:SetAttribute(PA.State, "Incapacitated")
++	mates[2]:SetAttribute(PA.Health, 0)
++	hear(
++		"Subtitle",
++		{ speaker = "RADIO", text = "The flare is up. Get to the light before the bell.", duration = 5 }
++	)
++	eyes.hold(1)
++	shot("last2")
++	W:SetAttribute(GA.WaveEndsAt, eyes.now() + 9)
++	kills(6)
++	eyes.hold(0.5)
++	shot("last3")
++	W:SetAttribute(GA.WaveEndsAt, eyes.now() + 3)
++	eyes.hold(1)
++	shot("last4")
++	tank:Destroy()
++	mates[2]:SetAttribute(PA.State, "Healthy")
++	mates[2]:SetAttribute(PA.Health, 40)
++	eyes.wave(5)
++	eyes.hold(6)
++	shot("last_after")
++end)
++
++-- The break: the count, what is said, the bench, an orders card, a kill run that ends.
++part("break", function()
++	kills(26)
++	W:SetAttribute(GA.WavePhase, "Breather")
++	W:SetAttribute(GA.WaveEndsAt, eyes.now() + 9)
++	hear(
++		"WaveChanged",
++		{ index = 6, name = "", announcement = "", isBreather = true, endsAt = eyes.now() + 9 }
++	)
++	hear("Subtitle", {
++		speaker = "",
++		text = "Final stretch is over. +30 XP. This is the last one. Hold on.",
++		duration = 3.2,
++	})
++	hear("Notice", { text = "RESTOCKED", tone = "Good" })
++	eyes.hold(0.8)
++	shot("break1")
++	hear("BadgeEarned", { ids = { "LootRoom" }, before = false })
++	eyes.hold(3)
++	shot("break2")
++	eyes.hold(3)
++	shot("break3")
++	eyes.wave(7)
++	eyes.hold(4)
++end)
++
++-- A death under it all.
++part("death", function()
++	eyes.job("Nest", "NEST", "INFECTED", 6, 2, 60, root.Position + V(-30, 0, -60))
++	local tank = eyes.boss("Tank", 0.4, V(10, 3, -70))
++	eyes.hold(1)
++	hear(
++		"Subtitle",
++		{ speaker = "RADIO", text = "There is a nest close to you. Clear it before it wakes.", duration = 5 }
++	)
++	hear("BadgeEarned", { ids = { "Lifeline" }, before = false })
++	eyes.fall("Charger")
++	me:SetAttribute(PA.BackAt, 0)
++	for i = 1, 8 do
++		eyes.hold(1)
++		if i == 1 or i == 3 or i == 5 or i == 8 then
++			shot("death" .. i)
++		end
++	end
++	eyes.rise()
++	eyes.jobOver()
++	tank:Destroy()
++	eyes.hold(4)
++	shot("death_after")
++end)
++
++-- Down, held, hanging, with a job on and a boss there.
++part("down", function()
++	eyes.job("Nest", "NEST", "INFECTED", 6, 2, 9, root.Position + V(-30, 0, -60))
++	local tank = eyes.boss("Tank", 0.4, V(10, 3, -70))
++	hear(
++		"Subtitle",
++		{ speaker = "", text = "NightOwl_77: Somebody get that thing off me, I can't move!", duration = 5 }
++	)
++	for _, state in { "Incapacitated", "Pinned", "LedgeHanging" } do
++		me:SetAttribute(PA.State, state)
++		me:SetAttribute(PA.PinnedBy, if state == "Pinned" then "Hunter" else "")
++		me:SetAttribute(PA.IncapLeft, 0.8)
++		me:SetAttribute(PA.Health, if state == "Pinned" then 40 else 0)
++		eyes.hold(1)
++		shot("down_" .. state)
++		me:SetAttribute(PA.HelpedBy, mates[2].UserId)
++		me:SetAttribute(PA.HelpEndsAt, eyes.now() + 4)
++		me:SetAttribute(PA.ReviveProgress, 0.3)
++		eyes.hold(0.6)
++		shot("down_helped_" .. state)
++		me:SetAttribute(PA.HelpedBy, 0)
++		me:SetAttribute(PA.HelpEndsAt, 0)
++		me:SetAttribute(PA.ReviveProgress, 0)
++		W:SetAttribute(GA.JobEndsAt, eyes.now() + 9)
++	end
++	me:SetAttribute(PA.PinnedBy, "")
++	eyes.rise()
++	eyes.jobOver()
++	tank:Destroy()
++	eyes.hold(3)
++	shot("down_after")
++end)
++
++-- What comes while a card of the wave is up: on a phone both stand in the strip.
++part("notice", function()
++	eyes.wave(8)
++	eyes.hold(0.7)
++	hear("Notice", { text = "YOU BROUGHT DOWN THE TANK", tone = "Good" })
++	eyes.hold(0.6)
++	shot("notice_wave")
++	eyes.hold(1.2)
++	shot("notice_wave2")
++	eyes.hold(4)
++	W:SetAttribute(GA.WavePhase, "Breather")
++	W:SetAttribute(GA.WaveEndsAt, eyes.now() + 12)
++	hear(
++		"WaveChanged",
++		{ index = 8, name = "", announcement = "", isBreather = true, endsAt = eyes.now() + 12 }
++	)
++	eyes.hold(0.9)
++	hear("Notice", { text = "SIGNAL DONE · +$60 · +75 XP", tone = "Good" })
++	eyes.hold(0.5)
++	shot("notice_cleared")
++	eyes.hold(1.8)
++	shot("notice_cleared2")
++	eyes.hold(4)
++end)
++
++-- A badge and a tip on a phone, where a job's count and a boss's bar reach over them.
++part("left", function()
++	eyes.wave(6)
++	eyes.hold(4)
++	eyes.job("Nest", "NEST", "INFECTED", 6, 2, 60, root.Position + V(-30, 0, -60))
++	hear("BadgeEarned", { ids = { "LootRoom" }, before = false })
++	eyes.hold(1.8)
++	shot("left_badge")
++	W:SetAttribute(GA.JobEndsAt, eyes.now() + 10)
++	eyes.hold(1.5)
++	shot("left_badge2")
++	local tank = eyes.boss("Tank", 0.4, V(10, 3, -70))
++	eyes.hold(1)
++	shot("left_badge3")
++	eyes.jobOver()
++	tank:Destroy()
++	eyes.hold(8)
++end)
++
++-- Boards on the back and papers in the pocket, with the radio over both.
++part("papers", function()
++	me:SetAttribute(PA.Boards, 2)
++	hear("NotesKept", {
++		notes = {
++			{
++				key = "a",
++				headline = "THE NIGHT SHIFT",
++				text = "Seven.",
++				font = "",
++				by = mates[1].UserId,
++				name = mates[1].Name,
++			},
++		},
++	})
++	hear("Subtitle", {
++		speaker = "RADIO",
++		text = "You lost your lights. Get to the generator and pull the cord.",
++		duration = 6,
++	})
++	eyes.hold(1.5)
++	print("papers kept: " .. tostring(Registry.find("NotesController"):count()))
++	shot("papers1")
++	eyes.hold(6)
++	shot("papers2")
++	hear("NotesKept", { notes = {} })
++	me:SetAttribute(PA.Boards, 0)
++end)
+diff --git a/tests/rig/scenes/att_hud_touch.luau b/tests/rig/scenes/att_hud_touch.luau
+new file mode 100644
+index 0000000..0b73849
+--- /dev/null
++++ b/tests/rig/scenes/att_hud_touch.luau
+@@ -0,0 +1,324 @@
++--[[
++	att_hud_touch — thumbs, a mouse or a controller in a round of Classic while things come and go on the screen: every
++	button of the pad is still under the thumb, USE does what the prompt says and at the right thing, a hold runs until
++	it is let go of, a press that comes to nothing fires no shot, and no card takes a press from what is under it.
++]]
++
++local eyes = loadchunk(readfile(CFG.here .. "/att_hud_eyes.luau"), "=eyes")()
++menu(CFG.extra.new and { rounds = 0 } or nil)
++guns()
++round({ wave = 6, throwable = "Molotov", health = "Medkit", pills = "PainPills" })
++
++local W = game:GetService("Workspace")
++local tags = game:GetService("CollectionService")
++local GA, PICKUP = Attributes.Game, Attributes.Pickup
++local KEY = Enum.KeyCode
++local prompt, hands = Registry.find("PromptController"), Registry.find("InputController")
++local character = me.Character
++local root = character.HumanoidRootPart
++local eye = root.Position + V(0, 1.5, 0)
++W:SetAttribute(GA.Mode, "Classic")
++W:SetAttribute(GA.Stage, 2)
++local mates = {}
++for _, each in game:GetService("Players"):GetPlayers() do
++	if each ~= me then
++		table.insert(mates, each)
++	end
++end
++for index, mate in mates do
++	mate.Character:PivotTo(CFrame.new(-200 - index * 5, 3, 0))
++end
++eyes.look(eye, eye + V(0, -1, -8))
++eyes.hold(6)
++
++local function since(mark: number): { [string]: number }
++	local out = {}
++	for index = mark + 1, #sent do
++		local name = sent[index].name
++		out[name] = (out[name] or 0) + 1
++	end
++	return out
++end
++local function tell(mark: number): string
++	local out = {}
++	for name, count in since(mark) do
++		table.insert(out, name .. " " .. count)
++	end
++	table.sort(out)
++	return table.concat(out, ", ")
++end
++local function firstOf(mark: number, name: string): any
++	for index = mark + 1, #sent do
++		if sent[index].name == name then
++			return sent[index][1] or (sent[index].args and sent[index].args[1])
++		end
++	end
++	return nil
++end
++
++local function padButton(name: string): any
++	local gui = playerGui:FindFirstChild("FL_Touch")
++	for _, each in if gui then buttons(gui) else {} do
++		if each.object.Name == name then
++			return each.object
++		end
++	end
++	return nil
++end
++local USE = nil
++local function useButton(): any
++	local gui = playerGui:FindFirstChild("FL_Touch")
++	local verb = prompt:getVerb()
++	for _, each in if gui then buttons(gui) else {} do
++		for _, word in each.object:GetDescendants() do
++			if word:IsA("TextLabel") and string.upper(word.Text) == verb and verb ~= "" then
++				return each.object
++			end
++		end
++	end
++	return nil
++end
++-- USE as this device has it, for so long.
++local function use(seconds: number, during: any?)
++	if DEVICE.touch then
++		local button = useButton()
++		expect(button ~= nil, "no button of the pad says %s", prompt:getVerb())
++		if not button then
++			return
++		end
++		local ok, x, y = reaches(button, "USE")
++		if ok then
++			input.down(x, y)
++			eyes.hold(seconds, during)
++			input.up()
++			step(3)
++		end
++	else
++		local key = if DEVICE.pad then USE or KEY.ButtonB else KEY.E
++		input.keyDown(key)
++		eyes.hold(seconds, during)
++		input.keyUp(key)
++		step(3)
++	end
++end
++if DEVICE.pad then
++	for _, binding in hands:getBindings() do
++		if binding.action == hands.Action.Interact then
++			for _, key in binding.keys do
++				if string.find(tostring(key), "Button") or string.find(tostring(key), "DPad") then
++					USE = key
++				end
++			end
++		end
++	end
++	print("USE on a controller: " .. tostring(USE))
++end
++local FIRES = { Fire = true, FireWeapon = true, WeaponFire = true, Shoot = true }
++local function noShot(mark: number, what: string)
++	for name, count in since(mark) do
++		expect(not FIRES[name], "%s fires the gun (%s %d)", what, name, count)
++	end
++end
++
++-- ── the pad, while everything comes up ──────────────────────────────────────
++
++local PAD = { "Fire", "Jump", "Aim", "Reload", "Melee", "Crouch", "Shove" }
++local function thumbs(tag: string)
++	if not DEVICE.touch then
++		return
++	end
++	for _, name in PAD do
++		local button = padButton(name)
++		expect(button ~= nil, "%s: %s is not on the pad", tag, name)
++		if button then
++			reaches(button, tag .. " " .. name)
++		end
++	end
++	-- The stick is Roblox's own: what we lay there takes the thumb from it. And the free glass is for looking round.
++	local stick = require(moduleAt("client/UI/TouchLayout")).now()
++	local scale = DEVICE.w / stick.width
++	local spots = {
++		{ "the stick", stick.stickRight * scale * 0.55, DEVICE.h - stick.stickTop * scale * 0.5 },
++		{ "the glass right of the crosshair", DEVICE.w * 0.56, DEVICE.h * 0.6 },
++		{ "the crosshair", DEVICE.w * 0.5, DEVICE.h * 0.5 },
++	}
++	for _, spot in spots do
++		local x, y = ui.real(spot[2], spot[3])
++		local taker = input.owner(x, y, "touch")
++		expect(taker == nil, "%s: %s belongs to %s", tag, spot[1], if taker then pathOf(taker) else "")
++	end
++end
++eyes.hold(1)
++thumbs("nothing up")
++hear("BadgeEarned", { ids = { "Lifeline", "LootRoom" }, before = false })
++hear("Notice", { text = "NightOwl_77 FOUND THE GOLD M4A1", tone = "Good" })
++eyes.hold(1.2)
++SHOT("badge")
++thumbs("a badge")
++if DEVICE.touch then
++	-- FIRE goes down, the card comes under way, and the gun stops when the thumb goes up.
++	local ok, x, y = reaches(padButton("Fire"), "FIRE")
++	if ok then
++		input.down(x, y)
++		eyes.hold(0.3)
++		expect(hands:isDown(hands.Action.Fire), "FIRE is not down")
++		eyes.job("Nest", "NEST", "INFECTED", 6, 1, 60, root.Position + V(0, 0, -60))
++		local tank = eyes.boss("Tank", 0.5, V(10, 3, -70))
++		hear("Notice", { text = "WARREN", tone = "Good" })
++		eyes.wave(7)
++		eyes.hold(0.8)
++		thumbs("a wave's card")
++		expect(hands:isDown(hands.Action.Fire), "FIRE is let go of by a card")
++		input.up()
++		step(3)
++		expect(not hands:isDown(hands.Action.Fire), "FIRE stays down after the thumb")
++		eyes.hold(3)
++		thumbs("a job and a boss")
++		SHOT("jobboss")
++		tank:Destroy()
++		eyes.jobOver()
++	end
++end
++eyes.hold(8)
++
++-- ── the generator's cord ────────────────────────────────────────────────────
++
++local ahead = CFrame.new(eye + V(0, -1.6, -5))
++local station = P.part("Generator Station", V(5.2, 3.4, 3.2), ahead, W)
++tags:AddTag(station, Attributes.JobStationTag)
++station:SetAttribute(Attributes.Work.Verb, "PULL")
++station:SetAttribute(Attributes.Work.Subject, "THE GENERATOR CORD")
++station:SetAttribute(Attributes.Work.Note, "TWO PEOPLE ARE FASTER")
++eyes.hold(0.5)
++expect(prompt:getVerb() == "PULL", "the cord is not offered: '%s'", prompt:getVerb())
++local mark, answered = #sent, false
++use(1.5, function()
++	if firstOf(mark, "BeginInteract") and not answered then
++		answered = true
++		hear(
++			"InteractPromptChanged",
++			{ visible = true, verb = "PULL", subject = "THE GENERATOR CORD", duration = 8, elapsed = 0 }
++		)
++	end
++end)
++SHOT("cord")
++print("the cord: " .. tell(mark))
++expect(since(mark).BeginInteract == 1, "a hold at the cord is asked for %s times", since(mark).BeginInteract)
++expect(firstOf(mark, "BeginInteract") == station, "and not at the generator")
++expect((since(mark).CancelInteract or 0) >= 1, "let go of, and the server does not hear it")
++noShot(mark, "the cord")
++hear("InteractPromptChanged", { visible = false })
++-- A card that comes while it is held does not let go of it.
++eyes.hold(1)
++mark, answered = #sent, false
++use(1.5, function()
++	if firstOf(mark, "BeginInteract") and not answered then
++		answered = true
++		hear(
++			"InteractPromptChanged",
++			{ visible = true, verb = "PULL", subject = "THE GENERATOR CORD", duration = 8, elapsed = 0 }
++		)
++		hear("BadgeEarned", { ids = { "PowerBack" }, before = false })
++		hear("Subtitle", {
++			speaker = "RADIO",
++			text = "You lost your lights. Get to the generator and pull the cord.",
++			duration = 4,
++		})
++		eyes.wave(8)
++	end
++	if hands:isDown(hands.Action.Interact) then
++		expect((since(mark).CancelInteract or 0) == 0, "a card lets go of the cord")
++	end
++end)
++print("the cord under a card: " .. tell(mark))
++hear("InteractPromptChanged", { visible = false })
++
++-- ── a friend down beside a medkit and the cord ──────────────────────────────
++
++mates[1].Character:PivotTo(CFrame.new(root.Position + V(2.2, -1.5, -3.6)))
++mates[1]:SetAttribute(PA.State, "Incapacitated")
++mates[1]:SetAttribute(PA.Health, 0)
++mates[1]:SetAttribute(PA.IncapLeft, 0.7)
++station:Destroy()
++local kit = P.part("Medkit", V(1, 0.6, 1), root.Position + V(-2, -2.6, -3.4), W)
++kit.CanCollide = false
++kit:SetAttribute(PICKUP.Slot, "Health")
++kit:SetAttribute(PICKUP.ItemId, "Medkit")
++eyes.look(eye, eye + V(0, -0.6, -8))
++eyes.hold(6)
++expect(prompt:getVerb() == "REVIVE", "a friend down beside a medkit: '%s'", prompt:getVerb())
++SHOT("friend")
++mark = #sent
++use(1)
++print("the friend: " .. tell(mark))
++expect(firstOf(mark, "BeginInteract") == mates[1].Character, "USE is not for the friend")
++noShot(mark, "the friend")
++mates[1]:SetAttribute(PA.State, "Healthy")
++mates[1]:SetAttribute(PA.Health, 90)
++mates[1].Character:PivotTo(CFrame.new(-200, 3, 0))
++eyes.hold(0.5)
++
++-- ── picking up ──────────────────────────────────────────────────────────────
++
++kit:Destroy()
++local gun = P.part("AK47", V(3, 0.6, 1), root.Position + V(1, -2.6, -3.4), W)
++gun.CanCollide = false
++gun:SetAttribute(PICKUP.Slot, "Primary")
++gun:SetAttribute(PICKUP.ItemId, "AK47")
++eyes.hold(0.6)
++print("a gun: " .. prompt:getVerb())
++SHOT("gun")
++mark = #sent
++use(0.2)
++print("the gun: " .. tell(mark))
++expect(firstOf(mark, "BeginInteract") == gun, "USE does not pick up the gun")
++noShot(mark, "the gun")
++gun:Destroy()
++eyes.hold(0.5)
++
++-- ── nothing there ───────────────────────────────────────────────────────────
++
++mark = #sent
++if DEVICE.touch then
++	expect(useButton() == nil, "with nothing there the pad still says %s", prompt:getVerb())
++	local ping = padButton("Ping") or padButton("Interact")
++	if not ping then
++		for _, each in buttons(playerGui.FL_Touch) do
++			print("on the pad: " .. pathOf(each.object))
++		end
++	end
++	expect(ping ~= nil, "PING is not back")
++	if ping then
++		tap(ping)
++	end
++else
++	use(0.2)
++end
++eyes.hold(0.3)
++print("nothing there: " .. tell(mark))
++expect(not since(mark).BeginInteract, "it asks for something that is not there")
++noShot(mark, "USE at nothing")
++
++-- ── B on a controller leaves what is open and nothing else ──────────────────
++
++local pause = Registry.find("PauseController")
++if DEVICE.pad and pause then
++	pad(KEY.ButtonSelect)
++	eyes.hold(0.6)
++	print("pause: " .. tostring(pause:isOpen()))
++	SHOT("pause")
++	expect(pause:isOpen(), "the pause sheet does not open with VIEW")
++	mark = #sent
++	pad(KEY.ButtonB)
++	eyes.hold(0.8)
++	expect(not pause:isOpen(), "B does not leave the pause sheet")
++	expect(not since(mark).BeginInteract, "B leaves the sheet and uses something as well")
++	print("B: " .. tell(mark))
++end
++if DEVICE.touch and pause then
++	pause:open()
++	eyes.hold(0.6)
++	pause:close()
++	eyes.hold(0.6)
++	thumbs("after the pause sheet")
++end
 diff --git a/tests/rig/scenes/att_money_poster.luau b/tests/rig/scenes/att_money_poster.luau
 new file mode 100644
 index 0000000..9664d60
@@ -55759,10 +57482,23 @@ index 0000000..4e19692
 +if __name__ == "__main__":
 +    sys.exit(main())
 diff --git a/tests/rig/worlds/saving_worlds.luau b/tests/rig/worlds/saving_worlds.luau
-index 0c827f8..21d4b98 100644
+index 0c827f8..f46a220 100644
 --- a/tests/rig/worlds/saving_worlds.luau
 +++ b/tests/rig/worlds/saving_worlds.luau
-@@ -788,8 +788,8 @@ scene("a profile of a later build: what is unknown here is carried along", funct
+@@ -360,6 +360,12 @@ local function without(record: any): any
+ 	if copy.smith then
+ 		copy.smith.guns.Keepsakes = nil
+ 	end
++	-- A counter the older build does not know yet starts at 0, which is what it counts as where it is not there.
++	for key, value in copy.lifetime or {} do
++		if value == 0 then
++			copy.lifetime[key] = nil
++		end
++	end
+ 	return copy
+ end
+ 
+@@ -788,8 +794,8 @@ scene("a profile of a later build: what is unknown here is carried along", funct
  	later(record.smith.guns.Keepsakes.looks)
  	record.badges.NightOwl = true
  	record.smith.guns.Keepsakes.badges.NightOwl = true
@@ -55773,7 +57509,7 @@ index 0c827f8..21d4b98 100644
  	record.lock = nil
  	putProfile(951, record)
  	local w = world("new", LOOKS)
-@@ -804,7 +804,7 @@ scene("a profile of a later build: what is unknown here is carried along", funct
+@@ -804,7 +810,7 @@ scene("a profile of a later build: what is unknown here is carried along", funct
  	local after = profileOf(951)
  	check("still owned", after.looks.owned.CardHologram and after.looks.owned.LightLantern and after.badges.NightOwl and after.badges.AllAlone)
  	check("still worn", after.looks.worn.Card == "CardHologram" and after.looks.worn.Light == "LightLantern" and after.looks.worn.Badges == "BigGame,NightOwl")
@@ -55782,7 +57518,7 @@ index 0c827f8..21d4b98 100644
  	-- An evening on 79z on top.
  	local old = world(FIRST, OLD)
  	local there = old.join(951)
-@@ -819,7 +819,7 @@ scene("a profile of a later build: what is unknown here is carried along", funct
+@@ -819,7 +825,7 @@ scene("a profile of a later build: what is unknown here is carried along", funct
  	w.leave(player)
  	run(3)
  	after = profileOf(951)
@@ -55791,12 +57527,23 @@ index 0c827f8..21d4b98 100644
  	check("what is put on here takes the place of it", after.looks.worn.Card == "CardNeon")
  end)
  
+@@ -957,6 +963,10 @@ local function arena(): any
+ 			getCampaignWave = function()
+ 				return a.wave + 3
+ 			end,
++			getElapsed = function()
++				return a.wave * 60
++			end,
++			lasted = 0,
+ 		})
+ 		made.registry.register("MapService", {
+ 			getCurrentId = function()
 diff --git a/tests/rig/worlds/watts_worlds.luau b/tests/rig/worlds/watts_worlds.luau
 new file mode 100644
-index 0000000..8133300
+index 0000000..04873ed
 --- /dev/null
 +++ b/tests/rig/worlds/watts_worlds.luau
-@@ -0,0 +1,962 @@
+@@ -0,0 +1,971 @@
 +--[[
 +	watts_worlds — THE LONG NIGHT, the mission sheets and the texts to the owner, in profiles that go from one server
 +	to another: this build, older ones in between, the store down, two at once, a season that is over, one of a later
@@ -55889,7 +57636,7 @@ index 0000000..8133300
 +
 +-- ── 1. no season ────────────────────────────────────────────────────────────
 +
-+scene("StartsAt 0: a profile is written as the build before wrote it, to the byte", function()
++scene("StartsAt 0: a profile is written as the build before wrote it, but for the counters that build has not got", function()
 +	-- The last build without a season. 79z has no looks either, so there it is only seen for whoever has none.
 +	local last_ = if BUILDS.a80 then "a80" else "z79"
 +	local modules = if BUILDS.a80 then LOOKS else OLD
@@ -55931,7 +57678,16 @@ index 0000000..8133300
 +			end
 +			written[index] = { data["FL_Profiles_v1/player_" .. id], if spare then jsonencode(spare) else "" }
 +		end
-+		check("the profile of " .. id, written[1][1] ~= nil and written[1][1] == written[2][1], written[2][1])
++		check("the profile of " .. id, written[1][1] ~= nil)
++		for _, one in written do
++			one[1] = decode(one[1])
++			for key, value in one[1].lifetime do
++				if value == 0 then
++					one[1].lifetime[key] = nil
++				end
++			end
++		end
++		equal("the profile of " .. id .. ", field by field", written[1][1], written[2][1])
 +		check("and the spare of " .. id, written[1][2] == written[2][2])
 +	end
 +	data = kept
