@@ -371,8 +371,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_rounds_evening.luau att/rounds/tree/tests/rig/scenarios/att_rounds_evening.luau
 --- t1base/tests/rig/scenarios/att_rounds_evening.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/rounds/tree/tests/rig/scenarios/att_rounds_evening.luau	2026-12-28 07:35:44.601463793 +0000
-@@ -0,0 +1,244 @@
++++ att/rounds/tree/tests/rig/scenarios/att_rounds_evening.luau	2026-12-28 07:43:33.057479047 +0000
+@@ -0,0 +1,276 @@
 +--[[
 +	att_rounds_evening — people come, go, walk out and change their minds at every moment of an evening: before anybody has
 +	picked, in each vote, in the countdown, while the map loads, in the film, the prep, a wave, a break, over the results.
@@ -383,7 +383,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +	  no screen is told that a map is loading and never that it is there;
 +	  everybody in a round has a body, on a floor, and not inside somebody else.
 +
-+	    players=4 minutes=30 modes=Classic,Campaign map=any seed=1
++	    players=4 minutes=30 modes=Classic,Campaign map=any seed=1 parties=1
 +]]
 +
 +return {
@@ -450,8 +450,37 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +			return list[#list > 0 and roll(#list) or 1]
 +		end
 +		local function act()
++			-- A party that was started has gone to a server of its own.
++			for name, c in table.clone(people) do
++				if c.gone then
++					people[name], wants[name] = nil, nil
++				end
++			end
 +			local what = roll(100)
 +			local running = S.attr(GA.RoundState) == "InProgress"
++			if S.opt("parties", 0) == 1 and roll(3) == 1 then
++				local c, other = some(), some()
++				if not c then
++					return
++				end
++				local which = roll(10)
++				if which <= 4 then
++					note("%s invites %s", c.name, other.name)
++					c.fire("PartyInvite", other.player.UserId, modes[roll(#modes)])
++				elseif which <= 7 then
++					note("%s says yes", c.name)
++					c.fire("PartyRespond", true)
++				elseif which == 8 then
++					note("%s leaves the party", c.name)
++					c.fire("PartyLeave")
++				elseif which == 9 then
++					c.fire("PartyReady", true)
++				else
++					note("%s starts the party", c.name)
++					c.fire("PartyLaunch")
++				end
++				return
++			end
 +			if what <= 14 then
 +				for i = 1, size do
 +					if not people[names[i]] then
@@ -588,6 +617,9 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +		if S.attr(GA.RoundState) == "InProgress" then
 +			round:endRound("TeamWipe")
 +			S.wait(20)
++		end
++		for name, c in table.clone(people) do
++			people[name] = if c.gone then nil else c
 +		end
 +		if next(people) == nil then
 +			join("Ana")

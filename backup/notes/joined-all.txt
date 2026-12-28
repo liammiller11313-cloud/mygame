@@ -1,3 +1,4 @@
+793a4bc tests: whoever is new and alone is not asked how hard; stamps for what was done before
 4795787 joined
 dc7014c tests: one format, and the run is counted without the radio
 48b5e5b paints

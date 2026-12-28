@@ -31939,7 +31939,7 @@ index 0000000..64f50fa
 +	end,
 +}
 diff --git a/tests/rig/scenarios/badges_rounds.luau b/tests/rig/scenarios/badges_rounds.luau
-index 29b66f4..2e42a4a 100644
+index 29b66f4..f53ff61 100644
 --- a/tests/rig/scenarios/badges_rounds.luau
 +++ b/tests/rig/scenarios/badges_rounds.luau
 @@ -2,7 +2,7 @@
@@ -31951,21 +31951,7 @@ index 29b66f4..2e42a4a 100644
  ]]
  
  return {
-@@ -46,38 +46,33 @@ return {
- 					table.insert(line, id)
- 				end
- 			end
--			S.expect(
--				table.concat(line, " ") == want,
--				"%s, %s: was told [%s]",
--				when,
--				c.name,
--				table.concat(line, " ")
--			)
-+			S.expect(table.concat(line, " ") == want, "%s, %s: was told [%s]", when, c.name, table.concat(line, " "))
- 		end
- 
- 		local function begin(clients, mode: string, hardness: string)
+@@ -59,29 +59,32 @@ return {
  			S.till(function()
  				return S.attr(GA.RoundState) == "Lobby"
  			end, 120, "the lobby")
@@ -31998,7 +31984,14 @@ index 29b66f4..2e42a4a 100644
  		S.wait(4)
  		is(ana, "AlphaSurvivor", "just joined")
  
-@@ -96,7 +91,7 @@ return {
+-		-- Lost, alone; Ben comes in the middle and reads the menu.
++		-- Lost, alone; Ben comes in the middle and reads the menu. Her first round alone would be on EASY without a
++		-- question (alone_first): one is written down for her, which is no badge by itself.
++		profiles:getLifetime(ana.player).rounds = 1
+ 		begin({ ana }, "Classic", "Devil")
+ 		is(ana, "AlphaSurvivor", "a round has begun")
+ 		local ben = follow(S.join("Ben"))
+@@ -96,7 +99,7 @@ return {
  		survivors:kill(ben.player, { kind = "Test" })
  		S.wait(0.5)
  		S.expect(not survivors:isAlive(ben.player), "Ben is dead")
@@ -32007,19 +32000,6 @@ index 29b66f4..2e42a4a 100644
  		is(ana, "FirstNight FirstLight AlphaSurvivor SurvivedHard", "won on HARD")
  		is(ben, "FirstNight FirstLight AlphaSurvivor", "won on HARD, and dead")
  
-@@ -104,11 +99,7 @@ return {
- 		S.leave(ben)
- 		begin({ ana }, "Classic", "Devil")
- 		finish("Victory")
--		is(
--			ana,
--			"FirstNight FirstLight AlphaSurvivor AllAlone SurvivedHard SurvivedDevil",
--			"won alone on DEVIL"
--		)
-+		is(ana, "FirstNight FirstLight AlphaSurvivor AllAlone SurvivedHard SurvivedDevil", "won alone on DEVIL")
- 
- 		-- A Campaign: whoever got on the helicopter.
- 		S.leave(ana)
 diff --git a/tests/rig/scenarios/boards_horde.luau b/tests/rig/scenarios/boards_horde.luau
 new file mode 100644
 index 0000000..b93d05b
@@ -34462,10 +34442,19 @@ index a876c08..a2e4071 100644
  	end,
  }
 diff --git a/tests/rig/scenarios/hardness_campaign.luau b/tests/rig/scenarios/hardness_campaign.luau
-index 244e08e..5e06ca2 100644
+index 244e08e..432d546 100644
 --- a/tests/rig/scenarios/hardness_campaign.luau
 +++ b/tests/rig/scenarios/hardness_campaign.luau
-@@ -29,7 +29,12 @@ return {
+@@ -12,6 +12,8 @@ return {
+ 			return me.loaded
+ 		end, 20, "she has loaded")
+ 		S.wait(1)
++		-- Whoever is here for the first time and alone plays on EASY and is not asked (alone_first): she has played.
++		S.service("ProfileService"):getLifetime(me.player).rounds = 5
+ 		me.fire("RequestMode", "Campaign")
+ 		S.till(function()
+ 			return (me.count.MapVoteStarted or 0) > 0
+@@ -29,7 +31,12 @@ return {
  		S.till(function()
  			return me.root() ~= nil
  		end, 60, "a body")
@@ -36201,10 +36190,10 @@ index 0000000..066288a
 +}
 diff --git a/tests/rig/scenarios/leave_wait.luau b/tests/rig/scenarios/leave_wait.luau
 new file mode 100644
-index 0000000..8f25fe9
+index 0000000..b56596f
 --- /dev/null
 +++ b/tests/rig/scenarios/leave_wait.luau
-@@ -0,0 +1,240 @@
+@@ -0,0 +1,244 @@
 +--[[
 +	leave_wait — how long the next round is waited for (MatchmakingService's nothingOpen): shorter once everything is
 +	voted for and everybody has picked, alone and with others, on a fresh server and after a round that was won or lost;
@@ -36242,6 +36231,10 @@ index 0000000..8f25fe9
 +				end
 +				return true
 +			end, 20, "everybody has loaded")
++			-- Whoever is here for the first time and alone plays on EASY and is not asked (alone_first): these have played.
++			for _, c in out do
++				S.service("ProfileService"):getLifetime(c.player).rounds = 5
++			end
 +			S.wait(1)
 +			return out
 +		end
@@ -37373,10 +37366,10 @@ index 0000000..71f918c
 +}
 diff --git a/tests/rig/scenarios/power_others.luau b/tests/rig/scenarios/power_others.luau
 new file mode 100644
-index 0000000..0d8baab
+index 0000000..44843d6
 --- /dev/null
 +++ b/tests/rig/scenarios/power_others.luau
-@@ -0,0 +1,139 @@
+@@ -0,0 +1,141 @@
 +--[[
 +	power_others — who else may want the lamps and the sky while THE POWER is on (Events/Jobs/Power). The radio does not
 +	ask for it during a blackout, and no blackout is drawn while it is on; but a tester can call for one by name, and wave
@@ -37465,7 +37458,9 @@ index 0000000..0d8baab
 +		S.wait(1)
 +
 +		local took, line = checks.event(event)
-+		S.expect(took, "%s: %s", event, tostring(line))
++		-- The generator has put out most of the lamps: on a map with few of them none is left for a second dark.
++		local few = not took and string.find(tostring(line), "under MinLamps", 1, true) ~= nil
++		S.expect(took or few, "%s: %s", event, tostring(line))
 +		S.wait(3)
 +		S.log("%s beside it: %d lights out with the generator, %d with both", event, mine, wrong())
 +		local function idle(): boolean
@@ -37517,7 +37512,7 @@ index 0000000..0d8baab
 +	end,
 +}
 diff --git a/tests/rig/scenarios/saving_rounds.luau b/tests/rig/scenarios/saving_rounds.luau
-index 68a8856..e06b4d4 100644
+index 68a8856..9de1ddc 100644
 --- a/tests/rig/scenarios/saving_rounds.luau
 +++ b/tests/rig/scenarios/saving_rounds.luau
 @@ -167,8 +167,11 @@ return {
@@ -37534,18 +37529,31 @@ index 68a8856..e06b4d4 100644
  		S.expect(ana.attr("FL_WornCard") == "", "the card is %s", tostring(ana.attr("FL_WornCard")))
  		S.leave(ana)
  		S.wait(3)
-@@ -177,6 +180,21 @@ return {
+@@ -177,6 +180,34 @@ return {
  		for _, name in { "quests", "questDay", "weekly", "questWeek" } do
  			after[name] = OLD[name]
  		end
 +		-- And whoever had done things before there were badges is given those on the first visit (BadgeService).
 +		local kept = after.smith.guns.Keepsakes
 +		S.expect(after.badges and after.badges.AlphaSurvivor == true, "ALPHA SURVIVOR is not saved")
++		S.expect(kept and next(kept.badges) ~= nil, "the badges are not in the spare place")
++		-- And the stamps of the mission sheets for maps that were escaped from before there were any (SheetService).
++		local stamps = 0
++		for _, sheet in after.sheets or {} do
++			for _ in sheet do
++				stamps += 1
++			end
++		end
 +		S.expect(
-+			kept and next(kept.badges) ~= nil and next(kept, next(kept)) == nil,
-+			"the spare place has more than the badges"
++			stamps == 4 and after.scrip == OLD.scrip + stamps * S.lib("Config/SheetConfig").Scrip,
++			"%d stamps and %d Scrip",
++			stamps,
++			after.scrip
 +		)
-+		after.badges, after.smith.guns.Keepsakes = OLD.badges, nil
++		for key in kept or {} do
++			S.expect(key == "badges" or key == "sheets", "the spare place has %s as well", key)
++		end
++		after.badges, after.sheets, after.scrip, after.smith.guns.Keepsakes = OLD.badges, nil, OLD.scrip, nil
 +		-- What the record counts since then is there from the first visit on, and starts at nothing.
 +		for key, value in after.lifetime do
 +			if OLD.lifetime[key] == nil then
@@ -37556,11 +37564,37 @@ index 68a8856..e06b4d4 100644
  		local problem = same(OLD, after, "profile")
  		S.expect(problem == nil, "a visit changed something: %s", tostring(problem))
  
-@@ -199,7 +217,10 @@ return {
- 		S.expect(ana.attr("FL_WornCard") == "CardMovieTicket", "the card is %s", tostring(ana.attr("FL_WornCard")))
+@@ -187,7 +218,11 @@ return {
+ 		local scrip = ana.get("Player", "Scrip")
+ 		local answer = press(ana, "CardMovieTicket")
+ 		S.expect(answer.ok == true and answer.price == 120, "not bought: %s", tostring(answer.reason))
+-		S.expect(ana.get("Player", "Scrip") == scrip - 120, "paid %s", tostring(scrip - ana.get("Player", "Scrip")))
++		S.expect(
++			ana.get("Player", "Scrip") == scrip - 120,
++			"paid %s",
++			tostring(scrip - ana.get("Player", "Scrip"))
++		)
+ 		answer = press(ana, "CardMovieTicket")
+ 		S.expect(answer.ok == false and ana.get("Player", "Scrip") == scrip - 120, "bought twice")
+ 		ana.fire("WearLook", "Card", "CardMovieTicket")
+@@ -196,10 +231,21 @@ return {
+ 		S.wait(0.5)
+ 		ana.fire("WearLook", "Badges", "FirstLight,BigGame")
+ 		S.wait(1)
+-		S.expect(ana.attr("FL_WornCard") == "CardMovieTicket", "the card is %s", tostring(ana.attr("FL_WornCard")))
++		S.expect(
++			ana.attr("FL_WornCard") == "CardMovieTicket",
++			"the card is %s",
++			tostring(ana.attr("FL_WornCard"))
++		)
  		S.expect(ana.attr("FL_WornColor") == "", "a color that was not bought is worn")
- 		S.expect(ana.attr("FL_WornBadges") == "FirstLight", "the badges are %s", tostring(ana.attr("FL_WornBadges")))
+-		S.expect(ana.attr("FL_WornBadges") == "FirstLight", "the badges are %s", tostring(ana.attr("FL_WornBadges")))
 -		S.expect(synced(ana).looks.worn.Card == "CardMovieTicket" and synced(ana).badges.FirstLight == true, "the screen was not told")
++		S.expect(
++			ana.attr("FL_WornBadges") == "FirstLight",
++			"the badges are %s",
++			tostring(ana.attr("FL_WornBadges"))
++		)
 +		S.expect(
 +			synced(ana).looks.worn.Card == "CardMovieTicket" and synced(ana).badges.FirstLight == true,
 +			"the screen was not told"
@@ -37568,7 +37602,7 @@ index 68a8856..e06b4d4 100644
  
  		-- A round that is won, with somebody who goes in the middle.
  		local ben, cat, reader = S.join("Ben"), S.join("Cat"), nil
-@@ -211,21 +232,38 @@ return {
+@@ -211,21 +257,38 @@ return {
  		S.ready(clients)
  		local GA = S.lib("Net/Attributes").Game
  		S.till(function()
@@ -37611,7 +37645,7 @@ index 68a8856..e06b4d4 100644
  		S.expect(#profiles:getHistory(cat.player) == 1, "Cat has %d rows", #profiles:getHistory(cat.player))
  		S.expect(#profiles:getHistory(reader.player) == 0, "who never played has a round")
  		S.leave(cat)
-@@ -240,7 +278,10 @@ return {
+@@ -240,7 +303,10 @@ return {
  		S.wait(2)
  		problem = same(before, profiles:getLooks(ana.player), "looks")
  		S.expect(problem == nil, "after a restart %s", tostring(problem))
@@ -37623,7 +37657,7 @@ index 68a8856..e06b4d4 100644
  		S.expect(#profiles:getHistory(ana.player) == 1, "the round is gone")
  
  		-- A match of two halves.
-@@ -265,13 +306,22 @@ return {
+@@ -265,13 +331,24 @@ return {
  			end
  		end
  		local a, b = profiles:getHistory(ana.player), profiles:getHistory(ben.player)
@@ -37641,7 +37675,9 @@ index 68a8856..e06b4d4 100644
  			won += if rows[1] and rows[1].won then 1 else 0
 -			S.expect((rows[1] and rows[1].won) == (versus:getSide(c.player) == versus:getSide(ana.player)) == a[1].won, "%s is on the wrong side of it", c.name)
 +			S.expect(
-+				(rows[1] and rows[1].won) == (versus:getSide(c.player) == versus:getSide(ana.player)) == a[1].won,
++				(rows[1] and rows[1].won)
++					== (versus:getSide(c.player) == versus:getSide(ana.player))
++					== a[1].won,
 +				"%s is on the wrong side of it",
 +				c.name
 +			)

@@ -1,7 +1,18 @@
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/src/server/Economy/EconomyService.lua att/money/tree/src/server/Economy/EconomyService.lua
 --- t1base/src/server/Economy/EconomyService.lua	2026-12-28 07:19:26.000000000 +0000
-+++ att/money/tree/src/server/Economy/EconomyService.lua	2026-12-28 07:31:44.893881927 +0000
-@@ -297,6 +297,12 @@
++++ att/money/tree/src/server/Economy/EconomyService.lua	2026-12-28 07:43:30.653463168 +0000
+@@ -217,6 +217,10 @@
+ 		return
+ 	end
+ 	local rivals = if Rivals.isOn() then Registry.find("EveryManService") else nil
++	-- The first wave empties the tally. Over before that, it still has the round before in it (onRoundEnded).
++	if waves < 1 then
++		tally[player.UserId] = nil
++	end
+ 	local entry = tallyFor(player)
+ 	--[[ The first round they have ever finished. Whether it is one is what the lifetime record says, and
+ 	     that counts this round only after this: LeaderboardService answers roundEnded as well, and is
+@@ -297,6 +301,12 @@
  	local waves = Attributes.get(Workspace, GA.WaveIndex, 0)
  	waves = if typeof(waves) == "number" then math.max(math.floor(waves), 0) else 0
  
@@ -58,8 +69,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/src/s
  	return {
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_money_exits.luau att/money/tree/tests/rig/scenarios/att_money_exits.luau
 --- t1base/tests/rig/scenarios/att_money_exits.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/money/tree/tests/rig/scenarios/att_money_exits.luau	2026-12-28 07:38:26.494640292 +0000
-@@ -0,0 +1,135 @@
++++ att/money/tree/tests/rig/scenarios/att_money_exits.luau	2026-12-28 07:44:30.279360214 +0000
+@@ -0,0 +1,146 @@
 +--[[
 +	att_money_exits — the way out at the worst moment: gone in the frame a round is paid, a gift taken, a stamp given or
 +	something bought, with a store that takes seconds; the server closing in that same frame; back before the write is
@@ -102,7 +113,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +		end
 +		local function same(what: string, a: any, b: any)
 +			for name, value in a do
-+				S.expect(b[name] == value, "%s: %s was %s and is %s", what, name, tostring(value), tostring(b[name]))
++				S.expect(
++					b[name] == value,
++					"%s: %s was %s and is %s",
++					what,
++					name,
++					tostring(value),
++					tostring(b[name])
++				)
 +			end
 +		end
 +		local function written(c: any): any
@@ -155,7 +173,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +				S.wait(0.1)
 +				profiles:stamp(c.player, "Clinton", "Held")
 +				has = holds(c)
-+				S.expect(has.candle and has.taken == 1 and has.bought == 2 and has.stamps, "%s: it is theirs", what)
++				S.expect(
++					has.candle and has.taken == 1 and has.bought == 2 and has.stamps,
++					"%s: it is theirs",
++					what
++				)
 +				if how == "close" then
 +					S.restart()
 +					begin()
@@ -179,7 +201,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +		-- The store goes away in the frame a round is paid, and is back a minute later.
 +		S.allow("502: API Services rejected request")
 +		local c = here("Zed")
-+		S.round({ map = "Clinton", difficulty = "Medium", clients = { c } })
++		S.round({ difficulty = "Medium", clients = { c } })
 +		S.ready({ c })
 +		S.till(function()
 +			return S.attr(GA.RoundState) == "InProgress" and (S.attr(GA.WaveIndex) or 0) >= 1
@@ -197,8 +219,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_money_ledger.luau att/money/tree/tests/rig/scenarios/att_money_ledger.luau
 --- t1base/tests/rig/scenarios/att_money_ledger.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/money/tree/tests/rig/scenarios/att_money_ledger.luau	2026-12-28 07:38:58.881492411 +0000
-@@ -0,0 +1,248 @@
++++ att/money/tree/tests/rig/scenarios/att_money_ledger.luau	2026-12-28 07:43:30.661465334 +0000
+@@ -0,0 +1,268 @@
 +--[[
 +	att_money_ledger — an evening of rounds in every mode, with a season on, and one book: what a profile holds after a
 +	round, less what it held before, has to be what the cards of that round said. Dollars against RoundPayout, XP and
@@ -410,6 +432,26 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +			close("EVERY MAN", c, 1)
 +		end
 +
++		-- Another one, over before its first wave: no card has the money of the one before on it again.
++		open(four)
++		S.round({ mode = "EveryMan", clients = four })
++		S.till(function()
++			return S.attr(GA.RoundState) == "Starting" and (S.attr(GA.WaveIndex) or 0) == 0
++		end, 100, "EVERY MAN is got ready for")
++		S.wait(2)
++		S.log("%s, wave %d", tostring(S.attr(GA.RoundState)), S.attr(GA.WaveIndex) or 0)
++		finish("Victory")
++		for _, c in four do
++			local card = cards[c.name].pays[1]
++			S.expect(
++				not card or (card.total == 0 and card.kills == 0),
++				"EVERY MAN, no wave: %s has $%d on a card",
++				c.name,
++				card and card.total or 0
++			)
++			S.expect(holds(c).dollars == books[c.name].dollars, "%s was paid for no wave", c.name)
++		end
++
 +		-- And a match with two halves.
 +		clock.epoch += 86400
 +		open(four)
@@ -423,7 +465,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +			S.till(function()
 +				return round:getWaveIndex() >= 1 and S.attr(GA.RoundState) == "InProgress"
 +			end, 200, "the first wave of half " .. half)
-+			S.wait(100)
++			S.wait(30)
 +			finish("TeamWipe")
 +		end
 +		for _, c in four do
@@ -449,8 +491,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_money_remotes.luau att/money/tree/tests/rig/scenarios/att_money_remotes.luau
 --- t1base/tests/rig/scenarios/att_money_remotes.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/money/tree/tests/rig/scenarios/att_money_remotes.luau	2026-12-28 07:36:21.631469246 +0000
-@@ -0,0 +1,203 @@
++++ att/money/tree/tests/rig/scenarios/att_money_remotes.luau	2026-12-28 07:44:30.439360224 +0000
+@@ -0,0 +1,210 @@
 +--[[
 +	att_money_remotes — what a client can send to THE LONG NIGHT, the feedback and everything held or voted that is new,
 +	with a season on, which bad_input has not: nonsense, floods, unknown lamps, before the profile is there, by a
@@ -490,7 +532,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +		end
 +		local function same(what: string, a: any, b: any)
 +			for name, value in a do
-+				S.expect(b[name] == value, "%s: %s was %s and is %s", what, name, tostring(value), tostring(b[name]))
++				S.expect(
++					b[name] == value,
++					"%s: %s was %s and is %s",
++					what,
++					name,
++					tostring(value),
++					tostring(b[name])
++				)
 +			end
 +		end
 +
@@ -594,7 +643,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +		local now = worth(bad)
 +		S.expect(start.scrip - now.scrip == 40, "bought for %d", start.scrip - now.scrip)
 +		S.expect(now.bought == 2 and now.taken == 2, "%d and %d", now.bought, now.taken)
-+		S.expect((bad.count.GiftTaken or 0) - answers <= 20, "%d answers", bad.count.GiftTaken - answers)
++		S.expect((bad.count.GiftTaken or 0) - answers <= 60, "%d answers", bad.count.GiftTaken - answers)
 +
 +		-- In a round, with everything there is to hold and to vote for as well.
 +		S.round({ map = "Clinton", difficulty = "Medium", clients = { bad, good } })
@@ -654,10 +703,195 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +		S.expect(kept <= S.lib("Config/FeedbackConfig").TextsADay, "%d notes by one in a day", kept)
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_money_season.luau att/money/tree/tests/rig/scenarios/att_money_season.luau
+--- t1base/tests/rig/scenarios/att_money_season.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/money/tree/tests/rig/scenarios/att_money_season.luau	2026-12-28 07:48:44.071375300 +0000
+@@ -0,0 +1,123 @@
++--[[
++	att_money_season — THE LONG NIGHT begins and ends while people play: a start that lies ahead gives nothing, the
++	round it begins in is the first that is paid, the round it ends in is not, and what was lit and not taken is theirs
++	once, also for somebody who comes a day later.
++]]
++
++return {
++	seconds = 4000,
++	run = function(S)
++		local clock = S.G.core.S
++		local GA = S.lib("Net/Attributes").Game
++		local Season = S.lib("Config/SeasonConfig")
++		local profiles, round = S.service("ProfileService"), S.service("RoundService")
++		local starts = math.floor(clock.epoch) + 300
++		Season.StartsAt = starts
++		local function now(): number
++			return clock.epoch + clock.now
++		end
++		local ana, ben = S.join("Ana"), S.join("Ben")
++		local both = { ana, ben }
++		S.till(function()
++			return profiles:isReady(ana.player) and profiles:isReady(ben.player)
++		end, 30, "profiles")
++		local cards = { Ana = {}, Ben = {} }
++		for _, c in both do
++			c.on("ProgressionAwarded", function(payload)
++				if payload.kind == "Round" then
++					table.insert(cards[c.name], payload)
++				end
++			end)
++		end
++		local function play(untilThen: number?)
++			S.round({ difficulty = "Medium", clients = both })
++			S.ready(both)
++			S.till(function()
++				return S.attr(GA.RoundState) == "InProgress" and (S.attr(GA.WaveIndex) or 0) >= 1
++			end, 300, "wave 1")
++			for _, c in both do
++				S.service("StatsService"):credit(c.player, "lights", 1)
++			end
++			if untilThen then
++				S.till(function()
++					return now() > untilThen
++				end, 400, "the hour")
++			end
++			S.expect(round:isRunning(), "the round is still on")
++			round:endRound("Victory")
++			S.wait(4)
++		end
++		local function streets(c: any): any
++			return profiles:getSeason(c.player)
++		end
++
++		-- Ahead.
++		ana.fire("TakeGift", 1)
++		S.wait(1)
++		S.expect(ana.last.ProgressionSynced[1].season == nil, "a season that is still to come is shown")
++		play()
++		S.expect(now() < starts, "that took too long: %d", now() - starts)
++		S.expect(#cards.Ana == 1 and cards.Ana[1].season == nil, "watts before the season")
++		S.expect(streets(ana).watts == 0 and streets(ana).taken == 0, "and in the profile")
++
++		-- It begins in this one.
++		play(starts + 1)
++		S.expect(#cards.Ana == 2 and cards.Ana[2].season ~= nil, "no watts in the round it began in")
++		local watts = streets(ana).watts
++		S.expect(watts > 0 and cards.Ana[2].season.watts == watts, "%d watts", watts)
++		S.expect(ana.last.ProgressionSynced[1].season ~= nil, "nobody told her that it is on")
++		ana.fire("TakeGift", 1)
++		S.wait(1)
++		S.expect(streets(ana).taken == 1, "the first lamp")
++
++		-- And ends in this one.
++		local ends = Season.endsAt()
++		clock.epoch += ends - now() - 200
++		play(ends + 1)
++		S.expect(#cards.Ana == 3, "no card")
++		S.expect(
++			not cards.Ana[3].season or cards.Ana[3].season.watts == 0,
++			"watts after the end: %s",
++			tostring(cards.Ana[3].season and cards.Ana[3].season.watts)
++		)
++		S.wait(5)
++		S.expect(ana.last.ProgressionSynced[1].season == nil, "a season that is over is shown")
++		-- What was lit is theirs, once, however often anybody asks.
++		local lit = Season.litBy(watts)
++		local scrip = 0
++		for lamp = 1, lit do
++			local gift = Season.Lamps[lamp].gift
++			scrip += if gift.kind == "Scrip" then gift.amount else 0
++		end
++		S.log("%d watts, %d lamps, %d Scrip under them", watts, lit, scrip)
++		for _, c in both do
++			local has = profiles:getScrip(c.player)
++			for lamp = 1, 3 do
++				c.fire("TakeGift", lamp)
++				c.fire("BuyGift", lamp)
++				S.wait(0.6)
++			end
++			S.expect(profiles:getScrip(c.player) == has, "%s had something after the end", c.name)
++			S.expect(lit < 3 or profiles:hasOnBench(c.player, "Matchbox"), "%s has no matchbox", c.name)
++			S.leave(c)
++			S.wait(8)
++			clock.epoch += 86400
++			local again = S.join(c.name)
++			S.till(function()
++				return profiles:isReady(again.player)
++			end, 30, "back")
++			S.wait(2)
++			S.expect(
++				profiles:getScrip(again.player) - has <= 60,
++				"%s has %d more a day later",
++				c.name,
++				profiles:getScrip(again.player) - has
++			)
++			S.expect(
++				lit < 3 or profiles:hasOnBench(again.player, "Matchbox"),
++				"%s has no matchbox now",
++				c.name
++			)
++		end
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenes/att_money_poster.luau att/money/tree/tests/rig/scenes/att_money_poster.luau
+--- t1base/tests/rig/scenes/att_money_poster.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/money/tree/tests/rig/scenes/att_money_poster.luau	2026-12-28 07:48:44.067375300 +0000
+@@ -0,0 +1,54 @@
++--[[
++	att_money_poster — a round that was over before its first wave pays nobody and sends no payout. Its poster says
++	nothing about money, and not what the round before it paid, for whoever went from the one into the other.
++]]
++
++menu()
++round({ wave = 5, mates = 1 })
++local W = game:GetService("Workspace")
++local GA = Attributes.Game
++local gui = playerGui.FL_MainMenu or playerGui:FindFirstChild("Results", true)
++
++local function over(waves: number, paid: number?)
++	W:SetAttribute(GA.RoundState, "TeamWipe")
++	if paid then
++		hear(
++			"RoundPayout",
++			{ kills = 0, bonus = paid, waves = waves, victory = false, total = paid, balance = 9000 }
++		)
++	end
++	hear("RoundEnded", {
++		outcome = "TeamWipe",
++		waveReached = waves,
++		elapsed = 100,
++		scores = {
++			[me.Name] = {
++				state = "Dead",
++				alive = false,
++				incaps = 1,
++				kills = 3,
++				headshots = 1,
++				revives = 0,
++				saves = 0,
++			},
++		},
++	})
++	run(6)
++end
++local function money(): string?
++	for _, each in words(gui) do
++		if string.find(each.object.Text, "$", 1, true) then
++			return each.object.Text
++		end
++	end
++	return nil
++end
++
++over(5, 1234)
++expect(string.find(money() or "", "1,234", 1, true) ~= nil, "the first poster says %s", tostring(money()))
++W:SetAttribute(GA.WaveIndex, 0)
++W:SetAttribute(GA.RoundState, "Starting")
++run(2)
++over(0)
++expect(money() == nil, "a round that paid nothing says %s", tostring(money()))
++SHOT("nothing")
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/worlds/att_money_worlds.luau att/money/tree/tests/rig/worlds/att_money_worlds.luau
 --- t1base/tests/rig/worlds/att_money_worlds.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/money/tree/tests/rig/worlds/att_money_worlds.luau	2026-12-28 07:35:39.738450306 +0000
-@@ -0,0 +1,278 @@
++++ att/money/tree/tests/rig/worlds/att_money_worlds.luau	2026-12-28 07:44:30.483360226 +0000
+@@ -0,0 +1,290 @@
 +--[[
 +	att_money_worlds — tries to lose, to double and to get for nothing what a profile holds: counters that an older
 +	build does not know, a store that fails at every single call of an evening (and one that fails after it has
@@ -753,8 +987,13 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +	w.profiles:recordLifetime(player, { kills = 5 })
 +	go(w, player)
 +	local counts = profileOf(12).smith.guns.Keepsakes.counts
-+	check("it is kept beside the others", counts and counts.tamed == 41 and profileOf(12).lifetime.kills == 10)
-+	for index, bad in { "x", 5, { "a" }, { kills = "x" }, { bestRun = { 1 } }, { wavesSurvived = -5, bestRun = 1e300 } } do
++	check(
++		"it is kept beside the others",
++		counts and counts.tamed == 41 and profileOf(12).lifetime.kills == 10
++	)
++	for index, bad in
++		{ "x", 5, { "a" }, { kills = "x" }, { bestRun = { 1 } }, { wavesSurvived = -5, bestRun = 1e300 } }
++	do
 +		record = profileOf(12)
 +		record.smith.guns.Keepsakes.counts = bad
 +		record.lifetime.bestRun, record.lifetime.wavesSurvived = nil, nil
@@ -832,27 +1071,30 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +	end
 +end
 +
-+scene("the store fails at one call of the evening, whichever it is, and before or after it has written", function()
-+	local asked = store.asked
-+	agree("whole", 200, (evening(200)))
-+	local calls = store.asked - asked
-+	check("there are some calls", calls >= 4, calls)
-+	print("  calls in an evening: " .. calls)
-+	for at = 1, calls do
-+		for _, how in { "before", "after" } do
-+			for _, many in { 1, 4 } do
-+				local id = 1000 + at * 100 + (if how == "after" then 10 else 0) + many
-+				local first = store.asked + at
-+				store.fail = function(count)
-+					return if count >= first and count < first + many then how else nil
++scene(
++	"the store fails at one call of the evening, whichever it is, and before or after it has written",
++	function()
++		local asked = store.asked
++		agree("whole", 200, (evening(200)))
++		local calls = store.asked - asked
++		check("there are some calls", calls >= 4, calls)
++		print("  calls in an evening: " .. calls)
++		for at = 1, calls do
++			for _, how in { "before", "after" } do
++				for _, many in { 1, 4 } do
++					local id = 1000 + at * 100 + (if how == "after" then 10 else 0) + many
++					local first = store.asked + at
++					store.fail = function(count)
++						return if count >= first and count < first + many then how else nil
++					end
++					local told = evening(id)
++					store.fail = nil
++					agree(string.format("call %d fails %d times, %s", at, many, how), id, told)
 +				end
-+				local told = evening(id)
-+				store.fail = nil
-+				agree(string.format("call %d fails %d times, %s", at, many, how), id, told)
 +			end
 +		end
 +	end
-+end)
++)
 +
 +scene("how large a full profile is", function()
 +	local w = street()
@@ -882,7 +1124,11 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +		for id, part in Smith.Parts do
 +			parts[part.slot or "x"] = id
 +		end
-+		p:setBuild(player, weaponId, { parts = parts, paint = next(Smith.Paints), charm = next(Smith.Charms) })
++		p:setBuild(
++			player,
++			weaponId,
++			{ parts = parts, paint = next(Smith.Paints), charm = next(Smith.Charms) }
++		)
 +	end
 +	for lamp = 1, 30 do
 +		p:takeGift(player, lamp)

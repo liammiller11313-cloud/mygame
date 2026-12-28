@@ -1,0 +1,770 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/BadgeCard.lua att/hud/tree/src/client/UI/BadgeCard.lua
+--- t4base/src/client/UI/BadgeCard.lua	2026-12-28 07:34:51.000000000 +0000
++++ att/hud/tree/src/client/UI/BadgeCard.lua	2026-12-28 07:48:06.933504282 +0000
+@@ -53,6 +53,7 @@
+ local LobbyClock = require(script.Parent.LobbyClock)
+ local ScaleLayer = require(script.Parent.ScaleLayer)
+ local Stage = require(script.Parent.Stage)
++local TopStack = require(script.Parent.TopStack)
+ local TouchLayout = require(script.Parent.TouchLayout)
+ local UiMotion = require(script.Parent.UiMotion)
+ local UiSound = require(script.Parent.UiSound)
+@@ -411,8 +412,15 @@
+ 	elseif not screen.short then
+ 		return true
+ 	end
+-	local tall = measure(id, PHONE, room, true).tall
+-	return phoneTop(screen, tall) + tall <= TouchLayout.columnFloor() - CLEAR
++	local shape = measure(id, PHONE, room, true)
++	local top = phoneTop(screen, shape.tall)
++	--[[ And not over what hangs under the clock, which reaches down past its top there: a boss's bar and the count of
++	     what the radio asked for are read in the fight, and the badge has time. ]]
++	local x = LAYOUT.ScreenMargin - screen.width / 2
++	if TopStack.covers(x, top - CLEAR, x + shape.wide, top + shape.tall) then
++		return false
++	end
++	return top + shape.tall <= TouchLayout.columnFloor() - CLEAR
+ end
+ 
+ -- Where a card may stand at this moment, or nil.
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/BoardsController.lua att/hud/tree/src/client/UI/BoardsController.lua
+--- t4base/src/client/UI/BoardsController.lua	2026-12-28 07:34:51.000000000 +0000
++++ att/hud/tree/src/client/UI/BoardsController.lua	2026-12-28 07:45:44.545504290 +0000
+@@ -320,6 +320,13 @@
+ local CHIP_WIDTH, CHIP_HEIGHT = 62, 30
+ -- The papers a team has read are a tile at the slots' left end, or on that end where there is no room beside it.
+ local TILE = 62
++-- Whether a paper's name stands beside that tile at the moment, on the line the count has there.
++local function paperNamed(): boolean
++	local papers = (player:FindFirstChild("PlayerGui") :: any):FindFirstChild("FL_Notes")
++	local name = if papers and papers.Enabled then papers:FindFirstChild("Say", true) else nil
++	return name ~= nil and name.TextTransparency < 1
++end
++
+ local WOOD, WOOD_DARK = Color3.fromRGB(176, 132, 84), Color3.fromRGB(134, 98, 60)
+ 
+ local function buildChip()
+@@ -371,8 +378,21 @@
+ 		return
+ 	end
+ 	local left = hud:getHotbarLeft()
+-	if left ~= state.left then
++	--[[ Beside the slots, on their line. Over them, where it was, is the line of the captions on a phone and a
++	     tablet, and the radio talks in just the break in which boards are carried. ]]
++	local papers = Registry.find("NotesController")
++	local out = left + LAYOUT.ItemSlotGap + 6
++	if papers and papers:count() > 0 then
++		out += TILE + LAYOUT.ItemSlotGap + 6
++	end
++	local screen = TouchLayout.now()
++	if screen.width - out - CHIP_WIDTH >= math.max(screen.stickRight, LAYOUT.ScreenMargin) + LAYOUT.ElementGap then
++		state.left = -1
++		chip.Visible = not paperNamed()
++		chip.Position = UDim2.new(1, -out - CHIP_WIDTH, 1, -LAYOUT.ScreenMargin)
++	elseif left ~= state.left then
+ 		state.left = left
++		chip.Visible = true
+ 		local beside = TouchLayout.now().width - left - LAYOUT.ItemSlotGap - 6 - TILE >= LAYOUT.ScreenMargin
+ 		chip.Position = UDim2.new(
+ 			1,
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/HudController.lua att/hud/tree/src/client/UI/HudController.lua
+--- t4base/src/client/UI/HudController.lua	2026-12-28 07:34:51.000000000 +0000
++++ att/hud/tree/src/client/UI/HudController.lua	2026-12-28 07:48:06.913602522 +0000
+@@ -406,7 +406,7 @@
+ } =
+ 	{}
+ local objective: { frame: Frame, label: TextLabel, bar: Frame, fill: Frame }
+-local notice: { label: TextLabel, bounds: UITextSizeConstraint, until_: number }
++local notice: { label: TextLabel, bounds: UITextSizeConstraint, until_: number, held: boolean? }
+ local earnLabels: { { label: TextLabel, until_: number, amount: number } } = {}
+ local earnCursor = 0
+ local wallet: { label: TextLabel, litUntil: number }? = nil
+@@ -1817,7 +1817,7 @@
+ 	notice.label.TextColor3 = color
+ 	notice.label.TextTransparency = 0
+ 	notice.label.TextStrokeTransparency = 0.4
+-	notice.label.Visible = true
++	notice.label.Visible = notice.held ~= true
+ 	notice.until_ = os.clock() + NOTICE_SECONDS
+ 	placeNotice()
+ end
+@@ -2232,6 +2232,18 @@
+ 	stepWallet(now)
+ 
+ 	if notice.until_ > 0 then
++		--[[ On a phone WAVE 6 CLEARED and a wave's poster stand in the strip, and a notice was printed through them. It
++		     waits the two seconds they last, and is up for its whole time then. ]]
++		local waves = Registry.find("WaveController")
++		local held = TouchLayout.now().short and waves ~= nil and waves:getCardBand() ~= nil
++		if notice.held ~= held then
++			notice.held = held
++			notice.label.Visible = not held
++			placeNotice()
++		end
++		if held then
++			notice.until_ += dt
++		end
+ 		local remaining = notice.until_ - now
+ 		if remaining <= 0 then
+ 			notice.until_ = 0
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/LessonController.lua att/hud/tree/src/client/UI/LessonController.lua
+--- t4base/src/client/UI/LessonController.lua	2026-12-28 07:34:51.000000000 +0000
++++ att/hud/tree/src/client/UI/LessonController.lua	2026-12-28 07:48:06.937568698 +0000
+@@ -72,6 +72,7 @@
+ local ScaleLayer = require(script.Parent.ScaleLayer)
+ local Stage = require(script.Parent.Stage)
+ local TipLine = require(script.Parent.TipLine)
++local TopStack = require(script.Parent.TopStack)
+ local TouchLayout = require(script.Parent.TouchLayout)
+ local UiMotion = require(script.Parent.UiMotion)
+ local UiSound = require(script.Parent.UiSound)
+@@ -845,6 +846,12 @@
+ 			local under = top + (ask("VaultController", "getTrackerHeight") or 0) + LAYOUT.ElementGap
+ 			top = if under + tall <= TouchLayout.columnFloor() - LAYOUT.ElementGap then under else top
+ 		end
++		-- A boss's bar ends a few px under its top: it stands lower then, as far as the health bars let it.
++		local from = left - screen.width / 2
++		if TopStack.covers(from, top - 4, from + wide, top + tall) then
++			local lowest = TouchLayout.columnFloor() - LAYOUT.ElementGap - tall
++			top = math.max(top, math.min(TopStack.bottom() + LAYOUT.ElementGap, lowest))
++		end
+ 	else
+ 		left = math.max(math.min((screen.width - wide) / 2, right - wide), left)
+ 		top = TouchLayout.loadout(screen, 3, 0, 0).top + LAYOUT.ElementGap
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/WaveFx.lua att/hud/tree/src/client/UI/WaveFx.lua
+--- t4base/src/client/UI/WaveFx.lua	2026-12-28 07:34:51.000000000 +0000
++++ att/hud/tree/src/client/UI/WaveFx.lua	2026-12-28 07:48:24.021536542 +0000
+@@ -139,6 +139,7 @@
+ local Stage = require(script.Parent.Stage)
+ local TitleFlicker = require(script.Parent.TitleFlicker)
+ local TopStack = require(script.Parent.TopStack)
++local TouchLayout = require(script.Parent.TouchLayout)
+ local UiMotion = require(script.Parent.UiMotion)
+ local UiSound = require(script.Parent.UiSound)
+ local WaveTubes = require(script.Parent.WaveTubes)
+@@ -1165,6 +1166,12 @@
+ 	card.folded = false
+ 
+ 	p.title.Text = string.upper(title)
++	-- The longest of them ran under the pad's first button on a phone.
++	local screen = TouchLayout.now()
++	local _, _, half = TouchLayout.stripFloor(screen)
++	p.title.Size = if screen.short and screen.touch
++		then UDim2.fromOffset(half * 2, TITLE_HEIGHT)
++		else UDim2.new(1, -LAYOUT.ScreenMargin * 2, 0, TITLE_HEIGHT)
+ 	p.title.TextColor3 = if boss then COLOR.Danger else COLOR.TextPrimary
+ 	p.title.TextTransparency = 1
+ 	local line = string.upper(subtitle)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_hud_eyes.luau att/hud/tree/tests/rig/scenes/att_hud_eyes.luau
+--- t4base/tests/rig/scenes/att_hud_eyes.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/hud/tree/tests/rig/scenes/att_hud_eyes.luau	2026-12-28 07:40:35.537467900 +0000
+@@ -0,0 +1,324 @@
++--[[
++	att_hud_eyes — what the att_hud_ scenes look with: where every word on the screen stands, and what lies on what. A
++	scene takes it with E2 = loadchunk(readfile(CFG.here .. "/att_hud_eyes.luau"), "=eyes")(). Run by itself it only
++	says that it loads.
++]]
++
++local eyes = {}
++
++local W = game:GetService("Workspace")
++local GA = Attributes.Game
++
++local function plain(text: string): string
++	return (string.gsub(string.gsub(text, "<[^>]+>", ""), "%s+", " "))
++end
++eyes.plain = plain
++
++-- How far one can see through what a piece stands in: a CanvasGroup fades all of it.
++local function veil(object): number
++	local at, left = object.Parent, 1
++	while at and at:IsA("GuiObject") do
++		if at.ClassName == "CanvasGroup" then
++			left *= 1 - at.GroupTransparency
++		end
++		at = at.Parent
++	end
++	return 1 - left
++end
++
++-- The letters of a label and not its box: { x1, y1, x2, y2 } in points of the glass.
++local function letters(each): { number }
++	local box, set = each.item.box, each.set
++	if not set or each.item.turn then
++		return each.rect
++	end
++	local ax, ay = each.object.TextXAlignment.Name, each.object.TextYAlignment.Name
++	local wide, high = math.min(set.width, box.inW), set.height
++	local x = box.inX + (box.inW - wide) * (if ax == "Left" then 0 elseif ax == "Right" then 1 else 0.5)
++	local y = box.inY + (box.inH - high) * (if ay == "Top" then 0 elseif ay == "Bottom" then 1 else 0.5)
++	x, y = ui.glass(x, y)
++	-- A line has air over and under its letters.
++	return { x, y + high * 0.12, x + wide, y + high * 0.88 }
++end
++
++--[[ Every word there is, the lowest screen first: { screen, object, text, rect, order }. ]]
++function eyes.all(skip): { any }
++	local out = {}
++	for _, screen in playerGui:GetChildren() do
++		if screen:IsA("ScreenGui") and screen.Enabled and not (skip and skip[screen.Name]) then
++			for _, each in words(screen) do
++				local text = plain(each.object.Text)
++				if
++					text ~= ""
++					and text ~= " "
++					and each.rect
++					and each.object.TextTransparency < 0.6
++					and veil(each.object) < 0.6
++				then
++					table.insert(out, {
++						screen = screen.Name,
++						order = screen.DisplayOrder,
++						object = each.object,
++						text = text,
++						rect = letters(each),
++					})
++				end
++			end
++		end
++	end
++	return out
++end
++
++local function meet(a, b): (number, number)
++	return math.min(a[3], b[3]) - math.max(a[1], b[1]), math.min(a[4], b[4]) - math.max(a[2], b[2])
++end
++eyes.meet = meet
++
++-- Plates: pieces one cannot see through, with what they cover.
++local function plates()
++	local out = {}
++	for _, screen in playerGui:GetChildren() do
++		-- The dark round the edges of the glass covers nothing one reads.
++		local dim = string.find(screen.Name, "Dread") or string.find(screen.Name, "Vignette")
++		if screen:IsA("ScreenGui") and screen.Enabled and not dim then
++			for index, item in pieces(screen) do
++				local object = item.object
++				local rect = seen(item)
++				if
++					rect
++					and (rect[3] - rect[1]) < DEVICE.w * 0.9
++					and object.BackgroundTransparency < 0.6
++					and veil(object) < 0.6
++					and (rect[3] - rect[1]) > 12
++					and (rect[4] - rect[2]) > 8
++				then
++					table.insert(
++						out,
++						{ screen = screen.Name, order = screen.DisplayOrder, object = object, rect = rect, index = index }
++					)
++				end
++			end
++		end
++	end
++	return out
++end
++eyes.plates = plates
++
++--[[ What a round needs clear: the buttons under the thumbs, the crosshair. ]]
++function eyes.needs(): { any }
++	local out = {}
++	if DEVICE.touch then
++		for _, name in { "FL_Touch" } do
++			local pad = playerGui:FindFirstChild(name)
++			if pad and pad.Enabled then
++				for _, each in buttons(pad) do
++					-- What a thumb may miss a button by is clear and has whatever lies there anyway.
++					if each.object.Name == "Reach" then
++						continue
++					end
++					table.insert(out, { name = each.object.Name, rect = each.rect, object = each.object, screen = name })
++				end
++			end
++		end
++	end
++	local x, y = DEVICE.w / 2, DEVICE.h / 2
++	table.insert(out, { name = "the crosshair", rect = { x - 16, y - 16, x + 16, y + 16 } })
++	return out
++end
++
++local function at(rect): string
++	return string.format("%.0f,%.0f-%.0f,%.0f", rect[1], rect[2], rect[3], rect[4])
++end
++eyes.at = at
++
++--[[ What lies on what: a list of lines. `allow` is a list of patterns that are meant to be. ]]
++function eyes.faults(allow: any?): { string }
++	local out = {}
++	local function say(format, ...)
++		local line = string.format(format, ...)
++		for _, pattern in allow or {} do
++			if string.find(line, pattern) then
++				return
++			end
++		end
++		table.insert(out, line)
++	end
++	local all = eyes.all()
++	for i = 1, #all do
++		for j = i + 1, #all do
++			local a, b = all[i], all[j]
++			local wide, high = meet(a.rect, b.rect)
++			-- Two copies of one word are its edge or its glow.
++			if wide > 2 and high > 2 and not (a.text == b.text and a.screen == b.screen) then
++				say(
++					"WORDS %s '%s' (%s) and %s '%s' (%s)",
++					a.screen,
++					a.text,
++					at(a.rect),
++					b.screen,
++					b.text,
++					at(b.rect)
++				)
++			end
++		end
++	end
++	for _, need in eyes.needs() do
++		for _, each in all do
++			if not (need.object and (each.object:IsDescendantOf(need.object) or each.object == need.object)) then
++				local wide, high = meet(need.rect, each.rect)
++				if wide > 2 and high > 2 and each.screen ~= "FL_Touch" then
++					say("OVER %s: %s '%s' (%s)", need.name, each.screen, each.text, at(each.rect))
++				end
++			end
++		end
++	end
++	for _, plate in plates() do
++		for _, each in all do
++			if plate.screen ~= each.screen and plate.order >= each.order then
++				local wide, high = meet(plate.rect, each.rect)
++				if wide > 3 and high > 3 then
++					say(
++						"PLATE %s %s (%s) covers %s '%s' (%s)",
++						plate.screen,
++						plate.object.Name,
++						at(plate.rect),
++						each.screen,
++						each.text,
++						at(each.rect)
++					)
++				end
++			end
++		end
++		for _, need in eyes.needs() do
++			if plate.screen ~= "FL_Touch" then
++				local wide, high = meet(plate.rect, need.rect)
++				if wide > 3 and high > 3 then
++					say("PLATE %s %s (%s) over %s", plate.screen, plate.object.Name, at(plate.rect), need.name)
++				end
++			end
++		end
++	end
++	return out
++end
++
++function eyes.list(tag: string)
++	for _, each in eyes.all() do
++		print(string.format("  [%s] %-18s %-20s '%s'", tag, each.screen, at(each.rect), string.sub(each.text, 1, 90)))
++	end
++end
++
++function eyes.find(what: string): any
++	for _, each in eyes.all() do
++		if string.find(string.upper(each.text), string.upper(what), 1, true) then
++			return each
++		end
++	end
++	return nil
++end
++
++--[[ Nobody puts the camera back here as Roblox's own script does, and what the game lays on it adds up. ]]
++eyes.view = nil :: any
++function eyes.hold(seconds: number, each: any?)
++	for _ = 1, math.ceil(seconds * 10) do
++		W.CurrentCamera.CFrame = eyes.view or W.CurrentCamera.CFrame
++		run(0.1)
++		if each then
++			each()
++		end
++	end
++end
++function eyes.look(from, to)
++	eyes.view = CFrame.lookAt(from, to)
++	W.CurrentCamera.CFrame = eyes.view
++end
++
++-- A picture and what is wrong with it.
++function eyes.shot(tag: string, allow: any?): number
++	SHOT(tag)
++	local faults = eyes.faults(allow)
++	for _, line in faults do
++		if CFG.extra.look then
++			print(string.format("  <%s> %s", tag, line))
++		else
++			expect(false, "%s: %s", tag, line)
++		end
++	end
++	return #faults
++end
++
++-- ── what the server says ────────────────────────────────────────────────────
++
++function eyes.now(): number
++	return W:GetServerTimeNow()
++end
++
++local goal
++function eyes.job(id: string, name: string, noun: string, target: number, count: number, seconds: number, where: any)
++	local tags = game:GetService("CollectionService")
++	if not goal then
++		goal = P.part("Goal", V(12, 6, 12), CFrame.new(where), W)
++		goal.Transparency, goal.CanQuery, goal.CanCollide = 1, false, false
++	end
++	goal.CFrame = CFrame.new(where)
++	tags:AddTag(goal, Attributes.JobGoalTag)
++	W:SetAttribute(GA.JobName, name)
++	W:SetAttribute(GA.JobNoun, noun)
++	W:SetAttribute(GA.JobTarget, target)
++	W:SetAttribute(GA.JobCount, count)
++	W:SetAttribute(GA.JobEndsAt, eyes.now() + seconds)
++	W:SetAttribute(GA.JobId, id)
++	return goal
++end
++function eyes.jobOver()
++	W:SetAttribute(GA.JobId, "")
++	if goal then
++		game:GetService("CollectionService"):RemoveTag(goal, Attributes.JobGoalTag)
++	end
++end
++
++function eyes.boss(kind: string, share: number, at: any)
++	local model = newInstance("Model", kind, nil)
++	local root = P.part("HumanoidRootPart", V(4, 6, 3), CFrame.new(at), model)
++	model.PrimaryPart = root
++	model:SetAttribute(Attributes.Infected.Kind, kind)
++	model:SetAttribute(Attributes.Infected.MaxHealth, 6000)
++	model:SetAttribute(Attributes.Infected.Health, 6000 * share)
++	local folder = W:FindFirstChild("Infected") or newInstance("Folder", "Infected", W)
++	model.Parent = folder
++	game:GetService("CollectionService"):AddTag(model, Attributes.InfectedTag or "FL_Infected")
++	return model
++end
++
++function eyes.fall(killer: string?, deaths: number?)
++	if killer then
++		hear("KillFeed", { killer = killer, victim = me.Name, weaponId = "", headshot = false })
++	end
++	me:SetAttribute(PA.Deaths, deaths or 1)
++	me:SetAttribute(PA.Health, 0)
++	me:SetAttribute(PA.State, "Dead")
++	me.Character:FindFirstChildOfClass("Humanoid").Health = 0
++end
++function eyes.rise()
++	me:SetAttribute(PA.Eliminated, false)
++	me.Character:FindFirstChildOfClass("Humanoid").Health = 100
++	me:SetAttribute(PA.Health, 82)
++	me:SetAttribute(PA.State, "Healthy")
++end
++function eyes.wave(index: number, seconds: number?)
++	local Modes = require(moduleAt("shared/Config/GameModeConfig"))
++	local Classic = require(moduleAt("shared/Config/ClassicConfig"))
++	local row, part = Modes.getWave(index), Classic.Stages.List[Classic.stageOf(index)]
++	W:SetAttribute(GA.WaveIndex, index)
++	W:SetAttribute(GA.WavePhase, "Active")
++	W:SetAttribute(GA.WaveEndsAt, eyes.now() + (seconds or 50))
++	hear("WaveChanged", {
++		index = index,
++		name = row.name,
++		announcement = row.announcement,
++		isBreather = false,
++		endsAt = eyes.now() + (seconds or 50),
++		stage = if part.from == index then part.name else nil,
++	})
++end
++
++return eyes
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_hud_together.luau att/hud/tree/tests/rig/scenes/att_hud_together.luau
+--- t4base/tests/rig/scenes/att_hud_together.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/hud/tree/tests/rig/scenes/att_hud_together.luau	2026-12-28 07:46:12.167366271 +0000
+@@ -0,0 +1,281 @@
++--[[
++	att_hud_together — what a round of Classic can put on the screen in one second, from many parts at once: a job with a
++	boss while the radio talks and a friend falls, a badge as the part of the round changes, the dark with boards asked
++	for, the last wave with all of it, a death under a tip. No word lies on another, on a button or on the crosshair.
++]]
++
++local eyes = loadchunk(readfile(CFG.here .. "/att_hud_eyes.luau"), "=eyes")()
++local only = CFG.extra.only
++menu(CFG.extra.new and { rounds = 0 } or nil)
++guns()
++round({ wave = 3, throwable = "Molotov", health = "Medkit", pills = "PainPills" })
++
++local W = game:GetService("Workspace")
++local tags = game:GetService("CollectionService")
++local GA = Attributes.Game
++local root = me.Character.HumanoidRootPart
++local eye = root.Position + V(0, 1.5, 0)
++W:SetAttribute(GA.Mode, "Classic")
++W:SetAttribute(GA.Stage, 1)
++local mates = {}
++for _, each in game:GetService("Players"):GetPlayers() do
++	if each ~= me then
++		table.insert(mates, each)
++	end
++end
++eyes.look(eye, eye + V(0, 0, -80))
++eyes.hold(1)
++
++local function part(name: string, fn: () -> ())
++	if only and not string.find("," .. only .. ",", "," .. name .. ",", 1, true) then
++		return
++	end
++	print("== " .. name)
++	fn()
++end
++local function kills(count: number)
++	for _ = 1, count do
++		hear("HitConfirmed", {
++			region = "Torso",
++			damage = 40,
++			killed = true,
++			isHeadshot = false,
++			position = V(0, 3, -30),
++			damageType = "Bullet",
++			isBoss = false,
++			kind = "Common",
++		})
++		eyes.hold(0.1)
++	end
++end
++local function shot(tag: string)
++	if CFG.extra.list then
++		eyes.list(tag)
++	end
++	eyes.shot(tag)
++end
++
++part("plain", function()
++	eyes.hold(2)
++	shot("plain")
++end)
++
++-- A job runs, a boss comes, the radio talks, a friend falls, and a run is on.
++part("jobboss", function()
++	eyes.job("Signal", "SIGNAL", "SECONDS", 20, 7, 40, root.Position + V(20, 0, -60))
++	eyes.hold(1)
++	local tank = eyes.boss("Tank", 1, V(10, 3, -70))
++	hear("Subtitle", { speaker = "RADIO", text = "We can barely hear you. Stand at the antenna until the signal is through.", duration = 5 })
++	kills(12)
++	shot("jobboss1")
++	mates[1]:SetAttribute(PA.State, "Incapacitated")
++	mates[1]:SetAttribute(PA.Health, 0)
++	mates[1]:SetAttribute(PA.IncapLeft, 0.7)
++	W:SetAttribute(GA.JobCount, 10)
++	hear("Notice", { text = "NightOwl_77 FOUND THE GOLD M4A1", tone = "Good" })
++	eyes.hold(0.7)
++	shot("jobboss2")
++	W:SetAttribute(GA.JobEndsAt, eyes.now() + 7)
++	eyes.hold(1)
++	shot("jobboss3")
++	-- In the circle, with the friend beside: USE says REVIVE.
++	mates[1].Character:PivotTo(CFrame.new(root.Position + V(0, -1, -4)))
++	eyes.hold(0.8)
++	shot("jobboss4")
++	hear("InteractPromptChanged", { visible = true, verb = "REVIVE", subject = "NIGHTOWL_77", duration = 5, elapsed = 0, player = mates[1] })
++	eyes.hold(0.5)
++	shot("jobboss5")
++	hear("InteractPromptChanged", { visible = false })
++	eyes.rise()
++	mates[1]:SetAttribute(PA.State, "Healthy")
++	mates[1]:SetAttribute(PA.Health, 40)
++	mates[1].Character:PivotTo(CFrame.new(4, 3, -12))
++	eyes.jobOver()
++	tank:Destroy()
++	eyes.hold(6)
++	shot("jobboss_after")
++end)
++
++-- A badge is earned while the next part of the round begins, with a notice.
++part("badge", function()
++	hear("BadgeEarned", { ids = { "Lifeline" }, before = false })
++	eyes.wave(4)
++	W:SetAttribute(GA.Stage, 2)
++	for i = 1, 14 do
++		eyes.hold(0.5)
++		if i % 2 == 0 then
++			shot("badge" .. i)
++		end
++	end
++end)
++
++-- The power is out while boards are asked for, a tip is due and Wally's lesson too.
++part("dark", function()
++	W:SetAttribute(GA.WavePhase, "Active")
++	me:SetAttribute(PA.Boards, 2)
++	local station = P.part("Generator Station", V(5.2, 3.4, 3.2), CFrame.new(eye + V(0, -2, -5)), W)
++	tags:AddTag(station, Attributes.JobStationTag)
++	station:SetAttribute(Attributes.Work.Verb, "PULL")
++	station:SetAttribute(Attributes.Work.Subject, "THE GENERATOR CORD")
++	station:SetAttribute(Attributes.Work.Note, "TWO PEOPLE ARE FASTER")
++	eyes.job("Power", "POWER", "PULLS", 8, 0, 90, root.Position + V(0, 0, -5))
++	hear("Subtitle", { speaker = "RADIO", text = "You lost your lights. Get to the generator and pull the cord.", duration = 5 })
++	hear("Notice", { text = "NO BOARDS HERE: KEEP ONE OPEN", tone = "Warn", no = true })
++	eyes.hold(1)
++	shot("dark1")
++	me:SetAttribute(PA.ReviveProgress, 0.4)
++	hear("InteractPromptChanged", { visible = true, verb = "PULL", subject = "THE GENERATOR CORD", duration = 8, elapsed = 3 })
++	W:SetAttribute(GA.JobCount, 3)
++	eyes.hold(1)
++	shot("dark2")
++	hear("InteractPromptChanged", { visible = false, why = "Hit", verb = "PULL", subject = "THE GENERATOR CORD" })
++	me:SetAttribute(PA.ReviveProgress, 0)
++	eyes.hold(0.4)
++	shot("dark3")
++	eyes.jobOver()
++	station:Destroy()
++	me:SetAttribute(PA.Boards, 0)
++	eyes.hold(2)
++	shot("dark_after")
++end)
++
++-- The last wave: its card, a Tank, Last Light, a job's words, a badge, a friend down and somebody who calls.
++part("last", function()
++	eyes.wave(15, 34)
++	W:SetAttribute(GA.Stage, 6)
++	eyes.hold(1.2)
++	shot("last1")
++	local tank = eyes.boss("Tank", 0.6, V(10, 3, -70))
++	hear("BadgeEarned", { ids = { "BigGame" }, before = false })
++	eyes.hold(3)
++	mates[2]:SetAttribute(PA.State, "Incapacitated")
++	mates[2]:SetAttribute(PA.Health, 0)
++	hear("Subtitle", { speaker = "RADIO", text = "The flare is up. Get to the light before the bell.", duration = 5 })
++	eyes.hold(1)
++	shot("last2")
++	W:SetAttribute(GA.WaveEndsAt, eyes.now() + 9)
++	kills(6)
++	eyes.hold(0.5)
++	shot("last3")
++	W:SetAttribute(GA.WaveEndsAt, eyes.now() + 3)
++	eyes.hold(1)
++	shot("last4")
++	tank:Destroy()
++	mates[2]:SetAttribute(PA.State, "Healthy")
++	mates[2]:SetAttribute(PA.Health, 40)
++	eyes.wave(5)
++	eyes.hold(6)
++	shot("last_after")
++end)
++
++-- The break: the count, what is said, the bench, an orders card, a kill run that ends.
++part("break", function()
++	kills(26)
++	W:SetAttribute(GA.WavePhase, "Breather")
++	W:SetAttribute(GA.WaveEndsAt, eyes.now() + 9)
++	hear("WaveChanged", { index = 6, name = "", announcement = "", isBreather = true, endsAt = eyes.now() + 9 })
++	hear("Subtitle", { speaker = "", text = "Final stretch is over. +30 XP. This is the last one. Hold on.", duration = 3.2 })
++	hear("Notice", { text = "RESTOCKED", tone = "Good" })
++	eyes.hold(0.8)
++	shot("break1")
++	hear("BadgeEarned", { ids = { "LootRoom" }, before = false })
++	eyes.hold(3)
++	shot("break2")
++	eyes.hold(3)
++	shot("break3")
++	eyes.wave(7)
++	eyes.hold(4)
++end)
++
++-- A death under it all.
++part("death", function()
++	eyes.job("Nest", "NEST", "INFECTED", 6, 2, 60, root.Position + V(-30, 0, -60))
++	local tank = eyes.boss("Tank", 0.4, V(10, 3, -70))
++	eyes.hold(1)
++	hear("Subtitle", { speaker = "RADIO", text = "There is a nest close to you. Clear it before it wakes.", duration = 5 })
++	hear("BadgeEarned", { ids = { "Lifeline" }, before = false })
++	eyes.fall("Charger")
++	me:SetAttribute(PA.BackAt, 0)
++	for i = 1, 8 do
++		eyes.hold(1)
++		if i == 1 or i == 3 or i == 5 or i == 8 then
++			shot("death" .. i)
++		end
++	end
++	eyes.rise()
++	eyes.jobOver()
++	tank:Destroy()
++	eyes.hold(4)
++	shot("death_after")
++end)
++
++-- Down, held, hanging, with a job on and a boss there.
++part("down", function()
++	eyes.job("Nest", "NEST", "INFECTED", 6, 2, 9, root.Position + V(-30, 0, -60))
++	local tank = eyes.boss("Tank", 0.4, V(10, 3, -70))
++	hear("Subtitle", { speaker = "", text = "NightOwl_77: Somebody get that thing off me, I can't move!", duration = 5 })
++	for _, state in { "Incapacitated", "Pinned", "LedgeHanging" } do
++		me:SetAttribute(PA.State, state)
++		me:SetAttribute(PA.PinnedBy, if state == "Pinned" then "Hunter" else "")
++		me:SetAttribute(PA.IncapLeft, 0.8)
++		me:SetAttribute(PA.Health, if state == "Pinned" then 40 else 0)
++		eyes.hold(1)
++		shot("down_" .. state)
++		me:SetAttribute(PA.HelpedBy, mates[2].UserId)
++		me:SetAttribute(PA.HelpEndsAt, eyes.now() + 4)
++		me:SetAttribute(PA.ReviveProgress, 0.3)
++		eyes.hold(0.6)
++		shot("down_helped_" .. state)
++		me:SetAttribute(PA.HelpedBy, 0)
++		me:SetAttribute(PA.HelpEndsAt, 0)
++		me:SetAttribute(PA.ReviveProgress, 0)
++		W:SetAttribute(GA.JobEndsAt, eyes.now() + 9)
++	end
++	me:SetAttribute(PA.PinnedBy, "")
++	eyes.rise()
++	eyes.jobOver()
++	tank:Destroy()
++	eyes.hold(3)
++	shot("down_after")
++end)
++
++-- What comes while a card of the wave is up: on a phone both stand in the strip.
++part("notice", function()
++	eyes.wave(8)
++	eyes.hold(0.7)
++	hear("Notice", { text = "YOU BROUGHT DOWN THE TANK", tone = "Good" })
++	eyes.hold(0.6)
++	shot("notice_wave")
++	eyes.hold(1.2)
++	shot("notice_wave2")
++	eyes.hold(4)
++	W:SetAttribute(GA.WavePhase, "Breather")
++	W:SetAttribute(GA.WaveEndsAt, eyes.now() + 12)
++	hear("WaveChanged", { index = 8, name = "", announcement = "", isBreather = true, endsAt = eyes.now() + 12 })
++	eyes.hold(0.9)
++	hear("Notice", { text = "SIGNAL DONE · +$60 · +75 XP", tone = "Good" })
++	eyes.hold(0.5)
++	shot("notice_cleared")
++	eyes.hold(1.8)
++	shot("notice_cleared2")
++	eyes.hold(4)
++end)
++
++-- A badge and a tip on a phone, where a job's count and a boss's bar reach over them.
++part("left", function()
++	eyes.wave(6)
++	eyes.hold(4)
++	eyes.job("Nest", "NEST", "INFECTED", 6, 2, 60, root.Position + V(-30, 0, -60))
++	hear("BadgeEarned", { ids = { "LootRoom" }, before = false })
++	eyes.hold(1.8)
++	shot("left_badge")
++	W:SetAttribute(GA.JobEndsAt, eyes.now() + 10)
++	eyes.hold(1.5)
++	shot("left_badge2")
++	local tank = eyes.boss("Tank", 0.4, V(10, 3, -70))
++	eyes.hold(1)
++	shot("left_badge3")
++	eyes.jobOver()
++	tank:Destroy()
++	eyes.hold(8)
++end)

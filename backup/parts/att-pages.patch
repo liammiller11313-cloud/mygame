@@ -1,0 +1,910 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/FeedbackController.lua att/pages/tree/src/client/UI/FeedbackController.lua
+--- t4base/src/client/UI/FeedbackController.lua	2026-12-28 07:34:51.000000000 +0000
++++ att/pages/tree/src/client/UI/FeedbackController.lua	2026-12-28 07:49:11.077435907 +0000
+@@ -103,6 +103,8 @@
+ 	-- Finished rounds when they were first known, and the question that is due.
+ 	rounds = nil :: number?,
+ 	due = nil :: number?,
++	-- What a controller stood on as the page to write on opened.
++	before = nil :: any,
+ 	-- The face they pressed, and whether it has gone to the server.
+ 	face = nil :: number?,
+ 	given = false,
+@@ -388,6 +390,7 @@
+ 	gui.Enabled = true
+ 	state.dirty = true
+ 	if kind == "Write" and was ~= "Write" then
++		state.before = GuiService.SelectedObject
+ 		state.overMenu = menuIsOpen()
+ 		setSuppressed(not state.overMenu)
+ 		FreeCursor.take(restore)
+@@ -402,12 +405,17 @@
+ 	end
+ end
+ 
+--- A controller's highlight back to the menu, if it was on this.
+-local function handBack()
++-- A controller's highlight back to where it was, if it was on this. (`was` is what has just gone.)
++local function handBack(was: string)
+ 	local at = GuiService.SelectedObject
+ 	GamepadFocus.release(card:first())
+-	if menuIsOpen() then
+-		if state.kind == "Write" or state.paged then
++	local before = state.before
++	state.before = nil
++	if before and overPage() then
++		-- SETTINGS is still there, on the row that led here.
++		GamepadFocus.capture(before)
++	elseif menuIsOpen() then
++		if was == "Write" or state.paged then
+ 			ask("MainMenuController", "reassertSuppression")
+ 		elseif at and at:IsDescendantOf(gui) then
+ 			local _, play = ask("MainMenuController", "spot", "Play")
+@@ -431,15 +439,14 @@
+ 	if was == "Sent" then
+ 		state.face = nil
+ 	end
++	-- First gone, then given back: whether another page is up is asked of all of them, this one too.
++	state.kind = nil
+ 	if was == "Write" or state.paged then
+-		-- First gone, then given back: whether another page is up is asked of all of them, this one too.
+-		state.kind = nil
+ 		FreeCursor.giveBack(restore)
+ 		setSuppressed(false)
+-		state.kind = was
+ 	end
+-	handBack()
+-	state.kind, state.paged = nil, false
++	handBack(was)
++	state.paged = false
+ end
+ 
+ local function isPhone(): boolean
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/FeedbackPage.lua att/pages/tree/src/client/UI/FeedbackPage.lua
+--- t4base/src/client/UI/FeedbackPage.lua	2026-12-28 07:34:51.000000000 +0000
++++ att/pages/tree/src/client/UI/FeedbackPage.lua	2026-12-28 07:49:11.072154736 +0000
+@@ -13,6 +13,7 @@
+ ]]
+ 
+ local Players = game:GetService("Players")
++local GuiService = game:GetService("GuiService")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local RunService = game:GetService("RunService")
+ local UserInputService = game:GetService("UserInputService")
+@@ -83,6 +84,7 @@
+ 	silent = false,
+ 	most = SLIPS,
+ 	dirty = false,
++	from = nil :: any, -- what a controller stood on as it opened
+ }
+ 
+ local restore = {
+@@ -513,6 +515,7 @@
+ 	FreeCursor.take(restore)
+ 	UiSound.play(AudioConfig.UI.MenuPage)
+ 	go(0)
++	state.from = GuiService.SelectedObject
+ 	GamepadFocus.capture(before.holder)
+ end
+ 
+@@ -533,6 +536,12 @@
+ 	if ask("MainMenuController", "isOpen") == true then
+ 		ask("MainMenuController", "reassertSuppression")
+ 	end
++	-- A controller goes back to the row that led here.
++	local from = state.from
++	state.from = nil
++	if from and ask("SettingsController", "isOpen") == true then
++		GamepadFocus.capture(from)
++	end
+ 	UiSound.play(AudioConfig.UI.MenuBack)
+ end
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/MainMenuController.lua att/pages/tree/src/client/UI/MainMenuController.lua
+--- t4base/src/client/UI/MainMenuController.lua	2026-12-28 07:34:51.000000000 +0000
++++ att/pages/tree/src/client/UI/MainMenuController.lua	2026-12-28 07:49:11.069660213 +0000
+@@ -1683,6 +1683,12 @@
+ 	for _, entry in navEntries do
+ 		callController(entry.controller, "close")
+ 	end
++	-- And what SETTINGS had opened over itself. (Not the page at the ready gate, which is the round's own.)
++	local brief: any = Registry.find("BriefController")
++	if brief and brief:isHowTo() then
++		callController("BriefController", "close")
++	end
++	callController("FeedbackPage", "close")
+ end
+ 
+ --[[ The mode page, opened from outside. PlayController's QUICK PLAY hands the
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/Season/Lamp.lua att/pages/tree/src/client/UI/Season/Lamp.lua
+--- t4base/src/client/UI/Season/Lamp.lua	2026-12-28 07:34:51.000000000 +0000
++++ att/pages/tree/src/client/UI/Season/Lamp.lua	2026-12-28 07:41:17.553447242 +0000
+@@ -198,7 +198,7 @@
+ 			at += 1
+ 			local left = wide * (column + 0.5) / columns - paneWide * 0.5
+ 			local up = storey * (floor + 0.42)
+-			local pane = box(wall, "Window", PANE, left, up, paneWide, paneTall, 1)
++			local pane = box(wall, "Window", PANE, left, up, paneWide, paneTall)
+ 			local sill =
+ 				box(wall, "Sill", color:Lerp(WHITE, 0.09), left - 3, up + paneTall, paneWide + 6, 2.5)
+ 			local cross = color:Lerp(BLACK, 0.35)
+@@ -292,7 +292,7 @@
+ 		box(door, "Light", PANE, wide * 0.05, low * 0.1, wide * 0.14, low * 0.2)
+ 		box(door, "Knob", SHOP.Plate, wide * 0.18, low * 0.46, 3, 3, 2)
+ 		local other = if left < 0.4 then 0.52 else 0.12
+-		box(wall, "Window", PANE, wide * other, tall - low * 0.78, wide * 0.3, low * 0.4, 1)
++		box(wall, "Window", PANE, wide * other, tall - low * 0.78, wide * 0.3, low * 0.4)
+ 		box(wall, "Sill", color:Lerp(WHITE, 0.09), wide * other - 3, tall - low * 0.38, wide * 0.3 + 6, 2.5)
+ 	end
+ 	-- Darker toward the street, where no light from above gets to.
+@@ -407,69 +407,73 @@
+ 	local bulbY = snap(head + (if spec.compact then 15 else 20))
+ 	self.bulbX = bulbX
+ 
+-	local beam = Widgets.frame(place, "Beam", BLACK, 1)
+-	beam.Size = UDim2.fromScale(1, 1)
+-	beam.Visible = false
+-	self.beam = beam
+-	--[[ An offset is a whole number, and at any scale but 1 that leaves a line between two bands. So these are placed by
+-	     share of the whole height, which may be any number. ]]
+-	local function light(name: string, w: number, y: number, h: number, most: number, color: Color3?): Frame
+-		local frame = Widgets.frame(beam, name, color or LIGHT, 1)
+-		frame.Position = UDim2.new(0, bulbX - w * 0.5, y / spec.tall, 0)
+-		frame.Size = UDim2.new(0, w, h / spec.tall, 0)
+-		soft(frame)
+-		table.insert(self.glow, { frame, most })
+-		return frame
+-	end
+-	-- Round the bulb: the air is full of water.
+-	for ring = 1, 11 do
+-		local size = cell * (1.2 - ring * 0.1)
+-		local halo = box(beam, "Halo", LIGHT, bulbX - size * 0.5, bulbY + 3 - size * 0.5, size, size, 999)
+-		halo.BackgroundTransparency = 1
+-		table.insert(self.glow, { halo, 0.008 + ring * 0.0052 })
+-	end
+-	--[[ The cone: a wide one that is hardly there, and a narrow bright one in it. It stays off the neighbor's, so that
+-	     one sees every lamp's own. ]]
+-	local bands = if spec.compact then 10 else 14
+-	local from = bulbY
+-	for number = 1, bands do
+-		local share = number / bands
+-		local to = if number == bands then snap(spec.kerb) else snap(bulbY + (spec.kerb - bulbY) * share)
+-		light("Cone", cell * (0.26 + 1.12 * share), from, to - from, 0.5 - 0.24 * share ^ 0.7)
+-		if share > 0.1 then
+-			light("Core", cell * (0.1 + 0.62 * share), from, to - from, 0.2 - 0.09 * share)
++	--[[ Ninety pieces, and most lamps are out: they are made when the light first comes on, and not before. The post
++	     stands before them whenever that is. ]]
++	self.kindle = function()
++		local beam = Widgets.frame(place, "Beam", BLACK, 1)
++		beam.Size = UDim2.fromScale(1, 1)
++		self.beam = beam
++		--[[ An offset is a whole number, and at any scale but 1 that leaves a line between two bands. So these are placed by
++		     share of the whole height, which may be any number. ]]
++		local function light(name: string, w: number, y: number, h: number, most: number, color: Color3?): Frame
++			local frame = Widgets.frame(beam, name, color or LIGHT, 1)
++			frame.Position = UDim2.new(0, bulbX - w * 0.5, y / spec.tall, 0)
++			frame.Size = UDim2.new(0, w, h / spec.tall, 0)
++			soft(frame)
++			table.insert(self.glow, { frame, most })
++			return frame
+ 		end
+-		from = to
+-	end
+-	-- Where it falls on the pavement, and what the road gives back of it, in pieces.
+-	light("Pavement", cell * 1.5, snap(spec.ground), snap(spec.kerb) - snap(spec.ground), 0.5)
+-	light("Kerb", cell * 1.45, snap(spec.kerb), snap(3), 0.75, GLASS)
+-	local deep = spec.tall - spec.kerb
+-	-- All of it lies on a wet shine that has no gaps, or the pieces would be boards.
+-	local parts = 6
+-	from = snap(spec.kerb)
+-	for number = 1, parts do
+-		local to = snap(spec.kerb + deep * 0.8 * number / parts)
+-		light("Shine", cell * (1.3 - number * 0.11), from, to - from, 0.24 * (1 - (number - 1) / parts))
+-		from = to
+-	end
+-	local pieces = if spec.compact then 7 else 13
+-	local at = snap(spec.kerb) + snap(4)
+-	for number = 1, pieces do
+-		local share = number / pieces
+-		local high = snap(math.max(deep * 0.02, 3) * (0.6 + chance(index, number) * 0.7) + number * 0.75)
+-		local w = cell * (1.12 - 0.62 * share) * (0.6 + chance(index, number + 9) * 0.55)
+-		light("Wet", w, at, high, 0.42 * (1 - share) ^ 0.8 + 0.06)
+-		at += high + snap(1.5 + number * 0.4 + chance(index, number + 19) * 2.5)
++		-- Round the bulb: the air is full of water.
++		for ring = 1, 11 do
++			local size = cell * (1.2 - ring * 0.1)
++			local halo = box(beam, "Halo", LIGHT, bulbX - size * 0.5, bulbY + 3 - size * 0.5, size, size, 999)
++			halo.BackgroundTransparency = 1
++			table.insert(self.glow, { halo, 0.008 + ring * 0.0052 })
++		end
++		--[[ The cone: a wide one that is hardly there, and a narrow bright one in it. It stays off the neighbor's, so that
++		     one sees every lamp's own. ]]
++		local bands = if spec.compact then 10 else 14
++		local from = bulbY
++		for number = 1, bands do
++			local share = number / bands
++			local to = if number == bands then snap(spec.kerb) else snap(bulbY + (spec.kerb - bulbY) * share)
++			light("Cone", cell * (0.26 + 1.12 * share), from, to - from, 0.5 - 0.24 * share ^ 0.7)
++			if share > 0.1 then
++				light("Core", cell * (0.1 + 0.62 * share), from, to - from, 0.2 - 0.09 * share)
++			end
++			from = to
++		end
++		-- Where it falls on the pavement, and what the road gives back of it, in pieces.
++		light("Pavement", cell * 1.5, snap(spec.ground), snap(spec.kerb) - snap(spec.ground), 0.5)
++		light("Kerb", cell * 1.45, snap(spec.kerb), snap(3), 0.75, GLASS)
++		local deep = spec.tall - spec.kerb
++		-- All of it lies on a wet shine that has no gaps, or the pieces would be boards.
++		local parts = 6
++		from = snap(spec.kerb)
++		for number = 1, parts do
++			local to = snap(spec.kerb + deep * 0.8 * number / parts)
++			light("Shine", cell * (1.3 - number * 0.11), from, to - from, 0.24 * (1 - (number - 1) / parts))
++			from = to
++		end
++		local pieces = if spec.compact then 7 else 13
++		local at = snap(spec.kerb) + snap(4)
++		for number = 1, pieces do
++			local share = number / pieces
++			local high = snap(math.max(deep * 0.02, 3) * (0.6 + chance(index, number) * 0.7) + number * 0.75)
++			local w = cell * (1.12 - 0.62 * share) * (0.6 + chance(index, number + 9) * 0.55)
++			light("Wet", w, at, high, 0.42 * (1 - share) ^ 0.8 + 0.06)
++			at += high + snap(1.5 + number * 0.4 + chance(index, number + 19) * 2.5)
++		end
++		-- The bulb itself, in the road.
++		light("Glint", cell * 0.2, snap(spec.kerb) + snap(5), math.min(deep * 0.42, 90), 0.36, GLASS)
+ 	end
+-	-- The bulb itself, in the road.
+-	light("Glint", cell * 0.2, snap(spec.kerb) + snap(5), math.min(deep * 0.42, 90), 0.36, GLASS)
+ 
+ 	-- ── the post ──
+ 	local thick = if spec.compact then 5 else 7
+ 	local postX = cell * 0.1
+ 	local iron = Widgets.frame(place, "Post", BLACK, 1)
+ 	iron.Size = UDim2.fromScale(1, 1)
++	iron.ZIndex = 2
+ 	local function part(
+ 		name: string,
+ 		px: number,
+@@ -583,7 +587,12 @@
+ 		return
+ 	end
+ 	self.level = level
+-	self.beam.Visible = level > 0
++	if level > 0 and not self.beam then
++		self.kindle()
++	end
++	if self.beam then
++		self.beam.Visible = level > 0
++	end
+ 	if level > 0 then
+ 		for _, each in self.glow do
+ 			each[1].BackgroundTransparency = 1 - each[2] * level
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/src/client/UI/Season/Street.lua att/pages/tree/src/client/UI/Season/Street.lua
+--- t4base/src/client/UI/Season/Street.lua	2026-12-28 07:34:51.000000000 +0000
++++ att/pages/tree/src/client/UI/Season/Street.lua	2026-12-28 07:41:17.561448365 +0000
+@@ -8,7 +8,7 @@
+ 
+ 	── ONLY WHAT IS IN SIGHT ───────────────────────────────────────────────────
+ 	Thirty lamps are two thousand frames. One is made when it comes near for the first time, with two on each side of
+-	what can be seen, and is switched off again when it is far. A press is always for something that is there.
++	what can be seen, is switched off again when it is far, and taken down when it is farther. A press is always for something that is there.
+ 
+ 	── WHERE THINGS ARE ────────────────────────────────────────────────────────
+ 	All of it is given in the coordinates of the glass, whose corner is a little off the safe area's on a phone with a
+@@ -52,6 +52,8 @@
+ local COUNT = #SeasonConfig.Lamps
+ -- Two more on each side than can be seen.
+ local BESIDE = 2
++-- And this many more on each side stay as they are, switched off. What is farther away is taken down.
++local KEPT = 3
+ -- The lamps that go on one after the other when the page is opened; what was lit before those is lit already.
+ local STRIKES = 8
+ local STRIKE_GAP = 0.35
+@@ -461,7 +463,12 @@
+ 		end
+ 	end
+ 	for index, lamp in self.lamps do
+-		lamp:show(index >= first and index <= last)
++		if index < first - KEPT or index > last + KEPT then
++			lamp:destroy()
++			self.lamps[index] = nil
++		else
++			lamp:show(index >= first and index <= last)
++		end
+ 	end
+ 	for index in self.lamps do
+ 		link(self, index)
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_pages_deep.luau att/pages/tree/tests/rig/scenes/att_pages_deep.luau
+--- t4base/tests/rig/scenes/att_pages_deep.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/pages/tree/tests/rig/scenes/att_pages_deep.luau	2026-12-28 07:46:52.718720468 +0000
+@@ -0,0 +1,150 @@
++--[[
++	att_pages_deep — what is opened from another page and lies over it: out of SETTINGS (HOW TO PLAY, TELL SPACECASE201,
++	WHAT PLAYERS SAY, GOT A CODE?), out of THE STREET (GOT A CODE?) and off the menu's tape. Each is left the way back,
++	which leads to where one was, and each is up as a round begins, which takes all of it.
++
++	Run with boot=0; season=0 without a season.
++]]
++local X = CFG.extra
++local B = loadchunk(readfile(CFG.here .. "/street_base.luau"), "=street_base")()
++-- (The one who sees WHAT PLAYERS SAY.)
++local GameConfig = require(moduleAt("shared/Config/GameConfig"))
++me._p.UserId = GameConfig.Owners[1]
++boot()
++Registry, PA = require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
++local GA = require(moduleAt("shared/Net/Attributes")).Game
++local GuiService = game:GetService("GuiService")
++local FreeCursor = require(moduleAt("client/UI/FreeCursor"))
++local Covering = require(moduleAt("client/UI/Covering"))
++guns()
++B.begin()
++local Menu = B.menu
++local Input = Registry.find("InputController")
++local find = Registry.find
++
++local function row(name: string)
++	find("SettingsController"):open()
++	run(0.6)
++	tap(playerGui.FL_Settings:FindFirstChild("GAMEPLAY", true))
++	run(0.4)
++	local button = playerGui.FL_Settings:FindFirstChild(name, true)
++	if button then
++		tap(button)
++		run(1)
++	end
++	return button
++end
++
++local ROUTES = {
++	{ "HOW TO PLAY", "BriefController", "FL_Settings", function()
++		row("howToPlay")
++	end },
++	{ "TELL out of SETTINGS", "FeedbackController", "FL_Settings", function()
++		row("tellOwner")
++	end },
++	{ "WHAT PLAYERS SAY", "FeedbackPage", "FL_Settings", function()
++		row("playersSay")
++	end },
++	{ "TELL off the tape", "FeedbackController", "FL_MainMenu", function()
++		local tape = playerGui.FL_MainMenu:FindFirstChild("Tell", true)
++		if tape and shown(tape) then
++			tap(tape)
++		else
++			find("FeedbackController"):tell()
++		end
++		run(1)
++	end },
++}
++if X.season ~= "0" then
++	table.insert(ROUTES, { "CODES out of SETTINGS", "CodesController", "FL_MainMenu", function()
++		row("enterCode")
++	end })
++	table.insert(ROUTES, { "CODES over THE STREET", "CodesController", "FL_Season", function()
++		find("SeasonController"):open()
++		run(1)
++		tap(playerGui.FL_Season:FindFirstChild("Code", true))
++		run(1)
++	end })
++end
++
++local function back(name: string)
++	if DEVICE.pad then
++		pad(Enum.KeyCode.ButtonB)
++	elseif DEVICE.touch then
++		-- Its own word, wherever it is.
++		for _, screen in { "FL_Feedback", "FL_FeedbackPage", "FL_Brief", "FL_Codes_Panel" } do
++			local gui = playerGui:FindFirstChild(screen)
++			if gui and gui.Enabled then
++				for _, word in { "Close", "Leave", "Back" } do
++					local button = gui:FindFirstChild(word, true)
++					if button and shown(button) then
++						tap(button)
++						return
++					end
++				end
++			end
++		end
++		expect(false, "%s: nothing to press that closes it", name)
++	else
++		key(Enum.KeyCode.Backspace)
++	end
++end
++
++for _, route in ROUTES do
++	local name, controller, under, open = route[1], route[2], route[3], route[4]
++	open()
++	if expect(find(controller):isOpen(), "%s opens", name) then
++		if X.shots then
++			SHOT("deep_" .. string.gsub(name, "%W", ""))
++		end
++		back(name)
++		run(0.8)
++		expect(not find(controller):isOpen(), "%s closes", name)
++		expect(playerGui[under].Enabled, "%s: %s is under it", name, under)
++		if DEVICE.pad then
++			local at = GuiService.SelectedObject
++			expect(
++				at ~= nil and shown(at) and at:IsDescendantOf(playerGui[under]),
++				"%s, left: the controller stands on %s",
++				name,
++				pathOf(at)
++			)
++		end
++		expect(not Input:isEnabled() and FreeCursor.isHeld(), "%s, left: the menu still has the controls", name)
++	end
++	for _, each in { "SettingsController", "SeasonController", "FeedbackController", "FeedbackPage" } do
++		find(each):close()
++	end
++	run(0.6)
++
++	open()
++	expect(find(controller):isOpen(), "%s opens again", name)
++	me:SetAttribute(PA.LeftMatch, false)
++	workspace:SetAttribute(GA.RoundState, "Starting")
++	me:SetAttribute(PA.State, "Healthy")
++	run(0.5)
++	round({ mates = 0 })
++	run(1.5)
++	expect(not Menu:isOpen(), "%s: the round has begun", name)
++	expect(not find(controller):isOpen(), "%s lies over the round that has begun", name)
++	expect(not Covering.anyOpen(), "%s: something lies over the round", name)
++	expect(Input:isEnabled() and not FreeCursor.isHeld(), "%s: the round has its controls", name)
++	if DEVICE.pad then
++		expect(GuiService.SelectedObject == nil, "%s, round: the controller stands on %s", name, pathOf(GuiService.SelectedObject))
++	end
++	if X.shots then
++		SHOT("round_" .. string.gsub(name, "%W", ""))
++	end
++	-- (Whatever is still there, for the next.)
++	if find(controller):isOpen() then
++		find(controller):close()
++	end
++	workspace:SetAttribute(GA.RoundState, "Lobby")
++	workspace:SetAttribute(GA.WavePhase, "")
++	me:SetAttribute(PA.State, "Spectating")
++	run(0.5)
++	if not Menu:isOpen() then
++		Menu:open()
++	end
++	run(2)
++end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_pages_ways.luau att/pages/tree/tests/rig/scenes/att_pages_ways.luau
+--- t4base/tests/rig/scenes/att_pages_ways.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/pages/tree/tests/rig/scenes/att_pages_ways.luau	2026-12-28 07:49:11.177447207 +0000
+@@ -0,0 +1,317 @@
++--[[
++	att_pages_ways — every page of the menu, and every way out of it: its own button, B or BACKSPACE, a round that
++	begins, a vote that begins behind it, twice in one moment, and one page over the other. After each the menu has to
++	be as it was: nothing left up, a controller on something that can be pressed, the controls where they belong.
++
++	Run with boot=0. season=0 for the menu with CODES in its row. only=Shop,Ranks for some; pairs=1 for one over the other;
++	bare=1 without a profile from the server, ever.
++]]
++local X = CFG.extra
++local B = loadchunk(readfile(CFG.here .. "/street_base.luau"), "=street_base")()
++boot()
++Registry, PA = require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
++local GA = require(moduleAt("shared/Net/Attributes")).Game
++local GuiService = game:GetService("GuiService")
++guns()
++
++local Menu
++if X.bare then
++	-- Nothing of it ever comes: the store does not answer.
++	Menu = Registry.find("MainMenuController")
++	hear("SettingsLoaded", {})
++	run(3)
++	if DEVICE.pad then
++		key(Enum.KeyCode.ButtonA)
++	else
++		local w, h = ui.viewport()
++		input.down(w / 2, h / 2)
++		run(0.07)
++		input.up()
++	end
++	for _ = 1, 100 do
++		if Menu:page() == "Root" then
++			break
++		end
++		run(0.2)
++	end
++	run(1.5)
++	expect(Menu:page() == "Root", "the menu stands without a profile")
++	if X.shots then
++		SHOT("bare_menu")
++	end
++else
++	B.begin()
++	Menu = B.menu
++end
++
++local PAGES = {
++	{ "Shop", "ShopController" },
++	{ "Inventory", "InventoryController" },
++	{ "Gunsmith", "GunsmithController", wait = 2 },
++	{ "Abilities", "AbilityPanelController" },
++	{ "Career", "CareerController" },
++	{ "Ranks", "LeaderboardController" },
++	{ if X.season == "0" then "Codes" else "Season", if X.season == "0" then "CodesController" else "SeasonController" },
++	{ "Settings", "SettingsController" },
++	{ "People", "PlayerListController", row = false },
++	{ "Play", "PlayController", row = false },
++	{ "HowTo", "BriefController", row = false, open = "openHowTo" },
++	{ "Feedback", "FeedbackController", row = false, open = "tell" },
++}
++
++-- (The kits' own editor is a page of the menu only without INVENTORY, whose KITS leads to it otherwise.)
++if not require(moduleAt("shared/Config/InventoryConfig")).Enabled then
++	PAGES[2] = { "Loadouts", "LoadoutController" }
++end
++
++local function up(): { [string]: boolean }
++	local out = {}
++	for _, gui in playerGui:GetChildren() do
++		if gui:IsA("ScreenGui") and gui.Enabled then
++			out[gui.Name] = true
++		end
++	end
++	return out
++end
++local function open(name: string): boolean
++	return Registry.find(name):isOpen() == true
++end
++local FreeCursor = require(moduleAt("client/UI/FreeCursor"))
++local Covering = require(moduleAt("client/UI/Covering"))
++local Input = Registry.find("InputController")
++
++local ground = up()
++-- What comes and goes by itself on the menu.
++local OWN = { FL_Subtitle = true, FL_Subtitles = true, FL_InventoryNote = true, FL_Award = true, FL_BadgeCard = true, FL_Spectate = true }
++
++local function clean(what: string)
++	run(0.8)
++	for _, row in PAGES do
++		expect(not open(row[2]), "%s: %s is still open", what, row[1])
++	end
++	local is = up()
++	for name in is do
++		expect(ground[name] or OWN[name], "%s: %s stays behind", what, name)
++	end
++	for name in ground do
++		expect(is[name] or OWN[name], "%s: %s has not come back", what, name)
++	end
++	expect(Menu:isOpen(), "%s: the menu is there", what)
++	expect(not Input:isEnabled(), "%s: the controls of a round are off in the menu", what)
++	expect(FreeCursor.isHeld(), "%s: the cursor is free", what)
++	if DEVICE.pad then
++		local at = GuiService.SelectedObject
++		expect(
++			at ~= nil and shown(at) and at:IsDescendantOf(playerGui.FL_MainMenu),
++			"%s: the controller stands on %s",
++			what,
++			pathOf(at)
++		)
++	end
++	run(0.1)
++end
++
++local function wayOut(row): any
++	local page = Registry.find(row[2])
++	if page.spot then
++		local ok, _, button = pcall(page.spot, page, "Close")
++		if ok and button then
++			return button
++		end
++	end
++	for _, gui in playerGui:GetChildren() do
++		if gui:IsA("ScreenGui") and gui.Enabled and not ground[gui.Name] then
++			for _, name in { "Close", "Leave", "Back", "X", "Done", "NoThanks" } do
++				local button = gui:FindFirstChild(name, true)
++				if button and button:IsA("GuiButton") and shown(button) then
++					return button
++				end
++			end
++		end
++	end
++	return nil
++end
++local function call(row)
++	local page = Registry.find(row[2])
++	page[row.open or "open"](page)
++end
++local function onPad(row, what: string)
++	if DEVICE.pad then
++		local at = GuiService.SelectedObject
++		expect(
++			at ~= nil and shown(at) and not at:IsDescendantOf(playerGui.FL_MainMenu),
++			"%s: on %s the controller stands on %s",
++			what,
++			row[1],
++			pathOf(at)
++		)
++	end
++end
++local function shutAll()
++	for _, row in PAGES do
++		if open(row[2]) then
++			Registry.find(row[2]):close()
++		end
++	end
++	run(0.6)
++end
++
++local function wanted(row): boolean
++	return not X.only or string.find("," .. X.only .. ",", "," .. row[1] .. ",", 1, true) ~= nil
++end
++
++for _, row in PAGES do
++	if not wanted(row) or X.pairs then
++		continue
++	end
++	local name, wait_ = row[1], row.wait or 1.2
++	local page = Registry.find(row[2])
++	-- Its word in the row, twice in one moment, and its own button.
++	if row.row ~= false then
++		local word = Menu:spot(name)[1]
++		if expect(word ~= nil, "%s is in the row", name) then
++			tap(word)
++			call(row)
++			run(wait_)
++			expect(open(row[2]), "%s opens from the row", name)
++		end
++	else
++		call(row)
++		call(row)
++		run(wait_)
++	end
++	expect(open(row[2]), "%s is open", name)
++	if X.shots then
++		SHOT((if X.bare then "bare_" else "page_") .. name)
++	end
++	onPad(row, "opened")
++	local out = wayOut(row)
++	if expect(out ~= nil, "%s has a button that closes it", name) then
++		tap(out)
++		clean(name .. ", its button")
++		shutAll()
++	end
++	-- B, or BACKSPACE.
++	if not DEVICE.touch then
++		call(row)
++		run(wait_)
++		if DEVICE.pad then
++			pad(Enum.KeyCode.ButtonB)
++		else
++			key(Enum.KeyCode.Backspace)
++		end
++		clean(name .. ", back")
++		shutAll()
++	end
++	-- Opened and shut in one moment.
++	call(row)
++	page:close()
++	clean(name .. ", at once")
++	page:close()
++	clean(name .. ", closed twice")
++
++	-- The vote comes up behind it.
++	call(row)
++	run(wait_)
++	votes(40)
++	run(1.5)
++	local stays = open(row[2])
++	if stays then
++		if DEVICE.touch then
++			tap(wayOut(row))
++		else
++			(if DEVICE.pad then pad else key)(if DEVICE.pad then Enum.KeyCode.ButtonB else Enum.KeyCode.Backspace)
++		end
++		run(1)
++	end
++	expect(not open(row[2]), "%s: closed over the vote", name)
++	local vote = Registry.find("MapVoteController")
++	expect(vote:isOpen(), "%s: the vote is there", name)
++	if DEVICE.pad then
++		local at = GuiService.SelectedObject
++		expect(at ~= nil and shown(at), "%s, over the vote: the controller stands on %s", name, pathOf(at))
++	else
++		checkFingers(playerGui.FL_MapVote, name .. ", then the vote")
++	end
++	hear("MapVoteResult", { winner = "Zombieville", tally = {} })
++	run(9)
++	clean(name .. ", after a vote")
++
++	-- And the round begins with it open.
++	call(row)
++	run(wait_)
++	me:SetAttribute(PA.LeftMatch, false)
++	workspace:SetAttribute(GA.RoundState, "Starting")
++	me:SetAttribute(PA.State, "Healthy")
++	run(0.5)
++	round({ mates = 0 })
++	run(1.5)
++	expect(not Menu:isOpen(), "%s: the round has begun and the menu has gone", name)
++	expect(not Covering.anyOpen(), "%s: a page lies over the round", name)
++	expect(Input:isEnabled(), "%s: the controls are the round's", name)
++	expect(not FreeCursor.isHeld(), "%s: the cursor is the round's", name)
++	if DEVICE.pad then
++		expect(
++			GuiService.SelectedObject == nil,
++			"%s, in the round: the controller stands on %s",
++			name,
++			pathOf(GuiService.SelectedObject)
++		)
++	end
++	-- Back in the menu.
++	workspace:SetAttribute(GA.RoundState, "Lobby")
++	workspace:SetAttribute(GA.WavePhase, "")
++	me:SetAttribute(PA.State, "Spectating")
++	run(0.5)
++	if not Menu:isOpen() then
++		Menu:open()
++	end
++	run(2)
++	shutAll()
++	clean(name .. ", and back in the menu")
++end
++
++if X.pairs then
++	for _, under in PAGES do
++		for _, over in PAGES do
++			if under ~= over and wanted(under) then
++				local what = over[1] .. " over " .. under[1]
++				call(under)
++				run(0.8)
++				call(over)
++				run(0.8)
++				for _ = 1, 3 do
++					local any = nil
++					for _, row in { over, under } do
++						any = any or (open(row[2]) and row)
++					end
++					if any then
++						if DEVICE.touch then
++							local out = wayOut(any)
++							if expect(out ~= nil, "%s: no way out of %s", what, any[1]) then
++								local x, y, w, h = absolute(out)
++								local rx, ry = ui.real(x + w / 2, y + h / 2)
++								local taker = input.owner(rx, ry, "touch")
++								if taker ~= out then
++									-- What lies on top goes first.
++									any = if any == over then under else over
++									out = wayOut(any)
++								end
++								if out then
++									tap(out)
++								end
++							end
++						elseif DEVICE.pad then
++							pad(Enum.KeyCode.ButtonB)
++						else
++							key(Enum.KeyCode.Backspace)
++						end
++						run(0.7)
++					end
++				end
++				clean(what)
++				shutAll()
++			end
++		end
++	end
++end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t4base/tests/rig/scenes/att_pages_weight.luau att/pages/tree/tests/rig/scenes/att_pages_weight.luau
+--- t4base/tests/rig/scenes/att_pages_weight.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/pages/tree/tests/rig/scenes/att_pages_weight.luau	2026-12-28 07:40:10.878589252 +0000
+@@ -0,0 +1,114 @@
++--[[
++	att_pages_weight — how heavy every page is: the instances it makes when it is first opened and after it has been
++	used (every list pushed to its end and back), and the processor's time of the engine for that opening. Run with
++	boot=0. only=Season,Shop for some of them; parts=1 says what the first of them is made of.
++
++	The numbers compare the pages with each other. They are not a phone's milliseconds.
++]]
++local X = CFG.extra
++local B = loadchunk(readfile(CFG.here .. "/street_base.luau"), "=street_base")()
++boot()
++Registry, PA = require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
++B.begin()
++guns()
++
++local function count(root): number
++	return #root:GetDescendants()
++end
++local function whole(): number
++	return count(playerGui)
++end
++local function lists(root)
++	local out = {}
++	for _, each in root:GetDescendants() do
++		if each:IsA("ScrollingFrame") and shown(each) then
++			table.insert(out, each)
++		end
++	end
++	return out
++end
++
++local rows = {
++	{ "Season", "SeasonController" },
++	{ "Missions", "SeasonController", "openSheets" },
++	{ "Shop", "ShopController" },
++	{ "Inventory", "InventoryController" },
++	{ "Inventory Cosmetics", "InventoryController", "open", "Cosmetics" },
++	{ "Inventory Cards", "InventoryController", "open", "Cards" },
++	{ "Inventory Badges", "InventoryController", "open", "Badges" },
++	{ "Inventory Records", "InventoryController", "open", "Records" },
++	{ "Gunsmith", "GunsmithController" },
++	{ "Career", "CareerController" },
++	{ "Ranks", "LeaderboardController" },
++	{ "Settings", "SettingsController" },
++	{ "People", "PlayerListController" },
++	{ "Play", "PlayController" },
++	{ "How to play", "BriefController", "openHowTo" },
++	{ "Abilities", "AbilityPanelController" },
++	{ "Loadouts", "LoadoutController" },
++}
++print(string.format("WEIGHT menu instances=%d", whole()))
++for _, row in rows do
++	if not X.only or string.find("," .. X.only .. ",", "," .. row[1] .. ",", 1, true) then
++		local page = Registry.find(row[2])
++		local before, start = whole(), clock()
++		page[row[3] or "open"](page, row[4])
++		run(0.4)
++		local first, cpu = whole() - before, clock() - start
++		run(4)
++		local stood = whole() - before
++		start = clock()
++		run(1)
++		local still = clock() - start
++		for _, list in lists(playerGui) do
++			for _ = 1, 12 do
++				local most = list.AbsoluteCanvasSize - list.AbsoluteWindowSize
++				local at = list.CanvasPosition
++				list.CanvasPosition = Vector2.new(
++					math.min(at.X + list.AbsoluteWindowSize.X * 0.8, math.max(most.X, 0)),
++					math.min(at.Y + list.AbsoluteWindowSize.Y * 0.8, math.max(most.Y, 0))
++				)
++				run(0.1)
++			end
++		end
++		run(0.5)
++		print(
++			string.format(
++				"WEIGHT %-20s first=%5d stood=%5d used=%5d open=%.2fs a second of it=%.2fs",
++				row[1],
++				first,
++				stood,
++				whole() - before,
++				cpu,
++				still
++			)
++		)
++		if X.parts and row[1] == "Season" then
++			local sums = {}
++			for _, each in B.gui():GetDescendants() do
++				local at, names = each, {}
++				while at and at ~= B.gui() do
++					table.insert(names, 1, at.Name)
++					at = at.Parent
++				end
++				for depth = 1, math.min(#names, tonumber(X.parts) or 4) do
++					local key = table.concat(names, ".", 1, depth)
++					sums[key] = (sums[key] or 0) + 1
++				end
++			end
++			local keys = {}
++			for key, n in sums do
++				if n > 60 then
++					table.insert(keys, key)
++				end
++			end
++			table.sort(keys)
++			for _, key in keys do
++				print(string.format("   %5d %s", sums[key], key))
++			end
++		end
++		page:close()
++		run(1)
++	end
++end
++expect(whole() > 0, "counted")

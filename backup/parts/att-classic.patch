@@ -96,16 +96,516 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/src/s
  	-- Won, over a map with a sky: it gets light now (AtmosphereService). Under a roof nobody would see it.
  	local atmosphere = Registry.find("AtmosphereService")
  	local dawn = victory
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_classic_busy.luau att/classic/tree/tests/rig/scenarios/att_classic_busy.luau
+--- t1base/tests/rig/scenarios/att_classic_busy.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/classic/tree/tests/rig/scenarios/att_classic_busy.luau	2026-12-28 07:48:29.626881938 +0000
+@@ -0,0 +1,168 @@
++--[[
++	att_classic_busy — a whole Classic round by a team that does everything there is: two in THE SIGNAL's circle, two at the
++	generator's cord, the nests shot, and every few seconds somebody nails a doorway of the map shut, in the middle of the
++	horde. `players=4 difficulty=Hard map= help=0`: without the helping hand the round may end sooner, and then
++	it has to end by itself.
++]]
++
++return {
++	seconds = 1500,
++	config = { studio = true },
++	run = function(S)
++		local bots, checks = S.use("bots"), S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local Openings = S.lib("Util/Openings")
++		local GA, PA = Attributes.Game, Attributes.Player
++		local G, W = S.G, S.world()
++		local T = G.core.T
++		local Vector3, CFrame, new = T.Vector3, T.CFrame, G.core.I.Instance.new
++		local jobs, boards = S.service("JobService"), S.service("BoardService")
++		local infected = S.service("InfectedService")
++		local tags = G.game:GetService("CollectionService")
++		local helps = S.opt("help", 1) == 1
++		local places = {}
++		local tallied = { Signal = 0, Power = 0, Nest = 0 }
++		local nailed, most, on, best = 0, 0, "", 0
++		local nailer = nil :: any
++		local nextNail, stop, watch = 0, nil :: any, nil :: any
++
++		local function scan(home: any)
++			local seen: { [any]: boolean } = {}
++			local ray, box = G.W.ray, G.W.overlapBox
++			G.W.ray = function(a, b, params, d)
++				seen[params] = true
++				return ray(a, b, params, d)
++			end
++			G.W.overlapBox = function(a, b, params, d)
++				seen[params] = true
++				return box(a, b, params, d)
++			end
++			G.N.search(home, home + Vector3.new(30, 0, 30))
++			G.W.ray, G.W.overlapBox = ray, box
++			for params in seen do
++				params.FilterDescendantsInstances = { W.FL_Classic.Boards }
++			end
++			local probe = new("Part")
++			probe.Size = Vector3.new(2, 2, 1)
++			for x = -200, 200, 8 do
++				for z = -200, 200, 8 do
++					for turn = 0, 1 do
++						probe.CFrame = CFrame.new(home.X + x, home.Y, home.Z + z)
++							* CFrame.Angles(0, math.rad(turn * 90), 0)
++						if Openings.at(probe, nil) then
++							table.insert(places, probe.CFrame)
++						end
++					end
++				end
++			end
++			S.log("%d places to nail from", #places)
++		end
++
++		local function look(clients)
++			most = math.max(most, boards:count())
++			local id = S.attr(GA.JobId) or ""
++			if jobs:isOn() then
++				if on == "" then
++					on, best = id, 0
++				end
++				best = math.max(best, S.attr(GA.JobCount) or 0)
++				if id == "Signal" then
++					local goal = tags:GetTagged(Attributes.JobGoalTag)[1]
++					for index = 1, math.min(#clients, 2) do
++						local c = clients[index]
++						if goal and not c.gone and c.root() then
++							c.place(goal.Position + Vector3.new(index * 2 - 3, 0, 0))
++						end
++					end
++				elseif id == "Power" then
++					local gen = tags:GetTagged(Attributes.JobStationTag)[1]
++					for index, x in { 0, 3 } do
++						local c = clients[index]
++						if gen and c and not c.gone and c.root() then
++							local at = gen.PrimaryPart.CFrame:PointToWorldSpace(Vector3.new(x, 1, 4))
++							if (c.root().Position - at).Magnitude > 2 then
++								c.place(at)
++							end
++							c.fire("BeginInteract", gen)
++						end
++					end
++				elseif id == "Nest" then
++					for _, body in infected:getAlive() do
++						if infected:isDormant(body) then
++							infected:damage(
++								body,
++								9999,
++								S.lib("Types").newDamageContext({
++									attacker = clients[1].player,
++									damageType = "Bullet",
++									weaponId = "M9",
++								})
++							)
++							break
++						end
++					end
++				end
++			elseif on ~= "" then
++				S.log("%s ended at %d", on, best)
++				tallied[on] = math.max(tallied[on] or 0, best)
++				on = ""
++			end
++			-- The last of the team is the one with the hammer.
++			local c = clients[#clients]
++			if nailer then
++				if S.now() > nailer.till then
++					c.fire("CancelInteract")
++					nailed += if boards:count() > nailer.had then 1 else 0
++					nailer = nil
++				elseif c.root() then
++					c.body():PivotTo(nailer.at)
++					c.fire("BeginInteract", c.body())
++				end
++			elseif S.now() > nextNail and #places > 0 and c.root() and c.state() == "Healthy" then
++				nextNail = S.now() + 12
++				nailer = { at = places[math.random(#places)], till = S.now() + 3.5, had = boards:count() }
++				c.player:SetAttribute(PA.Boards, 2)
++			end
++		end
++
++		local out = bots.playRound({
++			map = S.opt("map", "Zombieville"),
++			players = S.opt("players", 4),
++			difficulty = S.opt("difficulty", nil),
++			skill = S.opt("skill", 0.6),
++			limit = 1300,
++			started = function(team)
++				scan(team.clients[1].root().Position)
++				watch = checks.watch(team.clients)
++				stop = if helps then checks.help(team.clients) else function() end
++			end,
++			every = look,
++		})
++		stop()
++		watch.stop()
++		S.log(
++			"%s in wave %d after %.1f min, up to %d infected; %d sets nailed, up to %d at once; signal %d, power %d, nest %d",
++			out.outcome,
++			out.wave,
++			out.minutes,
++			out.most,
++			nailed,
++			most,
++			tallied.Signal,
++			tallied.Power,
++			tallied.Nest
++		)
++		if helps then
++			S.expect(out.won and watch.waves == 15, "the round ended as %s in wave %d", out.outcome, out.wave)
++			S.expect(out.minutes > 14.5 and out.minutes < 16, "the round took %.1f minutes", out.minutes)
++		end
++		S.expect(most <= Openings.most(), "%d sets at once", most)
++		S.wait(20)
++		S.expect(boards:count() == 0 and #tags:GetTagged(Attributes.BoardsTag) == 0, "boards after the round")
++		S.expect(W:FindFirstChild("FL_Jobs") == nil, "a job after the round")
++		for _, player in out.clients do
++			S.expect((player.get("Player", "Boards") or 0) == 0, "%s still carries boards", player.name)
++		end
++		bots.stop(out.team)
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_classic_cost.luau att/classic/tree/tests/rig/scenarios/att_classic_cost.luau
+--- t1base/tests/rig/scenarios/att_classic_cost.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/classic/tree/tests/rig/scenarios/att_classic_cost.luau	2026-12-28 07:40:16.423569036 +0000
+@@ -0,0 +1,131 @@
++--[[
++	att_classic_cost — what a second costs the server with sixty Commons alive and four survivors on the map: rays, casts,
++	boxes and paths, and how many instances there are. `boards=1` puts a set into as many doorways as the team may have,
++	`job=Power` or `Signal` has one on. Runs on an older tree as well (without both), to compare. `again=3` measures so
++	many times, with the horde made anew each time: it must not grow.
++]]
++
++return {
++	seconds = 1200,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local W, G = S.world(), S.G
++		local T = G.core.T
++		local Vector3, CFrame, new = T.Vector3, T.CFrame, G.core.I.Instance.new
++		local infected = S.service("InfectedService")
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 4 })
++		S.ready(clients)
++		S.till(function()
++			return S.attr(Attributes.Game.WavePhase) == "Active"
++		end, 90, "the first wave")
++		S.expect(checks.switch("Calm:on"))
++		S.expect(checks.switch("God:on"))
++		S.wait(1)
++		local ana = clients[1]
++		local home = ana.root().Position
++
++		if S.opt("boards", 0) == 1 then
++			local Openings = S.lib("Util/Openings")
++			local boards = S.service("BoardService")
++			local ray, box = G.W.ray, G.W.overlapBox
++			local seen: { [any]: boolean } = {}
++			G.W.ray = function(a, b, params, d)
++				seen[params] = true
++				return ray(a, b, params, d)
++			end
++			G.W.overlapBox = function(a, b, params, d)
++				seen[params] = true
++				return box(a, b, params, d)
++			end
++			G.N.search(home, home + Vector3.new(30, 0, 30))
++			G.W.ray, G.W.overlapBox = ray, box
++			for params in seen do
++				params.FilterDescendantsInstances = { W.FL_Classic.Boards }
++			end
++			local probe = new("Part")
++			probe.Size = Vector3.new(2, 2, 1)
++			for x = -120, 120, 8 do
++				for z = -120, 120, 8 do
++					for turn = 0, 1 do
++						if boards:count() >= Openings.most() then
++							break
++						end
++						probe.CFrame = CFrame.new(home.X + x, home.Y, home.Z + z) * CFrame.Angles(0, math.rad(turn * 90), 0)
++						if Openings.at(probe, nil) then
++							ana.player:SetAttribute(Attributes.Player.Boards, 2)
++							ana.body():PivotTo(probe.CFrame)
++							ana.root().AssemblyLinearVelocity = Vector3.new(0, 0, 0)
++							S.wait(0.3)
++							ana.fire("BeginInteract", ana.body())
++							S.wait(2.6)
++							ana.fire("CancelInteract")
++							S.wait(0.8)
++						end
++					end
++				end
++			end
++			S.log("%d sets are up", boards:count())
++			ana.place(home)
++		end
++		local job = S.opt("job", nil)
++		if job then
++			S.expect(checks.switch("Job:" .. job))
++			S.wait(2)
++		end
++
++		local count = { ray = 0, box = 0, path = 0 }
++		local ray, box = G.W.ray, G.W.overlapBox
++		G.W.ray = function(...)
++			count.ray += 1
++			return ray(...)
++		end
++		G.W.overlapBox = function(...)
++			count.box += 1
++			return box(...)
++		end
++		local methods = G.core.A and G.core.A.methods or G.A and G.A.methods
++		local compute = methods and methods.Path.ComputeAsync
++		if compute then
++			methods.Path.ComputeAsync = function(...)
++				count.path += 1
++				return compute(...)
++			end
++		end
++		checks.switch("Calm:off")
++		local spawn, mine = infected.spawn, false
++		infected.spawn = function(...)
++			return if mine then spawn(...) else nil
++		end
++		for _ = 1, S.opt("again", 1) do
++			mine = true
++			for index = 1, 60 do
++				local far = 40 + index % 5 * 8
++				local at = home + Vector3.new(math.cos(index / 60 * 2 * math.pi) * far, 1, math.sin(index / 60 * 2 * math.pi) * far)
++				local body = infected:spawn("Common", at, CFrame.new(at))
++				local brain = body and infected:getBrain(body)
++				if brain then
++					brain:setTarget(clients[index % 4 + 1].body())
++				end
++			end
++			mine = false
++			local up = infected:getCount()
++			S.wait(2)
++			count.ray, count.box, count.path = 0, 0, 0
++			S.wait(20)
++			S.log(
++				"%d, then %d infected: %.0f rays, %.0f boxes, %.1f paths a second, %d instances in Workspace",
++				up,
++				infected:getCount(),
++				count.ray / 20,
++				count.box / 20,
++				count.path / 20,
++				#W:GetDescendants()
++			)
++			infected:despawnAll()
++			S.wait(5)
++			S.log("  and %d instances without them", #W:GetDescendants())
++		end
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_classic_doors.luau att/classic/tree/tests/rig/scenarios/att_classic_doors.luau
+--- t1base/tests/rig/scenarios/att_classic_doors.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/classic/tree/tests/rig/scenarios/att_classic_doors.luau	2026-12-28 07:42:21.022044561 +0000
+@@ -0,0 +1,188 @@
++--[[
++	att_classic_doors — doorways of every kind on a floor above the map, and boards in each that takes them: narrow and
++	wide, low and high, with a sill, on a slope, with stairs behind it, with a door in it, two side by side, with somebody
++	in it. Whatever takes boards has to give them back to a pair of empty hands on either side: nobody is ever locked in.
++	What must not take any is said to: with `no = true`.
++]]
++
++return {
++	seconds = 2400,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local Openings = S.lib("Util/Openings")
++		local PA = Attributes.Player
++		local boards = S.service("BoardService")
++		local W = S.world()
++		local tags = S.G.game:GetService("CollectionService")
++		local T = S.G.core.T
++		local Vector3, CFrame, new = T.Vector3, T.CFrame, S.G.core.I.Instance.new
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 2 })
++		local ana, ben = clients[1], clients[2]
++		S.ready(clients)
++		S.till(function()
++			return S.attr(Attributes.Game.WavePhase) == "Active"
++		end, 90, "the first wave")
++		S.expect(checks.switch("Calm:on"))
++		S.expect(checks.switch("God:on"))
++		S.wait(1)
++		local base = ana.root().Position + Vector3.new(0, 180, 0)
++		local made = {}
++		local function part(size: any, at: any, turn: any?): any
++			local one = new("Part")
++			one.Name = "Wall"
++			one.Size = size
++			one.CFrame = CFrame.new(base + at) * (turn or CFrame.new(0, 0, 0))
++			one.Anchored = true
++			one.Parent = W
++			table.insert(made, one)
++			return one
++		end
++		-- Two walls with `wide` between them, and a lintel `high` over the floor.
++		local function door(wide: number, high: number, x: number?, long: number?)
++			local at, side = x or 0, long or 20
++			part(Vector3.new(side, 14, 1), Vector3.new(at - wide / 2 - side / 2, 7, 0))
++			part(Vector3.new(side, 14, 1), Vector3.new(at + wide / 2 + side / 2, 7, 0))
++			part(Vector3.new(wide, 14 - high, 1), Vector3.new(at, (14 + high) / 2, 0))
++		end
++		local function floor()
++			part(Vector3.new(90, 1, 60), Vector3.new(0, -0.5, 0))
++		end
++		local kinds: { any } = {
++			{ "2.5 wide", no = true, build = function() floor() door(2.5, 8) end },
++			{ "3 wide", build = function() floor() door(3.2, 8) end },
++			{ "4 wide, 7 high", build = function() floor() door(4, 7) end },
++			{ "10 wide", build = function() floor() door(9.9, 9) end },
++			{ "12 wide", no = true, build = function() floor() door(12, 9) end },
++			{ "5 high", no = true, build = function() floor() door(5, 5) end },
++			{ "a sill", build = function() floor() door(5, 8) part(Vector3.new(5, 0.6, 1), Vector3.new(0, 0.3, 0)) end },
++			{
++				"a step up behind it",
++				build = function()
++					part(Vector3.new(90, 1, 30), Vector3.new(0, -0.5, 15))
++					part(Vector3.new(90, 1, 31), Vector3.new(0, 0.5, -15))
++					door(5, 8)
++				end,
++			},
++			{
++				"a drop of three behind it",
++				build = function()
++					part(Vector3.new(90, 1, 31), Vector3.new(0, -0.5, 15))
++					part(Vector3.new(90, 1, 30), Vector3.new(0, -3.5, -15.5))
++					door(5, 8)
++				end,
++			},
++			{
++				"a slope",
++				build = function()
++					part(Vector3.new(90, 1, 60), Vector3.new(0, -0.5, 0), CFrame.Angles(math.rad(14), 0, 0))
++					door(5, 9)
++				end,
++			},
++			{ "a door in it", no = true, build = function() floor() door(5, 8) part(Vector3.new(5, 8, 0.4), Vector3.new(0, 4, 0)) end },
++			{
++				"a door that stands open",
++				build = function()
++					floor()
++					door(5, 8)
++					part(Vector3.new(0.4, 8, 5), Vector3.new(-2.2, 4, -3.2))
++				end,
++			},
++			{
++				"two side by side",
++				build = function()
++					floor()
++					door(4, 8, -2.5, 20)
++					made[#made - 1]:Destroy()
++					part(Vector3.new(1, 14, 1), Vector3.new(0, 7, 0))
++					part(Vector3.new(4, 6, 1), Vector3.new(2.5, 11, 0))
++					part(Vector3.new(20, 14, 1), Vector3.new(14.5, 7, 0))
++				end,
++				x = -2.5,
++			},
++			{ "somebody in it", no = true, build = function() floor() door(5, 8) end, body = true },
++		}
++		local function sets(): { any }
++			return tags:GetTagged(Attributes.BoardsTag)
++		end
++		local function stand(c, x: number, z: number)
++			local down = W:Raycast(base + Vector3.new(x, 5, z), Vector3.new(0, -20, 0))
++			local y = if down then down.Position.Y - base.Y + 3.1 else 3.2
++			local at = base + Vector3.new(x, y, z)
++			c.body():PivotTo(CFrame.lookAt(at, at + Vector3.new(0, 0, if z > 0 then -1 else 1)))
++			c.root().AssemblyLinearVelocity = Vector3.new(0, 0, 0)
++			S.wait(0.35)
++		end
++		for _, kind in kinds do
++			local name, x = kind[1], kind.x or 0
++			kind.build()
++			ana.player:SetAttribute(PA.Boards, 3)
++			ben.player:SetAttribute(PA.Boards, 0)
++			for _, side in { 1, -1 } do
++				if #sets() > 0 then
++					break
++				end
++				stand(ben, 30, 20)
++				if kind.body then
++					ben.place(base + Vector3.new(0, 3, 0))
++				end
++				stand(ana, x, side * 4)
++				local seen, why = Openings.at(ana.root(), ana.player)
++				ana.fire("BeginInteract", ana.body())
++				S.wait(2.7)
++				ana.fire("CancelInteract")
++				S.wait(0.3)
++				S.log("%-26s from %+d: %s %s, %d sets", name, side, if seen then string.format("%.1f wide", seen.width) else "none", tostring(why or ""), #sets())
++				S.expect((#sets() > 0) == (seen ~= nil), "%s: the prompt and the server do not agree", name)
++				if kind.no then
++					S.expect(#sets() == 0, "%s takes boards", name)
++				end
++				local set = sets()[1]
++				if set then
++					for _, plank in set:GetChildren() do
++						if plank.Name == "Plank" then
++							local off = plank.Position - base
++							S.expect(
++								math.abs(off.Z) < 1 and math.abs(off.X - x) < 0.4 and off.Y > -0.2 and off.Y < 7,
++								"%s: a plank hangs at %s",
++								name,
++								tostring(off)
++							)
++						end
++					end
++					-- Empty hands, from both sides, near and an arm further. Each has to be offered it.
++					for _, z in { 2.2, 5, -2.2, -5 } do
++						stand(ben, x, z)
++						S.expect(
++							Openings.reaches(set, ben.root().Position, "Down"),
++							"%s: it cannot be taken down from %.1f",
++							name,
++							z
++						)
++					end
++					stand(ben, x, -side * 4)
++					ben.fire("BeginInteract", set)
++					S.wait(1.4)
++					ben.fire("CancelInteract")
++					S.wait(0.2)
++					S.expect(set.Parent == nil, "%s: whoever is behind it is locked in", name)
++				end
++			end
++			if not kind.no then
++				S.expect((ben.get("Player", "Boards") or 0) >= 1, "%s: nobody could nail anything up", name)
++			end
++			for _, set in sets() do
++				boards:smash(set:FindFirstChild("Plank"))
++			end
++			if #sets() > 0 then
++				S.wait(4)
++			end
++			for _, one in made do
++				one:Destroy()
++			end
++			table.clear(made)
++			S.wait(0.2)
++		end
++	end,
++}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_classic_end.luau att/classic/tree/tests/rig/scenarios/att_classic_end.luau
 --- t1base/tests/rig/scenarios/att_classic_end.luau	1970-01-01 00:00:00.000000000 +0000
-+++ att/classic/tree/tests/rig/scenarios/att_classic_end.luau	2026-12-28 07:32:11.569857293 +0000
-@@ -0,0 +1,248 @@
++++ att/classic/tree/tests/rig/scenarios/att_classic_end.luau	2026-12-28 07:44:51.405472512 +0000
+@@ -0,0 +1,304 @@
 +--[[
 +	att_classic_end — everything of a Classic round on at once, and then it is over: a job, boards in doorways and on
 +	backs, the golden gun on the floor and in a hand, a random event. Whatever way it ends, nothing of it is left, the
 +	poster is told how many jobs were done, and the next round begins with none of it.
-+	`how=win|wipe|leave`, `job=Signal|Power|Nest`, `event=` one of EventConfig's ids or none, `map=`, `next=1` for a
-+	second round after it.
++	`how=win|wipe|leave|quit|down` (quit: the line drops, for both in the same moment; down: both are on the floor, in the
++	circle), `done=1` the job is done first and its drop is on the way, `job=Signal|Power|Nest`, `event=` one of EventConfig's ids or none, `map=`, `next=1` for a
++	second round after it, `mode=` for one in another mode, which shows and does none of it.
 +]]
 +
 +return {
@@ -255,6 +755,12 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +			if goal then
 +				ana.place(goal.Position)
 +				S.wait(5)
++				if S.opt("done", 0) == 1 then
++					S.till(function()
++						return not jobs:isOn()
++					end, 40, "the signal is through")
++					S.wait(S.opt("after", 1))
++				end
 +				S.expect((S.attr(GA.JobCount) or 0) > 2, "the count goes up (%s)", tostring(S.attr(GA.JobCount)))
 +			end
 +		elseif job == "Power" then
@@ -284,6 +790,19 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +			for _, c in clients do
 +				c.fire("LeaveMatch")
 +			end
++		elseif how == "quit" then
++			for _, c in clients do
++				S.leave(c)
++			end
++		elseif how == "down" then
++			S.expect(checks.switch("God:off"))
++			ben.place(ana.root().Position + Vector3.new(2, 0, 0))
++			local count = S.attr(GA.JobCount)
++			for _, c in clients do
++				S.service("SurvivorService"):damage(c.player, 500, { damageType = "Test" })
++			end
++			S.wait(3)
++			S.expect((S.attr(GA.JobCount) or 0) <= (count or 0) + 1, "the count goes up over a team that is down")
 +		else
 +			S.expect(checks.switch(if how == "win" then "EndRound:win" else "EndRound:wipe"))
 +		end
@@ -291,7 +810,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +			return S.attr(GA.RoundState) ~= "InProgress"
 +		end, 40, "the round is over")
 +		S.wait(0.5)
-+		if how ~= "leave" then
++		if how ~= "leave" and how ~= "quit" then
 +			local poster = ana.last.RoundEnded and ana.last.RoundEnded[1]
 +			S.expect(
 +				poster and poster.jobs and poster.jobs.asked == 1,
@@ -303,13 +822,21 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +		S.expect(root.Parent == nil or wall.Parent == root, "the end of a round took a piece of the map with it")
 +		S.expect(#tags:GetTagged(Attributes.JobGoalTag) == 0, "a sign is left")
 +		S.expect(#tags:GetTagged(Attributes.JobStationTag) == 0, "the generator is left")
++		local drop = nil
++		for _, thing in W:GetDescendants() do
++			if thing:IsA("BasePart") and thing.Name == "Drop" then
++				drop = thing
++			end
++		end
++		S.expect(drop == nil, "the supply drop outlives its round")
 +		S.expect(W:FindFirstChild("FL_Jobs") == nil, "the jobs' folder is left")
 +		S.expect((S.attr(GA.JobId) or "") == "", "the counter still reads %s", tostring(S.attr(GA.JobId)))
 +		S.expect((S.attr(GA.Stage) or 0) == 0, "it is still part %s", tostring(S.attr(GA.Stage)))
-+		for _, c in clients do
++		for _, c in if how == "quit" then {} else clients do
 +			S.expect((c.get("Player", "Boards") or 0) == 0, "%s still carries boards", c.name)
 +			S.expect((c.get("Player", "ReviveProgress") or 0) == 0, "%s still holds something", c.name)
 +		end
++		wall:Destroy()
 +		S.wait(20)
 +		if how == "win" then
 +			for _, c in clients do
@@ -335,17 +862,153 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +
 +		-- ── the next one ────────────────────────────────────────────────────
 +		checks.switch("Calm:off")
-+		clients = S.round({ map = map, clients = clients })
++		local mode = S.opt("mode", "Classic")
++		if mode == "Versus" and how ~= "quit" then
++			clients = { ana, ben, S.join("Cat"), S.join("Dan") }
++		end
++		clients = S.round({
++			-- After a win the vote is on already, and its map is the next one.
++			map = if how == "win" then nil else map,
++			mode = mode,
++			clients = if how == "quit" then nil else clients,
++			players = 2,
++		})
 +		S.wait(1)
 +		S.expect((S.attr(GA.JobId) or "") == "", "a job at the start of the next round")
 +		S.expect(boards:count() == 0, "boards at the start of the next round")
 +		S.ready(clients)
++		if mode ~= "Classic" then
++			S.wait(40)
++			S.expect(S.attr(GA.Mode) == mode, "the round is %s and not %s", tostring(S.attr(GA.Mode)), mode)
++			local now = look()
++			for _, tag in { "BoardStackTag", "JobGoalTag", "JobStationTag", "BoardsTag", "NoBoardsTag" } do
++				S.expect(now["#" .. tag] == "0", "%s of %s in %s", now["#" .. tag], tag, mode)
++			end
++			S.expect(W:FindFirstChild("FL_Jobs") == nil, "%s has a folder for jobs", mode)
++			S.expect((S.attr(GA.Stage) or 0) == 0, "%s is in part %s", mode, tostring(S.attr(GA.Stage)))
++			S.expect((S.attr(GA.JobId) or "") == "", "%s has a job", mode)
++			for _, c in clients do
++				c.player:SetAttribute(PA.Boards, 2)
++				c.fire("BeginInteract", c.body())
++			end
++			S.wait(3)
++			S.expect(boards:count() == 0, "boards in %s", mode)
++			return
++		end
 +		S.till(function()
 +			return S.attr(GA.WavePhase) == "Active"
 +		end, 90, "the next round's first wave")
 +		S.wait(8)
 +		S.expect(jobs:tally().asked == 0, "the next round counts the last one's jobs")
 +		differs(after, look(), {})
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_classic_gold.luau att/classic/tree/tests/rig/scenarios/att_classic_gold.luau
+--- t1base/tests/rig/scenarios/att_classic_gold.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/classic/tree/tests/rig/scenarios/att_classic_gold.luau	2026-12-28 07:46:51.257635136 +0000
+@@ -0,0 +1,104 @@
++--[[
++	att_classic_gold — the golden gun and who loses it: she has it and her line drops, comes back, dies with it, and the
++	next round. There is one of it at the most at any time, it is nobody's in the profile, and a kill with it pays like
++	any other. `how=die`: she does not leave but dies with it in her hands.
++]]
++
++return {
++	seconds = 900,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local GA = Attributes.Game
++		local tags = S.G.game:GetService("CollectionService")
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 3 })
++		local ana, ben = clients[1], clients[2]
++		S.ready(clients)
++		S.till(function()
++			return S.attr(GA.WavePhase) == "Active"
++		end, 90, "the first wave")
++		S.expect(checks.switch("Calm:on"))
++		S.expect(checks.switch("God:on"))
++		S.wait(1)
++		local function golden(text: any): boolean
++			return typeof(text) == "string" and string.find(text, "Gold", 1, true) ~= nil
++		end
++		-- In hands and on the floor.
++		local function all(): (number, string)
++			local n, where = 0, ""
++			for _, c in clients do
++				if not c.gone then
++					for name, value in c.player:GetAttributes() do
++						if golden(value) then
++							n += 1
++							where ..= string.format(" %s.%s=%s", c.name, name, tostring(value))
++						end
++					end
++				end
++			end
++			for _, pickup in tags:GetTagged(Attributes.PickupTag) do
++				if pickup:IsDescendantOf(S.world()) and golden(pickup:GetAttribute(Attributes.Pickup.Build)) then
++					n += 1
++					where ..= " floor"
++				end
++			end
++			return n, where
++		end
++		local ok, said = checks.switch("Gold:here")
++		S.expect(ok, "Gold:here: %s", tostring(said))
++		local gun
++		for _, pickup in tags:GetTagged(Attributes.PickupTag) do
++			if pickup:GetAttribute(Attributes.Pickup.Gold) then
++				gun = pickup
++			end
++		end
++		ana.place(gun:GetPivot().Position + vector.create(2, 0, 0))
++		S.wait(0.3)
++		ana.fire("BeginInteract", gun)
++		S.wait(0.5)
++		local n, where = all()
++		S.log("in hand:%s", where)
++		S.expect(n >= 1, "nobody has it")
++		local had = n
++		if S.opt("how", "leave") == "leave" then
++			S.leave(ana)
++			S.wait(3)
++			n, where = all()
++			S.log("she is gone:%s", where)
++			S.expect(n <= 1, "%d of them while she is gone", n)
++			ana = S.join("Ana")
++			clients[1] = ana
++			S.wait(12)
++			n, where = all()
++			S.log("she is back (%s):%s", tostring(ana.state()), where)
++			S.expect(n <= had, "%d of them after she came back", n)
++		end
++		-- And now she dies with whatever it is.
++		if ana.body() then
++			S.expect(checks.switch("God:off"))
++			for _ = 1, 3 do
++				S.service("SurvivorService"):damage(ana.player, 1000, { damageType = "Test" })
++				S.wait(1)
++			end
++			S.till(function()
++				return ana.state() == "Dead" or ana.state() == "Incapacitated"
++			end, 10, "she is down")
++			S.wait(3)
++			n, where = all()
++			S.log("she is %s:%s", ana.state(), where)
++			S.expect(n <= had, "%d of them after her death", n)
++		end
++		S.expect(checks.switch("EndRound:win"))
++		S.wait(25)
++		n, where = all()
++		S.log("after the round:%s", where)
++		S.till(function()
++			return S.attr(GA.RoundState) == "InProgress" or S.attr(GA.RoundState) == "Starting"
++		end, 200, "the next round")
++		S.wait(5)
++		n, where = all()
++		S.log("in the next round:%s", where)
++		S.expect(n == 0, "it is there in the next round:%s", where)
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_classic_hands.luau att/classic/tree/tests/rig/scenarios/att_classic_hands.luau
@@ -729,6 +1392,135 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests
 +			end
 +			S.wait(6)
 +		end
++	end,
++}
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_classic_long.luau att/classic/tree/tests/rig/scenarios/att_classic_long.luau
+--- t1base/tests/rig/scenarios/att_classic_long.luau	1970-01-01 00:00:00.000000000 +0000
++++ att/classic/tree/tests/rig/scenarios/att_classic_long.luau	2026-12-28 07:46:51.257475892 +0000
+@@ -0,0 +1,125 @@
++--[[
++	att_classic_long — a server that lives long: the same short round over and over, each with boards, a job, the golden gun
++	and thirty Commons, ended by a switch. Nothing may cost more in the last than in the second: instances in the lobby,
++	rays, boxes, and the calls of Heartbeat's listeners. `rounds=6`.
++]]
++
++return {
++	seconds = 3000,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local Attributes = S.lib("Net/Attributes")
++		local GA, PA = Attributes.Game, Attributes.Player
++		local W, G = S.world(), S.G
++		local T = G.core.T
++		local Vector3, CFrame, new = T.Vector3, T.CFrame, G.core.I.Instance.new
++		local tags = G.game:GetService("CollectionService")
++		local infected = S.service("InfectedService")
++		local spawn, mine = infected.spawn, false
++		infected.spawn = function(...)
++			return if mine then spawn(...) else nil
++		end
++		local count = { ray = 0, box = 0 }
++		local ray, box = G.W.ray, G.W.overlapBox
++		G.W.ray = function(...)
++			count.ray += 1
++			return ray(...)
++		end
++		G.W.overlapBox = function(...)
++			count.box += 1
++			return box(...)
++		end
++		local jobs = { "Signal", "Power" }
++		local rows = {}
++		local clients = nil
++		for turn = 1, S.opt("rounds", 6) do
++			clients = S.round({ map = S.opt("map", "Zombieville"), players = 2, clients = clients })
++			S.ready(clients)
++			S.till(function()
++				return S.attr(GA.WavePhase) == "Active"
++			end, 90, "the first wave")
++			S.expect(checks.switch("God:on"))
++			local ana = clients[1]
++			S.wait(1)
++			local base = ana.root().Position + Vector3.new(0, 180, 0)
++			local made = {}
++			for _, one in { { 60, 1, 60, 0, -0.5, 0 }, { 10, 9, 1, -7.5, 4.5, 0 }, { 10, 9, 1, 7.5, 4.5, 0 } } do
++				local part = new("Part")
++				part.Name = "Wall"
++				part.Size = Vector3.new(one[1], one[2], one[3])
++				part.Position = base + Vector3.new(one[4], one[5], one[6])
++				part.Anchored = true
++				part.Parent = W
++				table.insert(made, part)
++			end
++			local home = ana.root().Position
++			ana.player:SetAttribute(PA.Boards, 2)
++			local at = base + Vector3.new(0, 3.2, 4)
++			ana.body():PivotTo(CFrame.lookAt(at, at + Vector3.new(0, 0, -1)))
++			ana.root().AssemblyLinearVelocity = Vector3.new(0, 0, 0)
++			S.wait(0.3)
++			ana.fire("BeginInteract", ana.body())
++			S.wait(2.7)
++			ana.fire("CancelInteract")
++			S.expect(S.service("BoardService"):count() == 1, "round %d: no boards", turn)
++			ana.place(home)
++			checks.switch("Gold:here")
++			S.expect(checks.switch("Job:" .. jobs[turn % 2 + 1]))
++			mine = true
++			for index = 1, 30 do
++				local spot = home + Vector3.new(math.cos(index) * 40, 1, math.sin(index) * 40)
++				infected:spawn("Common", spot, CFrame.new(spot))
++			end
++			mine = false
++			S.wait(1)
++			count.ray, count.box = 0, 0
++			S.wait(10)
++			local row = { ray = count.ray / 10, box = count.box / 10 }
++			S.expect(checks.switch("EndRound:wipe"))
++			S.till(function()
++				return S.attr(GA.RoundState) == "Lobby"
++			end, 90, "the lobby")
++			for _, part in made do
++				part:Destroy()
++			end
++			S.wait(20)
++			count.ray, count.box = 0, 0
++			S.wait(5)
++			collectgarbage()
++			row.things = #G.game:GetDescendants()
++			row.world = #W:GetDescendants()
++			row.idle = count.ray / 5
++			row.kb = gcinfo()
++			S.log(
++				"round %d: %.0f rays and %.0f boxes a second; the lobby after it: %d instances (%d in Workspace), %.1f rays, %d KB",
++				turn,
++				row.ray,
++				row.box,
++				row.things,
++				row.world,
++				row.idle,
++				row.kb
++			)
++			local names = {}
++			for _, thing in W:GetDescendants() do
++				names[thing.Parent.Name .. "/" .. thing.Name] = (names[thing.Parent.Name .. "/" .. thing.Name] or 0) + 1
++			end
++			local before = rows[#rows] and rows[#rows].names
++			for name, n in names do
++				if before and n > (before[name] or 0) then
++					S.log("  more of %s: %d", name, n - (before[name] or 0))
++				end
++			end
++			row.names = names
++			table.insert(rows, row)
++		end
++		local first, last = rows[2], rows[#rows]
++		if first and #rows > 2 then
++			S.expect(last.things <= first.things + 150, "%d instances became %d", first.things, last.things)
++			S.expect(last.ray <= first.ray * 1.5 + 100, "%.0f rays became %.0f", first.ray, last.ray)
++			S.expect(last.idle <= first.idle + 5, "the lobby's rays went from %.0f to %.0f", first.idle, last.idle)
++		end
++		S.expect(#tags:GetTagged(Attributes.BoardsTag) == 0, "boards in the lobby")
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' t1base/tests/rig/scenarios/att_classic_shut.luau att/classic/tree/tests/rig/scenarios/att_classic_shut.luau
