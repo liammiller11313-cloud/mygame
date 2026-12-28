@@ -1,0 +1,655 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/README.md fix/mine/tree/README.md
+--- rel80a/README.md	2026-12-28 10:32:44.000000000 +0000
++++ fix/mine/tree/README.md	2026-12-28 11:46:56.102406997 +0000
+@@ -27,7 +27,7 @@
+ | **Gunsmith** | A workbench, in the menu and one in every map: 20 parts for Dollars, paint and charms for Scrip, a name of your own, and a level for every gun that opens the next thing. What is put on a gun is on it everywhere. [`docs/GUNSMITH.md`](docs/GUNSMITH.md) |
+ | **Inventory** | Everything you own in one place, under the menu's light: the three kits, weapons, cosmetics, name cards, badges and records, with what is new marked once. [`docs/INVENTORY.md`](docs/INVENTORY.md) |
+ | **A Classic round** | Six parts with a name each, boards to nail up in doorways, jobs the radio asks for, a golden gun some nights, and it gets light when you hold out. [`docs/CLASSIC.md`](docs/CLASSIC.md) |
+-| **The Long Night** | A season: a dark street with thirty lamps, and a gift under every one that your rounds light. The first one runs until February 22, 2027. [`docs/SEASON.md`](docs/SEASON.md) |
++| **The Long Night** | A season: a dark street with thirty lamps, and a gift under every one that your rounds light. The first one runs until February 21, 2027. [`docs/SEASON.md`](docs/SEASON.md) |
+ | **Alone** | Wally the Night-Light gets you up when you go down: twice on EASY, once on MEDIUM and HARD, never on DEVIL. Keep him whole. New players press PLAY NOW once and are in a round. [`docs/SOLO.md`](docs/SOLO.md) |
+ | **What players say** | HOW WAS THAT ROUND? after a few rounds, a note to the maker of the game at any time, and a page only the owner has to read them on. [`docs/FEEDBACK.md`](docs/FEEDBACK.md) |
+ | **UI** | A Left 4 Dead HUD in black, white and orange — survivor bars bottom-left, ammo bottom-right, teammate silhouettes through walls, a wave clock up top, and almost nothing else. |
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/docs/PLAYTEST_ALPHA_80A.md fix/mine/tree/docs/PLAYTEST_ALPHA_80A.md
+--- rel80a/docs/PLAYTEST_ALPHA_80A.md	2026-12-28 10:32:44.000000000 +0000
++++ fix/mine/tree/docs/PLAYTEST_ALPHA_80A.md	2026-12-28 11:46:56.102214181 +0000
+@@ -38,7 +38,7 @@
+ | **THE LONG NIGHT** | THE STREET in the menu, where CODES was | the battle pass, for no Robux at all: a dark street with thirty lamps. Every round lights a bit of it, and under every lamp lies a gift. MISSIONS is its second page |
+ | **TELL SPACECASE201** | SETTINGS, PAUSE, the menu | a note to the owner. After the 1st, 4th and 12th round Wally asks HOW WAS THAT ROUND? |
+ 
+-**THE LONG NIGHT is on**, from December 28 to February 22 (`docs/SEASON.md`). Codes are typed in on THE STREET now, at **GOT A CODE?**, and in SETTINGS.
++**THE LONG NIGHT is on**, from December 28 to the evening of February 21 (`docs/SEASON.md`). Codes are typed in on THE STREET now, at **GOT A CODE?**, and in SETTINGS.
+ 
+ MEDIUM is the game as it was, for two players and more. What each one does and pays is in `docs/DIFFICULTY.md`.
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/docs/SEASON.md fix/mine/tree/docs/SEASON.md
+--- rel80a/docs/SEASON.md	2026-12-28 10:32:44.000000000 +0000
++++ fix/mine/tree/docs/SEASON.md	2026-12-28 11:46:56.101998578 +0000
+@@ -5,7 +5,8 @@
+ **WATTS**. THE PASS in CAREER is the older thing and goes on beside it.
+ 
+ **It is on.** `StartsAt` in `src/shared/Config/SeasonConfig.lua` is 1798416000: Monday, December 28, 2026, 00:00 universal time, which was the evening
+-of the 27th in America. It ends on **Monday, February 22, 2027**. With 0 there is no street: no watts, no page, nothing promised or sold.
++of the 27th in America. It ends eight weeks later, in the same hour: **on the evening of Sunday, February 21, 2027 in America** (6 PM Central),
++Monday the 22nd, 00:00 universal time. The page names the last day as the player's own calendar has it. With 0 there is no street: no watts, no page, nothing promised or sold.
+ 
+ **The mission sheets go on when it is over** (`SheetConfig.Enabled`): Wally's dare is said, a map's card in the vote says 3 OF 8 STAMPS, and a new
+ stamp pays its Scrip. Only the page with the sheets is part of THE STREET and cannot be opened without a season. If that is not wanted, switch
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/Gunsmith/Paper.lua fix/mine/tree/src/client/UI/Gunsmith/Paper.lua
+--- rel80a/src/client/UI/Gunsmith/Paper.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/mine/tree/src/client/UI/Gunsmith/Paper.lua	2026-12-28 11:54:07.393691656 +0000
+@@ -314,7 +314,7 @@
+ 	local half = (tall - top - foot) * 0.52
+ 	local function fit(label: TextLabel, most: number)
+ 		local ink = ShopTag.width(label.Text, most, FONT.Stencil)
+-		label.TextSize = if ink > wide - 10 then math.max(math.floor(most * (wide - 10) / ink), 12) else most
++		label.TextSize = if ink > wide - 10 then math.max(math.floor(most * (wide - 10) / ink), 10) else most
+ 	end
+ 	-- (What is left for the two lines, which a purse's bar takes some of.)
+ 	local room = tall - top - foot
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/HudController.lua fix/mine/tree/src/client/UI/HudController.lua
+--- rel80a/src/client/UI/HudController.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/mine/tree/src/client/UI/HudController.lua	2026-12-28 11:50:16.524236775 +0000
+@@ -295,6 +295,10 @@
+ local NOTICE_LINE = TEXT.Large + 6
+ local NOTICE_SECONDS = 2.2
+ local NOTICE_FADE = 0.5
++--[[ News that comes while another line is up waits until that one has been up for Least seconds, so that both are read.
++     It is dropped when it has waited for Stale seconds, or when more than Most are waiting. Most = 0: the last one
++     is over the others at once, as it was. ]]
++local NOTICE_WAIT = table.freeze({ Least = 1.3, Stale = 5, Most = 3 })
+ 
+ --[[
+ 	"+$4", when something dies.
+@@ -406,7 +410,17 @@
+ } =
+ 	{}
+ local objective: { frame: Frame, label: TextLabel, bar: Frame, fill: Frame }
+-local notice: { label: TextLabel, bounds: UITextSizeConstraint, until_: number, held: boolean? }
++type News = { text: string, color: Color3, since: number }
++-- `shown` is how long the line that is up has been seen, `news` that line unless it is a warning, `waiting` what comes after it.
++local notice: {
++	label: TextLabel,
++	bounds: UITextSizeConstraint,
++	until_: number,
++	held: boolean?,
++	shown: number,
++	news: News?,
++	waiting: { News },
++}
+ local earnLabels: { { label: TextLabel, until_: number, amount: number } } = {}
+ local earnCursor = 0
+ local wallet: { label: TextLabel, litUntil: number }? = nil
+@@ -1811,17 +1825,63 @@
+ 	label.Position = UDim2.new(0.5, 0, 0, TopStack.top("Notice") - 2)
+ end
+ 
+--- Puts a notice up for NOTICE_SECONDS, over whichever is there.
+-local function showNotice(text: string, color: Color3)
++-- Puts a line up for NOTICE_SECONDS, over whichever is there.
++local function putNotice(text: string, color: Color3, news: News?)
+ 	notice.label.Text = text
+ 	notice.label.TextColor3 = color
+ 	notice.label.TextTransparency = 0
+ 	notice.label.TextStrokeTransparency = 0.4
+ 	notice.label.Visible = notice.held ~= true
+ 	notice.until_ = os.clock() + NOTICE_SECONDS
++	notice.shown = 0
++	notice.news = news
+ 	placeNotice()
+ end
+ 
++--[[ A warning is about what somebody is doing right now: it is up at once, and news it cut short comes back after it.
++     News waits its turn (NOTICE_WAIT). The same words a second time only stay up longer. ]]
++local function showNotice(text: string, color: Color3, warning: boolean?)
++	local news = if warning then nil else { text = text, color = color, since = os.clock() }
++	local waiting = notice.waiting
++	if
++		NOTICE_WAIT.Most > 0
++		and notice.until_ > 0
++		and notice.label.Text ~= text
++		and notice.shown < NOTICE_WAIT.Least
++	then
++		if news then
++			for _, other in waiting do
++				if other.text == text then
++					return
++				end
++			end
++			table.insert(waiting, news)
++			if #waiting > NOTICE_WAIT.Most then
++				table.remove(waiting, 1)
++			end
++			return
++		elseif notice.news then
++			table.insert(waiting, 1, notice.news)
++		end
++	end
++	putNotice(text, color, news)
++end
++
++-- What comes after the line that is up, if that one has been read.
++local function nextNotice(now: number)
++	local waiting = notice.waiting
++	if #waiting == 0 or notice.until_ > 0 and notice.shown < NOTICE_WAIT.Least then
++		return
++	end
++	local news = table.remove(waiting, 1) :: News
++	while news and now - news.since > NOTICE_WAIT.Stale do
++		news = table.remove(waiting, 1) :: News
++	end
++	if news then
++		putNotice(news.text, news.color, news)
++	end
++end
++
+ local function setObjective(text: string, progress: number?)
+ 	text = if typeof(text) == "string" then text else ""
+ 	local changed = text ~= state.objectiveText
+@@ -2243,6 +2303,8 @@
+ 		end
+ 		if held then
+ 			notice.until_ += dt
++		else
++			notice.shown += dt
+ 		end
+ 		local remaining = notice.until_ - now
+ 		if remaining <= 0 then
+@@ -2257,6 +2319,7 @@
+ 			notice.label.TextStrokeTransparency = 0.4 + fade * 0.6
+ 		end
+ 	end
++	nextNotice(now)
+ 
+ 	for index = #killFeed, 1, -1 do
+ 		local entry = killFeed[index]
+@@ -2630,8 +2693,8 @@
+ 	— holds for a couple of seconds, and fades. (A phone's countdown is there, so
+ 	on one it is the last line of the strip under the clock instead.)
+ 
+-	One at a time, replaced rather than queued. A second warning arriving means
+-	the first is no longer the most important thing to say.
++	One at a time. A second warning is over the first at once: that one is no longer
++	the most important thing to say. News waits until the line before it is read.
+ ]]
+ local function buildNotice()
+ 	-- Where it goes, and how large it is set, is placeNotice's.
+@@ -2647,7 +2710,7 @@
+ 	bounds.MinTextSize = TEXT.Body
+ 	bounds.Parent = label
+ 
+-	notice = { label = label, bounds = bounds, until_ = 0 }
++	notice = { label = label, bounds = bounds, until_ = 0, shown = 0, waiting = {} }
+ 	placeNotice()
+ end
+ 
+@@ -2817,7 +2880,7 @@
+ function HudController:showNotice(text: string)
+ 	if text ~= "" then
+ 		Refusal.sound()
+-		showNotice(string.upper(text), COLOR.Danger)
++		showNotice(string.upper(text), COLOR.Danger, true)
+ 	end
+ end
+ 
+@@ -3154,10 +3217,8 @@
+ 		if text == "" or text == "SOMEBODY ELSE TOOK THIS CRATE" then
+ 			return
+ 		end
+-		showNotice(
+-			string.upper(text),
+-			if tostring(payload.tone) == "Good" then COLOR.Accent else COLOR.Danger
+-		)
++		local good = tostring(payload.tone) == "Good"
++		showNotice(string.upper(text), if good then COLOR.Accent else COLOR.Danger, not good)
+ 
+ 		--[[
+ 			A stinger, for the notices that are a moment rather than a line.
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/Inventory/Cosmetics.lua fix/mine/tree/src/client/UI/Inventory/Cosmetics.lua
+--- rel80a/src/client/UI/Inventory/Cosmetics.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/mine/tree/src/client/UI/Inventory/Cosmetics.lua	2026-12-28 11:54:07.393420738 +0000
+@@ -189,6 +189,10 @@
+ 		tile.line.Size = UDim2.fromOffset(across - 14, 15)
+ 		tile.line.TextColor3 = if worn then SMITH.Better:Lerp(SMITH.Ink, 0.3) else SMITH.InkSoft
+ 	end,
++	-- A callsign, and a name in its color.
++	words = function(thing: any): boolean
++		return thing.kind ~= "Paint" and thing.kind ~= "Charm" and thing.kind ~= "Light"
++	end,
+ 	picture = function(tile: any, on: boolean)
+ 		if tile.window then
+ 			tile.window:Destroy()
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/Inventory/Grid.lua fix/mine/tree/src/client/UI/Inventory/Grid.lua
+--- rel80a/src/client/UI/Inventory/Grid.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/mine/tree/src/client/UI/Inventory/Grid.lua	2026-12-28 11:54:19.769451027 +0000
+@@ -60,6 +60,8 @@
+ 	--[[ For tiles with something on them that lies crooked, which the list does not cut off: whether its edge goes
+ 	     through this one now. ]]
+ 	cut: ((tile: any, on: boolean) -> ())?,
++	-- Whether the picture of this one is words, which the NEW in its corner would lie on.
++	words: ((thing: any) -> boolean)?,
+ }
+ 
+ export type Section = {
+@@ -115,10 +117,12 @@
+ 	tile.edge.Thickness = if picked then 3 else 1.5
+ 	local new = self.isNew(tile.key)
+ 	if new and not tile.flag then
++		-- In the corner over the picture. Where the picture is words, in the one under it, beside YOURS.
++		local low = tile.maker.words ~= nil and tile.maker.words(tile.thing)
+ 		local flag = Paper.flag(tile.face)
+ 		flag.Rotation = 0
+-		flag.AnchorPoint = Vector2.new(1, 0)
+-		flag.Position = UDim2.new(1, -4, 0, 4)
++		flag.AnchorPoint = Vector2.new(1, if low then 1 else 0)
++		flag.Position = if low then UDim2.new(1, -4, 1, -3) else UDim2.new(1, -4, 0, 4)
+ 		tile.flag = flag
+ 	end
+ 	if tile.flag then
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/Season/Lamp.lua fix/mine/tree/src/client/UI/Season/Lamp.lua
+--- rel80a/src/client/UI/Season/Lamp.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/mine/tree/src/client/UI/Season/Lamp.lua	2026-12-28 11:55:40.101500902 +0000
+@@ -306,6 +306,24 @@
+ 
+ -- ── a paper on the string ───────────────────────────────────────────────────
+ 
++--[[ The size a paper's words are set in, and whether they take two lines: a name that fits on one only in type too small
++     to be read, as on a phone. ]]
++local LEAST = 10
++local TWO_LINES = 9
++
++local function fit(text: string, wide: number, compact: boolean): (number, boolean)
++	local most = if compact then 14 else 16
++	local size = math.min(most, math.floor(most * (wide - 8) / ShopTag.width(text, most, FONT.Stencil)))
++	if size >= LEAST then
++		return size, false
++	end
++	return LEAST + 1, true
++end
++
++local function nameOf(gift: any): string
++	return (ThingPicture.words(gift.kind, gift.id, gift.amount))
++end
++
+ local function paper(self: any, gift: any, more: boolean, y: number, wide: number, tall: number)
+ 	local spec = self.spec
+ 	local button = Widgets.button(self.pivot, if more then "More" else "Gift")
+@@ -324,6 +342,9 @@
+ 
+ 	local pad = if spec.compact then 5 else 7
+ 	local line = if spec.compact then 17 else 20
++	if gift.kind ~= "Scrip" and select(2, fit(nameOf(gift), wide, spec.compact)) then
++		line += TWO_LINES
++	end
+ 	local high = tall - 12 - line
+ 	local window = box(sheet, "Window", SMITH.Rule, pad, 12, wide - pad * 2, high, 3)
+ 	window.BackgroundTransparency = if gift.kind == "Charm" or gift.kind == "Scrip" then 0.45 else 1
+@@ -645,12 +666,10 @@
+ 		-- The picture says how many. Said again down here it would look like a price.
+ 		text = "SCRIP"
+ 	else
+-		text = (ThingPicture.words(gift.kind, gift.id, gift.amount))
++		text = nameOf(gift)
+ 	end
+-	local most = if self.spec.compact then 14 else 16
+-	local ink = ShopTag.width(text, most, FONT.Stencil)
+ 	tag.word.Text = text
+-	tag.word.TextSize = math.max(math.min(most, math.floor(most * (tag.wide - 8) / ink)), 10)
++	tag.word.TextSize, tag.word.TextWrapped = fit(text, tag.wide, self.spec.compact)
+ 	tag.word.TextTruncate = Enum.TextTruncate.AtEnd
+ 	tag.strip.BackgroundTransparency = if state == "waiting" then 0 else 1
+ 	tag.word.TextColor3 = if state == "yours" then SMITH.InkSoft else SMITH.Ink
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/Season/Meter.lua fix/mine/tree/src/client/UI/Season/Meter.lua
+--- rel80a/src/client/UI/Season/Meter.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/mine/tree/src/client/UI/Season/Meter.lua	2026-12-28 11:46:56.101493265 +0000
+@@ -57,14 +57,18 @@
+ 	local left = endsAt - Workspace:GetServerTimeNow()
+ 	if left <= 0 then
+ 		return "IT IS OVER"
+-	elseif left < 3600 * 2 then
++	elseif left < 3600 then
+ 		return "ENDS WITHIN THE HOUR"
++	elseif left < 3600 * 2 then
++		return "ENDS IN 1 HOUR"
+ 	elseif left < 86400 * 2 then
+ 		return string.format("ENDS IN %d HOURS", math.floor(left / 3600))
+ 	elseif left < 86400 * 8 then
+ 		return string.format("ENDS IN %d DAYS", math.floor(left / 86400))
+ 	end
+-	local date = os.date("!*t", endsAt)
++	-- The last day somebody can play it, where they are: the season ends in the middle of the night in one place and on
++	-- the evening before in another.
++	local date = os.date("*t", endsAt - 1)
+ 	return string.format("ENDS %s %d", MONTHS[date.month], date.day)
+ end
+ 
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/shared/Config/SeasonConfig.lua fix/mine/tree/src/shared/Config/SeasonConfig.lua
+--- rel80a/src/shared/Config/SeasonConfig.lua	2026-12-28 10:32:44.000000000 +0000
++++ fix/mine/tree/src/shared/Config/SeasonConfig.lua	2026-12-28 11:46:56.101791285 +0000
+@@ -23,7 +23,7 @@
+ SeasonConfig.Enabled = true
+ 
+ SeasonConfig.Id = "LongNight1"
+--- os.time() of the first second, UTC: Monday, December 28, 2026. It ends on Monday, February 22, 2027. 0: no season.
++-- os.time() of the first second, UTC: Monday, December 28, 2026. It ends on Monday, February 22, 2027, 00:00 UTC. 0: no season.
+ SeasonConfig.StartsAt = 1798416000
+ -- At least so many. It ends on the first Monday, 00:00 UTC, after them, when the weekly orders turn over as well.
+ SeasonConfig.Weeks = 8
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/README.md fix/mine/tree/tests/rig/README.md
+--- rel80a/tests/rig/README.md	2026-12-28 10:32:44.000000000 +0000
++++ fix/mine/tree/tests/rig/README.md	2026-12-28 11:47:21.817654918 +0000
+@@ -422,6 +422,7 @@
+ | `stages_results` | the team's line under the table of a Classic round (UI/TeamLine): the sums of the rows above it and the radio's jobs, clear of PLAY AGAIN and of the award card, not on a phone, not alone, not in Versus, and with eight names only where there is still room |
+ | `stages_rows` | the two new bests on INVENTORY's RECORDS: both rows are there, whole, with what the profile says, and with a line instead of a number for somebody who has none yet |
+ | `street_base` | what the scenes of THE STREET begin with: a season that began three days ago, the client in the menu, and a server that answers what the page asks for |
++| `street_ends` | what the plate on THE STREET says about the end of the season, from eight days to the last minute, and that it names the last day on the player's own calendar (put TZ=America/Chicago in front of the command) |
+ | `street_look` | pictures of THE STREET as somebody finds it, after its lamps have gone on (run with boot=0 draw=1). watts, scrip, taken and bought as in street_base. at=9 opens it at a lamp, more=1 at the second paper of it, menu=1 takes a picture of the menu's row as well, early=0.9 one in the middle of the lamps going on |
+ | `street_missions` | the second tab of THE STREET |
+ | `street_off` | no season: the menu's row, SETTINGS and everything else is what it was before there was a street |
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_long_words.luau fix/mine/tree/tests/rig/scenes/fix_long_words.luau
+--- rel80a/tests/rig/scenes/fix_long_words.luau	1970-01-01 00:00:00.000000000 +0000
++++ fix/mine/tree/tests/rig/scenes/fix_long_words.luau	2026-12-28 11:56:01.700257293 +0000
+@@ -0,0 +1,158 @@
++--[[
++	fix_long_words — words that something small lay on, or that were cut:
++	every paper on THE STREET says the whole of what lies under its lamp, on a phone as well, before and after it is
++	taken; NEW on a tile of INVENTORY lies on no word of that tile, whatever is new; a gun with a name of sixteen wide
++	letters stays on its tag. (Run with boot=0. list=1 prints every paper.)
++]]
++local X = CFG.extra
++local B = loadchunk(readfile(CFG.here .. "/street_base.luau"), "=street_base")()
++boot()
++Registry, PA = require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
++local ShopTag = require(moduleAt("client/UI/ShopTag"))
++local FONT = require(moduleAt("shared/Config/UITheme")).Font
++local Season = B.Season
++
++-- ── THE STREET ──────────────────────────────────────────────────────────────
++B.begin()
++B.press(B.menu:spot("Season")[1])
++run(1)
++
++local function papers(when: string)
++	local cut, count = {}, 0
++	for lamp = 1, #Season.Lamps do
++		-- (Only the lamps near the one that is picked are there.)
++		B.page:open(lamp)
++		run(0.2)
++		for _, more in { false, true } do
++			local paper = B.paper(lamp, more)
++			local word = paper and paper.Paper:FindFirstChild("Word")
++			if word and word.Text ~= "" then
++				count += 1
++				local size, across = word.TextSize, word.Size.X.Offset
++				local wide, tall, lines = ShopTag.width(word.Text, size, FONT.Stencil), size * 1.1, 1
++				if word.TextWrapped then
++					-- Line by line, as they are broken.
++					local line, widest = "", 0
++					lines = 1
++					for piece in string.gmatch(word.Text, "%S+") do
++						local longer = if line == "" then piece else line .. " " .. piece
++						if ShopTag.width(longer, size, FONT.Stencil) > across then
++							lines += 1
++							longer = piece
++						end
++						line = longer
++						widest = math.max(widest, ShopTag.width(line, size, FONT.Stencil))
++					end
++					wide, tall = widest, lines * size * 1.1
++				end
++				if X.list then
++					print(when, lamp, more, word.Text, size, math.floor(wide), across, lines)
++				end
++				if wide > across or tall > word.Size.Y.Offset + 2 or size < 10 then
++					table.insert(
++						cut,
++						string.format(
++							"%s (%d of %d, %d of %d, size %d)",
++							word.Text,
++							wide,
++							across,
++							tall,
++							word.Size.Y.Offset,
++							size
++						)
++					)
++				end
++			end
++		end
++	end
++	expect(count >= 40, "%s: the papers were looked at: %d", when, count)
++	expect(#cut == 0, "%s: papers that cut their words: %s", when, table.concat(cut, ", "))
++end
++papers("before")
++B.watts = 3840
++B.taken, B.bought = 0, 0
++for lamp, each in Season.Lamps do
++	B.taken = Season.with(B.taken, lamp)
++	if each.more then
++		B.bought = Season.with(B.bought, lamp)
++	end
++end
++B.sync()
++run(1)
++papers("after")
++B.page:open(26)
++run(1)
++SHOT("street")
++B.page:close()
++run(1)
++
++-- ── INVENTORY ───────────────────────────────────────────────────────────────
++local Own = require(moduleAt("client/UI/Inventory/Own"))
++Own.isNew = function(): boolean
++	return true
++end
++local inventory = Registry.find("InventoryController")
++for _, id in { "Loadout", "Weapons", "Cosmetics", "Cards", "Badges", "Records" } do
++	inventory:open(id)
++	run(1)
++	local page = playerGui.FL_Inventory:FindFirstChild("Page", true):FindFirstChild(id)
++	local flags, on = 0, {}
++	local list = page and page:FindFirstChild("Things")
++	for _, tile in if list then list:GetChildren() else {} do
++		local face = tile:FindFirstChild("Face")
++		local flag = face and face:FindFirstChild("New")
++		if not flag or not flag.Visible then
++			continue
++		end
++		flags += 1
++		local at, size = flag.AbsolutePosition, flag.AbsoluteSize
++		for _, each in face:GetDescendants() do
++			if
++				each:IsA("TextLabel")
++				and each.Text ~= ""
++				and each.Visible
++				and not each:IsDescendantOf(flag)
++			then
++				-- What is drawn of it, and not the box it is in.
++				local ink = each.TextBounds
++				local box, whole = each.AbsolutePosition, each.AbsoluteSize
++				local x = if each.TextXAlignment == Enum.TextXAlignment.Center
++					then box.X + (whole.X - ink.X) / 2
++					elseif each.TextXAlignment == Enum.TextXAlignment.Right then box.X + whole.X - ink.X
++					else box.X
++				local y = box.Y + (whole.Y - ink.Y) / 2
++				-- (Two pixels of a letter's foot or of the space around it are no letter covered.)
++				if
++					x + ink.X > at.X + 2
++					and x < at.X + size.X - 2
++					and y + ink.Y > at.Y + 2
++					and y < at.Y + size.Y - 2
++				then
++					table.insert(on, each.Text)
++				end
++			end
++		end
++	end
++	if X.list then
++		print(id, "flags", flags, "on", #on)
++	end
++	expect(#on == 0, "%s: NEW lies on %s", id, table.concat(on, ", "))
++	SHOT("new_" .. id)
++	if id == "Cosmetics" then
++		local sign = nil
++		for _, tile in list:GetChildren() do
++			if
++				tile:FindFirstChild("Face")
++				and tile.Face:FindFirstChild("Name")
++				and tile.Face.Name.Text == "KEEPS THE LIGHTS ON"
++			then
++				sign = tile
++			end
++		end
++		if sign then
++			list.CanvasPosition = Vector2.new(0, sign.Position.Y.Offset - 60)
++			run(0.6)
++			SHOT("new_callsigns")
++		end
++	end
++end
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_notices.luau fix/mine/tree/tests/rig/scenes/fix_notices.luau
+--- rel80a/tests/rig/scenes/fix_notices.luau	1970-01-01 00:00:00.000000000 +0000
++++ fix/mine/tree/tests/rig/scenes/fix_notices.luau	2026-12-28 11:52:08.141484349 +0000
+@@ -0,0 +1,102 @@
++--[[
++	fix_notices — two or three lines that come in the same second (HudController, NOTICE_WAIT): every piece of news is up
++	long enough to be read, a warning does not wait for anything, and what it cut short comes back after it. The same
++	words are not said twice, old news is dropped, and six at once do not become a queue that lasts for ever.
++]]
++menu()
++guns()
++round({ wave = 3 })
++run(1)
++local label = gui("FL_Hud"):FindFirstChild("Notice", true)
++expect(label ~= nil, "the HUD has its notice line")
++
++local function good(text: string)
++	hear("Notice", { text = text, tone = "Good" })
++end
++local function warn(text: string)
++	hear("Notice", { text = text, tone = "Warn" })
++end
++local function up(): string
++	return if label.Visible then label.Text else ""
++end
++-- Every line that is up in the next seconds, and for how long.
++local function watch(seconds: number): { { text: string, time: number } }
++	local seen, over = {}, os.clock() + seconds
++	while os.clock() < over do
++		local text, from = up(), os.clock()
++		run(0.05)
++		if text ~= "" then
++			local last = seen[#seen]
++			if not last or last.text ~= text then
++				last = { text = text, time = 0 }
++				table.insert(seen, last)
++			end
++			last.time += os.clock() - from
++		end
++	end
++	return seen
++end
++local function told(seen): string
++	local words = {}
++	for _, each in seen do
++		table.insert(words, string.format("%s %.1f s", each.text, each.time))
++	end
++	return table.concat(words, ", ")
++end
++local function order(seen, wanted: { string }, what: string)
++	local same = #seen == #wanted
++	for index, text in wanted do
++		same = same and seen[index] ~= nil and seen[index].text == text
++	end
++	expect(same, "%s: seen %s", what, told(seen))
++end
++local function quiet()
++	run(6)
++	expect(up() == "", "nothing is left of it: %s", up())
++end
++
++good("a drop is down")
++run(0.05)
++expect(up() == "A DROP IS DOWN", "one alone is up at once: %s", up())
++quiet()
++
++good("the power is back")
++good("gold in the freezer")
++local two = watch(6)
++order(two, { "THE POWER IS BACK", "GOLD IN THE FREEZER" }, "two in one frame")
++for _, each in two do
++	expect(each.time >= 1.2, "%s is up for %.1f s, long enough to read", each.text, each.time)
++end
++quiet()
++
++good("a drop is down")
++run(0.4)
++warn("don't shoot team mates")
++run(0.05)
++expect(up() == "DON'T SHOOT TEAM MATES", "a warning does not wait: %s", up())
++order(watch(6), { "DON'T SHOOT TEAM MATES", "A DROP IS DOWN" }, "news that a warning cut short comes back")
++quiet()
++
++warn("somebody has it")
++run(0.3)
++warn("too far away")
++order(watch(5), { "TOO FAR AWAY" }, "a second warning is over the first, which is not said again")
++quiet()
++
++good("a drop is down")
++good("a drop is down")
++run(0.2)
++good("a drop is down")
++order(watch(5), { "A DROP IS DOWN" }, "the same words are said once")
++quiet()
++
++for index = 1, 6 do
++	good("news " .. index)
++end
++local six = watch(9)
++order(six, { "NEWS 1", "NEWS 4", "NEWS 5", "NEWS 6" }, "six at once: the first and the last three")
++quiet()
++
++-- The place it takes on a phone goes with it.
++local TopStack = require(moduleAt("client/UI/TopStack"))
++expect(not TopStack.isAside("Event"), "nothing is held aside for a line that is gone")
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/street_ends.luau fix/mine/tree/tests/rig/scenes/street_ends.luau
+--- rel80a/tests/rig/scenes/street_ends.luau	1970-01-01 00:00:00.000000000 +0000
++++ fix/mine/tree/tests/rig/scenes/street_ends.luau	2026-12-28 11:48:01.736228762 +0000
+@@ -0,0 +1,35 @@
++--[[
++	street_ends — what the plate on THE STREET says about the end of the season.
++
++	The season ends in one and the same second for everybody, which is an evening in America and past midnight in Europe.
++	The plate names the last day somebody can play it, on their own calendar: run it with TZ=America/Chicago in front of
++	the command and it is a day earlier than with TZ=Asia/Tokyo.
++]]
++local Meter = require(moduleAt("client/UI/Season/Meter"))
++local HOUR, DAY = 3600, 86400
++local function says(left: number, wanted: string)
++	local said = Meter.ends(workspace:GetServerTimeNow() + left)
++	expect(said == wanted, "%s before the end it says %s, not %s", tostring(left), said, wanted)
++end
++says(-1, "IT IS OVER")
++says(0, "IT IS OVER")
++says(10 * 60, "ENDS WITHIN THE HOUR")
++says(HOUR - 1, "ENDS WITHIN THE HOUR")
++says(HOUR + 60, "ENDS IN 1 HOUR")
++says(2 * HOUR - 1, "ENDS IN 1 HOUR")
++says(2 * HOUR + 60, "ENDS IN 2 HOURS")
++says(2 * DAY - 60, "ENDS IN 47 HOURS")
++says(2 * DAY + 60, "ENDS IN 2 DAYS")
++says(8 * DAY - 60, "ENDS IN 7 DAYS")
++expect(Meter.ends(0) == "", "without a season it says nothing")
++
++-- The real one: eight weeks from Monday, December 28, 2026, midnight in universal time.
++local ends = 1798416000 + 8 * 7 * DAY
++local last, zone = os.date("*t", ends - 1), os.date("%Z", ends)
++local said = Meter.ends(ends)
++expect(said == string.format("ENDS FEBRUARY %d", last.day), "in %s it says %s", tostring(zone), said)
++expect(last.day == 21 or last.day == 22, "the last day is the 21st or the 22nd, not the %d.", last.day)
++local there = os.date("*t", ends)
++print(
++	string.format("in %s: %s, and it is over there at %02d:%02d", tostring(zone), said, there.hour, there.min)
++)

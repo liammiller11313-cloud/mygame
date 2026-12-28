@@ -458,7 +458,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  	local head = ui.headTop + ui.headTall + (if compact then 8 else 16)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/LoadoutController.lua fix/thumbs/tree/src/client/UI/LoadoutController.lua
 --- rel80a/src/client/UI/LoadoutController.lua	2026-12-28 10:32:44.000000000 +0000
-+++ fix/thumbs/tree/src/client/UI/LoadoutController.lua	2026-12-28 10:38:14.013491541 +0000
++++ fix/thumbs/tree/src/client/UI/LoadoutController.lua	2026-12-28 11:52:18.501521616 +0000
 @@ -467,6 +467,11 @@
  				card.title.Text = wanted
  			end
@@ -471,7 +471,7 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
  	end
  
  	local isActive = state.editing == active
-@@ -1237,6 +1242,15 @@
+@@ -1237,6 +1242,17 @@
  	title.Size = UDim2.new(1, -(LAYOUT.PanelPadding * 2 + BADGE_WIDTH + CARD_GAP), 0, TEXT.Large)
  	title.Text = nameFor(index)
  	title.Parent = button
@@ -482,12 +482,14 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/c
 +		called = Widgets.label(button, "Called", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
 +		called.Position, called.Size = title.Position, title.Size
 +		called.TextTruncate = Enum.TextTruncate.AtEnd
-+		Widgets.reach(title, title.Position.Y.Offset, PANEL.Thumb - title.Position.Y.Offset - TEXT.Large)
++		-- And up into the gap over the card, so that it ends above the card's middle: a press there is for the card.
++		local up = title.Position.Y.Offset + CARD_GAP - 1
++		Widgets.reach(title, up, PANEL.Thumb - up - TEXT.Large)
 +	end
  	--[[ Renameable on a controller. The box sits inside the loadout card, so a
  	     pad could select the CARD and never the name in it — see
  	     GamepadFocus.field. ]]
-@@ -1287,6 +1301,7 @@
+@@ -1287,6 +1303,7 @@
  		button = button,
  		stroke = stroke,
  		title = title,
@@ -1309,8 +1311,8 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +run(1)
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests/rig/scenes/fix_thumbs.luau fix/thumbs/tree/tests/rig/scenes/fix_thumbs.luau
 --- rel80a/tests/rig/scenes/fix_thumbs.luau	1970-01-01 00:00:00.000000000 +0000
-+++ fix/thumbs/tree/tests/rig/scenes/fix_thumbs.luau	2026-12-28 11:00:25.116058956 +0000
-@@ -0,0 +1,99 @@
++++ fix/thumbs/tree/tests/rig/scenes/fix_thumbs.luau	2026-12-28 11:52:18.509415568 +0000
+@@ -0,0 +1,108 @@
 +--[[
 +	fix_thumbs — what a thumb presses in a round, and what Roblox's own bar leaves free, on phones and tablets.
 +
@@ -1356,6 +1358,15 @@ diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/tests
 +		local typed = game:GetService("UserInputService"):GetFocusedTextBox()
 +		expect(typed == nil, "a press on another loadout asks for no keys")
 +		expect(box:FindFirstChild("Title", true).Visible, "and picks it")
++		tap(box)
++		run(0.4)
++		expect(
++			game:GetService("UserInputService"):GetFocusedTextBox() == nil,
++			"nor does a press in the middle of the one that is picked"
++		)
++		tap(box:FindFirstChild("Title", true))
++		run(0.4)
++		expect(box:FindFirstChild("Title", true):IsFocused(), "a press on its name does")
 +	end
 +	inv:close()
 +	run(1)

@@ -35,7 +35,7 @@ def inside(g, k, seed=81, light=1.0): m = su.dark(g, k, 2.6 * light); m.m[:] = .
 # ── the barrel ───────────────────────────────────────────────────────────────
 SLOPE = lambda q: A((q * (10.0 + 1.2), 0, 15.7 - 9.0)) / math.hypot(11.2, 6.7); MIDS = lambda q, x: A((q * W(12.35), Y(x), Z(4.4)))          # the two slopes of the roof, and a place in their middle
 STAMPR = mk.Canvas(-.50, .50, -.03, .03); mk.text(STAMPR, '.50 HEAVY', (-.395, -.016), .0320, w=.0033, seed=4); mk.text(STAMPR, 'PROOF 9', (.185, -.016), .0320, w=.0033, seed=9)
-STAMPL = mk.Canvas(-.50, .50, -.03, .03); mk.text(STAMPL, 'LOT 71', (.205, -.016), .0320, w=.0033, seed=14)
+STAMPL = mk.Canvas(-.50, .50, -.03, .03); mk.text(STAMPL, 'LOT 71', (.205, -.016), .0320, w=.0033, seed=14, unsteady=.35, deep=1.05)
 def barrel(g, k):
     p, n = g.P[k], g.N[k]; m = blue(g, k, 3, 1.0, holster=1.0, scratches=30)
     for q, cv in ((1, STAMPR), (-1, STAMPL)): c = on(cv, mk.flat(MIDS(q, 82), SLOPE(q), UP))(g, k); su.engrave(m, g, k, c, .0022, .10); su.fill(m, g, k, c, (.46, .45, .42), .50)

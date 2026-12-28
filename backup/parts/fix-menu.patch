@@ -1,3 +1,23 @@
+diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/scripts/campaign_postround.py fix/menu/tree/scripts/campaign_postround.py
+--- rel80a/scripts/campaign_postround.py	2026-12-28 10:32:44.000000000 +0000
++++ fix/menu/tree/scripts/campaign_postround.py	2026-12-28 11:50:11.445452572 +0000
+@@ -263,12 +263,13 @@
+                     "it to Classic when they went)",
+                 ),
+                 (
+-                    "local silence = if IS_PRIVATE and begunHere then nil else GameModeConfig.DefaultMode "
++                    "local silence = if (IS_PRIVATE and begunHere) or (decided and not MM.SilenceCounts) then nil "
++                    "else GameModeConfig.DefaultMode "
+                     "for _, player in players do local vote = desired[player] or silence "
+                     "if vote and votes[vote] then votes[vote] += 1 if pickedFresh[player] then "
+                     "picks[vote] = (picks[vote] or 0) + 1 end end end",
+-                    "the vote, over those same heads (silence counts for the default outside that "
+-                    "window, as it always has, but for nothing in a party's own server that has played, "
++                    "the vote, over those same heads (silence counts for the default only while nobody "
++                    "has decided, and for nothing at all in a party's own server that has played, "
+                     "where the silent one has just come in by the code), with the picks made since the "
+                     "last round counted apart",
+                 ),
 diff -ruN -x __pycache__ -x models -x target -x '*.orig' -x '*.rej' rel80a/src/client/UI/BulbFlicker.lua fix/menu/tree/src/client/UI/BulbFlicker.lua
 --- rel80a/src/client/UI/BulbFlicker.lua	2026-12-28 10:32:44.000000000 +0000
 +++ fix/menu/tree/src/client/UI/BulbFlicker.lua	2026-12-28 11:39:43.426187627 +0000
