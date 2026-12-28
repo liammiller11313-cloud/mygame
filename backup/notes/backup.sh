@@ -27,6 +27,7 @@ mkdir -p $ST/backup/rel_and_bal $ST/backup/puzzle_final; cp -f $N/rel/*.py $N/re
 # the two weapons of the game passes: how they are made, their order and what is agreed about them
 mkdir -p $ST/backup/c80; for g in Lamplighter FourthOfJuly; do mkdir -p $ST/backup/c80/$g; cp -f $N/c80/models/source/guns/$g/*.py $N/c80/models/source/guns/$g/*.json $ST/backup/c80/$g/ 2>/dev/null; done
 cp -f $N/c80/SPECIALS.md $N/c80/models/pack.py $N/c80/look/july_pass_icon.png $N/a80/att/special/*.md $ST/backup/c80/ 2>/dev/null
+mkdir -p $ST/backup/c80/icon; cp -f $N/c80/icon/icon.py $N/c80/icon/lit.py $N/c80/icon/go.sh $N/c80/icon/v11f.json $N/c80/for_owner/Lamplighter_pass_icon.png $ST/backup/c80/icon/ 2>/dev/null
 cp -f $N/a80/CONTRACT.md $N/a80/CONTRACT2.md $ST/backup/notes/ 2>/dev/null
 cp -f $N/a80/join/merge3.py $N/pcheck.sh $N/backup/backup.sh $N/backup/models.py $ST/backup/notes/ 2>/dev/null
 cp -rf $N/rescued/tree/. $ST/backup/rescued/ 2>/dev/null
