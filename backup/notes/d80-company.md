@@ -22,6 +22,8 @@
 | 1 | A line off the wheel waited for Roblox's filter as long as it took. After eight seconds HELP was still said, about a moment that was over; and with a filter that never answers `record.lineAsked` stayed set, so that player could say nothing more for the rest of the visit, and read no reason. | every player whose filter call is slow; how often is Roblox's doing | `company_words` (6 fails before) | `SurvivorService`, the `SendCallout` handler; `CalloutConfig.LineLate = 3`. Later than that is NOT SENT. TRY AGAIN IN A MOMENT, and the wheel is ready again. A late answer is still remembered, so the second try goes at once |
 | 2 | Whoever was removed could knock at the door as often as they liked, and each time everybody in the round read "ANA has dropped out." | the whole team: the one who was put out can go on bothering them | `company_acts` (6 captions in 18 s before, none now) | `BouncerService:turnedAway(player)`, asked by `RoundService`'s PlayerRemoving |
 | 3 | A BAN that Roblox never answers kept its lock on that person until the server closed: LET BACK IN and every other press on them were ignored without a word, while the page says TRY AGAIN. | the owner, and somebody banned by mistake | `company_acts` | the lock ends after 20 seconds (`BUSY_FOR`), which is when the owner's screen says NO ANSWER CAME |
+| 4 | After a dropped line somebody can be back before Roblox has taken out the Player they had (the game knows that and provides for it in several places). REMOVE and BAN then put out one of the two, the old one, and the person played on; the owner read "IS OUT OF THIS SERVER". | the owner; rare | `company_acts` (6 fails before) | `BouncerService.putOut` goes over everybody with that UserId, and the check four seconds after a BAN calls it as well |
+| 5 | `gates_flood` failed on the joined tree: Eve is sent to another server in its last step, and `MoveWatch` now takes her page out of the book as she goes. The game is right, the test asked too late. | nobody | the scenario itself, on `first/tree` | the test remembers what stood about her before each step |
 
 No finding of mine changes what the others in a round are left with when somebody is removed or banned: that was right.
 
@@ -89,3 +91,48 @@ Before there is a round (`company_lobby`: host of a party, guest, asked, asking,
     python3 -I tests/rig/server.py . company_table [only=hunter,fuse] [ways=leaves,removed,banned,slowban,leavematch]
     python3 -I tests/rig/server.py . company_table ways=leavematch,twice,putout,matchgone
 
+
+## What else was tried
+
+| What | How | What came of it |
+|---|---|---|
+| REMOVE twice in one frame, two people in one frame | `company_acts` | each out once, an answer for each |
+| REMOVE while Roblox still thinks about a BAN of the same one | `company_acts` | not listened to; they are out four seconds after BAN all the same, and the ban holds |
+| the owner on the floor, dead, in the menu, with the film running, gone from the server in the same moment | `company_acts` | everything works; a ban goes on without the owner and is on the page when they come back |
+| the lobby, the READY gate and the film while a removed person knocks every two seconds | `company_acts` | the round begins, the gate opens |
+| evenings of the dice (`att_rounds_evening`, `att_rounds_chaos`) in which people are removed and banned instead of leaving, Roblox slow or down now and then, everybody talking | `company_evening` | what those two hold everybody to holds |
+| whole rounds by eight bots, the watch allowed to act, one removed, one banned, one out by LEAVE MATCH, everybody talking | `company_round`, all modes | nobody noticed, moved or put out |
+| eight people on the wheel for a minute | `company_words` | never less than ten seconds between two of one person, 40 to 56 lines for each |
+| who hears whom: VERSUS only one's own side; EVERY MAN nobody but oneself; whoever is dead is heard, whoever has left the match or the game is not | `company_words`, `company_round` and a small one of its own | right |
+| a player whose chat is off and one whose chat is on | read `PlayerText.filtered`: `GetNonChatStringForBroadcastAsync`, no question about chat anywhere | both see the lines. Roblox's page allows that for ready-made words about the game |
+| the server puts somebody out with the wheel, PAUSED or WHO IS HERE open, on a computer and a phone | scene `company_live` | the menu is up, nothing of the round stays, the others play on |
+
+## Left alone
+
+- While a turret's owner is gone the turret shoots on until its time is up; after LEAVE MATCH it goes at once. As in 80c, and it hurts nobody.
+- Whoever closes the game with a medkit in use, a fuse in hand or a hold begun loses nothing for the team: that was all right in 80c already.
+- A second owner who presses on somebody while the first one's BAN is still under way gets no answer for up to 20 seconds. There is one owner.
+- The infected side of VERSUS cannot say lines off the wheel while they are ghosts or specials (the server drops them without a word). As in 80c.
+
+## For docs/ARCHITECTURE.md
+
+In "Remove and ban", at the end: `turnedAway(player)`: sent away at the door as they came in; `RoundService` says nothing of their going.
+Under `Survivors/SurvivorService.lua`, in the line on `SendCallout`: later than `CalloutConfig.LineLate` seconds a line is not said any more.
+
+## For tests/rig/README.md
+
+| `company_table` | every state a survivor can be in, against every way out of a round (closing the game, REMOVE, BAN, a slow BAN, LEAVE MATCH, that twice, by the server, and with the game closed in the same moment): what the others are left with, and whether the next round comes (`only=`, `ways=`) |
+| `company_lobby` | the same before there is a round: parties, the search, both votes, the map loading |
+| `company_acts` | the owner's buttons at the owner's worst moments, a Roblox that never answers, and whoever was removed knocking at the door |
+| `company_words` | eight people on the message wheel, and a filter that is slow or silent |
+| `company_evening` | the two evenings of the dice with REMOVE and BAN in the place of leaving (`which=evening` or `chaos`) |
+| `company_round` | a whole round by eight bots with the watch allowed to act, a REMOVE, a BAN and a LEAVE MATCH in it (`mode=`, `map=`, `help=1`) |
+
+Scene `company_live` (boot=0; `open=wheel`, `pause`, `list`): what somebody said goes with them; NOT SENT after three seconds; put out by the server and in the menu.
+
+## To try in real Roblox
+
+1. Two people in a round, one more friend: REMOVE the friend. They press play again on the same server three times: Roblox's window each time, and nobody in the round reads anything about it.
+2. The friend is on the floor while the other one helps them: REMOVE. The helper can walk and shoot at once.
+3. The friend carries the fuse of a light tower: BAN, 1 DAY (ask them first). The fuse lies where they stood and somebody else can take it.
+4. Hold PING and say HELP right after joining, on a phone with a bad line: either the others see it at once, or NOT SENT. TRY AGAIN IN A MOMENT within about three seconds.

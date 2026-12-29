@@ -1,7 +1,7 @@
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/GateRules.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/GateRules.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/GateRules.lua	2026-12-29 08:27:18.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/GateRules.lua	2026-12-29 08:38:22.421489606 +0000
-@@ -15,8 +15,9 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/GateRules.lua	2026-12-29 09:36:41.881522687 +0000
+@@ -15,14 +15,16 @@
  	--[[ A gun, a blade or a shove more often than it can. Every shot a client sends costs its gun's own delay (and the
  	     time to draw it, when it is another gun than before), and the clock on the wall pays it back. `Ahead` is how
  	     many seconds somebody may be in front of the clock: a line that hangs brings everything at once, and is in
@@ -13,10 +13,19 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  
  	--[[ A shot from where the shooter is not. Their game says where the camera was, their body comes along a moment
  	     later, so a shot from `Far` studs off is looked at again after `Wait` seconds: by then the body has come past
+ 	     there, if it was true. BallisticsService refuses one from more than 18 studs away and always did. `Far` is
+-	     more than the camera ever stands behind a survivor. ]]
+-	Stray = { Far = 12, Wait = 2.5, Look = 0.25 },
++	     more than the camera ever stands behind a survivor. And one from where the body was in the last `Past` seconds
++	     was only late: a line that hangs can bring the place before the shots. `Legs` is how fast one may have run where nobody saw it. ]]
++	Stray = { Far = 12, Wait = 2.5, Look = 0.25, Past = 12, Legs = 35 },
+ 
+ 	--[[ One strange thing is a bad moment. `Times` of the same kind, each in another second, within `Within` seconds
+ 	     is a habit, and that is what is noted. ]]
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/Habits.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/Habits.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/Habits.lua	2026-12-29 08:27:18.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/Habits.lua	2026-12-29 08:38:22.417486366 +0000
-@@ -24,11 +24,11 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/Habits.lua	2026-12-29 09:37:08.549557286 +0000
+@@ -24,14 +24,17 @@
  	owed: number, -- until when the hands would be busy with all they have done
  	since: number, -- when they began without a rest
  	spent: number, -- how many seconds of work it was since then
@@ -29,12 +38,27 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	strange: { [string]: { number } },
  	tokens: { [string]: { left: number, at: number } },
  	stray: Stray?,
-@@ -40,35 +40,24 @@
++	-- Where the body has been in the last GateRules.Stray.Past seconds and since when, the newest last, and whose it was.
++	trail: { { at: Vector3, since: number, seen: number } },
++	trailOf: BasePart?,
+ 	played: { where: Vector3, at: number, purse: number }?,
+ }
+ 
+@@ -40,35 +43,33 @@
  local function pageOf(player: Player): Page
  	local page = pages[player]
  	if not page then
 -		page = { clocks = {}, strange = {}, tokens = {}, stray = nil, played = nil }
-+		page = { clocks = {}, hand = nil, strange = {}, tokens = {}, stray = nil, played = nil }
++		page = {
++			clocks = {},
++			hand = nil,
++			strange = {},
++			tokens = {},
++			stray = nil,
++			trail = {},
++			trailOf = nil,
++			played = nil,
++		}
  		pages[player] = page
  	end
  	return page
@@ -69,7 +93,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	clock.owed += cost
  	clock.spent += cost
  	if clock.owed - now > GateRules.Shots.Ahead then
-@@ -78,6 +67,29 @@
+@@ -78,6 +79,29 @@
  	end
  end
  
@@ -99,7 +123,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  --[[ Something that cannot be, once. Said `Again.Times` times, each in another second, it is a habit, and `kind` is noted.
       True when it was. ]]
  function Habits.strange(player: Player, what: string, kind: string, how: number?): boolean
-@@ -105,6 +117,14 @@
+@@ -105,6 +129,14 @@
  	return Watchbook.note(player, kind, how)
  end
  
@@ -114,6 +138,106 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  -- USE on something `distance` studs away, which is had from `reach` at the most.
  function Habits.reach(player: Player, distance: number, reach: number)
  	local rule = GateRules.Reach
+@@ -113,6 +145,34 @@
+ 	end
+ end
+ 
++-- The nearest a straight way from `a` to `b` comes to `point`.
++local function nearestOn(a: Vector3, b: Vector3, point: Vector3): number
++	local way = b - a
++	local length = way:Dot(way)
++	local along = if length > 0 then math.clamp((point - a):Dot(way) / length, 0, 1) else 0
++	return (a + way * along - point).Magnitude
++end
++
++--[[ Whether the body has been at `origin` in these last seconds. When a line that hung is back, the newest place can be
++     here before the shots that were fired on the way to it. Between two places far apart there was a way nobody has seen,
++     and it need not have been straight: anywhere they could have run by in that time. ]]
++local function wasThere(page: Page, origin: Vector3): boolean
++	local rule = GateRules.Stray
++	for index, spot in page.trail do
++		local after = page.trail[index + 1] or spot
++		if nearestOn(spot.at, after.at, origin) <= rule.Far then
++			return true
++		end
++		if (after.at - spot.at).Magnitude > rule.Far then
++			local way = (origin - spot.at).Magnitude + (after.at - origin).Magnitude
++			if way <= rule.Far * 2 + rule.Legs * (after.since - spot.since) then
++				return true
++			end
++		end
++	end
++	return false
++end
++
+ --[[ A shot was fired from `origin`, and their head was at `head` when it came. Too far for a camera, it is remembered,
+      and `look` finds out whether the body ever came there. One at a time: whoever does it does it again. ]]
+ function Habits.shotFrom(player: Player, origin: Vector3, head: Vector3, root: BasePart?)
+@@ -124,6 +184,9 @@
+ 	if page.stray then
+ 		return
+ 	end
++	if page.trailOf == root and wasThere(page, origin) then
++		return
++	end
+ 	page.stray = {
+ 		origin = origin,
+ 		off = off,
+@@ -134,14 +197,6 @@
+ 	}
+ end
+ 
+--- The nearest a straight way from `a` to `b` comes to `point`.
+-local function nearestOn(a: Vector3, b: Vector3, point: Vector3): number
+-	local way = b - a
+-	local length = way:Dot(way)
+-	local along = if length > 0 then math.clamp((point - a):Dot(way) / length, 0, 1) else 0
+-	return (a + way * along - point).Magnitude
+-end
+-
+ --[[ GateService, every GateRules.Stray.Look seconds: where the bodies of those have got to who said that they fired from
+      somewhere else. One that has gone, or was put somewhere by the server, says nothing. ]]
+ function Habits.look()
+@@ -151,11 +206,27 @@
+ 			pages[player] = nil -- a last message of somebody who had gone already
+ 			continue
+ 		end
++		local character = player.Character
++		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
++		if page.trailOf ~= root then
++			page.trail, page.trailOf = {}, root
++		end
++		if root then
++			local trail, at = page.trail, root.Position + Vector3.new(0, 1.5, 0)
++			local spot = trail[#trail]
++			if spot and (spot.at - at).Magnitude < 0.05 then
++				spot.seen = now -- (standing, or a line that hangs)
++			else
++				table.insert(trail, { at = at, since = now, seen = now })
++			end
++			while now - trail[1].seen > GateRules.Stray.Past do
++				table.remove(trail, 1)
++			end
++		end
+ 		local stray = page.stray
+ 		if not stray then
+ 			continue
+ 		end
+-		local character = player.Character
+ 		if not stray.root.Parent or stray.root.Parent ~= character then
+ 			page.stray = nil
+ 			continue
+@@ -167,6 +238,10 @@
+ 			page.stray = nil -- it was true
+ 		elseif now >= stray.till then
+ 			page.stray = nil
++			-- (Asked again: the place it led to may have come in the same moment as the shot, and is known only now.)
++			if wasThere(page, stray.origin) then
++				continue
++			end
+ 			Habits.strange(player, "stray", "Hits", stray.off / GateRules.Stray.Far)
+ 		end
+ 	end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/MoveWatch.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/MoveWatch.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/MoveWatch.lua	2026-12-29 08:27:18.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/MoveWatch.lua	2026-12-29 09:31:29.005748268 +0000
@@ -690,8 +814,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/honest_hands.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/tests/rig/scenarios/honest_hands.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/honest_hands.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/tests/rig/scenarios/honest_hands.luau	2026-12-29 09:04:23.620270667 +0000
-@@ -0,0 +1,242 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/tests/rig/scenarios/honest_hands.luau	2026-12-29 09:36:09.141523608 +0000
+@@ -0,0 +1,289 @@
 +--[[
 +	honest_hands — hands that are quick and honest, and nobody who stands in the book for them (Security/Habits). What they
 +	send is what the real client sends (Weapon/WeaponController): never a shot before the gun is out or before its own
@@ -702,6 +826,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	`only=sling`  the Classic Tools, whose own scripts say how soon they fire again, by a finger that is quicker than the
 +	              number on our card; and with a line that hears of the empty magazine half a second late
 +	`only=hang`   a trigger held down for ten seconds while nothing of it arrives, with the guns that have the rounds for it
++	`only=late`   a line that hangs again and again on somebody who runs and shoots: the newest place comes before the
++	              shots that were fired on the way to it
 +	`only=blade`  a blade and a shove as fast as they go, for two minutes
 +]]
 +
@@ -908,6 +1034,51 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				end
 +				S.expect(book() == "", "%s, a trigger held for ten seconds of a dead line: %s", id, book())
 +			end
++		end
++
++		-- ── the place first, and the shots after it ─────────────────────────
++
++		if part("late") then
++			inventory:giveWeapon(eve.player, "UMP45")
++			eve.switch("Primary")
++			S.wait(2)
++			fresh()
++			-- Round and round on open ground, shooting; four seconds of every five nothing arrives.
++			local T = S.G.core.T
++			local middle = eve.root().Position + V(0, 120, 0)
++			local floor = I.Instance.new("Part")
++			floor.Size, floor.Anchored = T.Vector3.new(200, 1, 200), true
++			floor.CFrame = T.CFrame.new(middle - V(0, 3.5, 0))
++			floor.Parent = S.world()
++			local began, due, waiting = S.now(), 0, {}
++			while S.now() - began < 60 do
++				S.wait(0)
++				local t = S.now() - began
++				local at = middle + V(math.cos(t * 0.8) * 28, 0, math.sin(t * 0.8) * 28)
++				if t >= due then
++					due = t + 0.3
++					table.insert(waiting, at + V(0, 1.5, 0))
++				end
++				if t % 5 >= 4 then
++					eve.body():PivotTo(T.CFrame.new(at))
++					eve.root().AssemblyLinearVelocity = V(0, 0, 0)
++					S.wait(0)
++					for _, origin in waiting do
++						eve.shots += 1
++						eve.fire("FireWeapon", {
++							origin = origin,
++							direction = V(0, 1, 0),
++							seed = Pattern.seedFor(eve.get("Player", "ShotSeed") or 0, eve.shots),
++							clientTime = S.G.core.S.epoch + S.now(),
++							weaponId = "UMP45",
++						})
++					end
++					table.clear(waiting)
++				end
++				inventory:restock(eve.player, "Primary")
++			end
++			floor:Destroy()
++			S.expect(book() == "", "shots that come after the place they led to: %s", book())
 +		end
 +
 +		-- ── arms ────────────────────────────────────────────────────────────

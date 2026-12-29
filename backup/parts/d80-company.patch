@@ -1,17 +1,17 @@
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Round/RoundService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/src/server/Round/RoundService.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Round/RoundService.lua	2026-12-29 08:27:18.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/src/server/Round/RoundService.lua	2026-12-29 08:43:33.905686556 +0000
-@@ -3357,6 +3357,10 @@
- 		then
- 			return
- 		end
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/src/server/Round/RoundService.lua	2026-12-29 09:41:34.593734263 +0000
+@@ -3349,6 +3349,10 @@
+ 	     the bodies are out nobody has one, or it is the last round's, and
+ 	     everybody who has not walked out is about to be given one. ]]
+ 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
 +		local bouncer = Registry.find("BouncerService")
 +		if bouncer and bouncer:turnedAway(player) then
 +			return -- never let in, so nobody was counting on them
 +		end
- 		local id = player.UserId
- 		local state = player:GetAttribute(Attributes.Player.State)
- 		local watching = bodiesOut and (state == nil or state == Enums.SurvivorState.Spectating)
+ 		if
+ 			mode == GameModeConfig.Modes.Versus
+ 			or mode == EVERYMAN -- which keeps their place itself, and says so
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/BouncerService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/src/server/Security/BouncerService.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/BouncerService.lua	2026-12-29 08:27:18.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/src/server/Security/BouncerService.lua	2026-12-29 09:25:31.649532221 +0000
