@@ -84,6 +84,18 @@ Eight players, all of them fighting (bots, Clinton): 46 looks a second, together
 ## Proof
 
 Scenarios (all in `tests/rig/scenarios`): `watch_honest`, `watch_lines`, `watch_cheats`, `watch_acts`, `watch_off`, with `watch_lib` (a bad line between a player and the server). Scene: `watch_page`. Results: see the end of this file.
+
+Last results, all on the final code unless it says otherwise:
+
+- `watch_cheats`: Clinton, Zombieville, Crossroads 88 checks, Backrooms 12, no fail; both signal behaviors.
+- `watch_honest`: 55 checks on three maps, no fail. `part=evening`: Classic, Campaign, Versus, EVERY MAN on all four maps (sixteen whole rounds, 6 to 16 minutes each): not one note.
+- `watch_lines`: `only=walks` on Clinton and Backrooms, eight seeds; `only=fuzz sets=12` with 24 seeds on all maps (some 1,150 minutes of walking on bad lines); whole rounds on bad lines in all four modes: not one note.
+- `watch_acts` 46 checks, `only=lines` two whole rounds with Act on and nobody moved; `watch_off` 26 checks.
+- Scene `watch_page` on pc1080, ipad9, ipad10, iphone14, e17, up17; `feedback_page` as before.
+- The project's check scripts: only `pad_glyph_previz` fails, as before. `selene` 0 errors, 7 old warnings.
+
+What the dice found on the way, all mended: WalkSpeed that had fallen during a hang was used for the whole of it; a hang that began before the six seconds was not owed; a drift through a wall that ended in a jerk; a leap out of a place already forgotten.
+
 Faults put in on purpose, one at a time: no `excuse` -> `watch_honest` fails; the owner of the body not asked -> `watch_honest` fails; thrown bodies watched at once -> `watch_honest` fails; signs of life not heard -> `watch_cheats` fails; drifting bodies believed -> `watch_lines` fails.
 
 ## Lines for docs/ARCHITECTURE.md

@@ -1,6 +1,7 @@
 """d80/join.py: the parts of alpha 80d, joined in the same repository as 80a to 80c (scratch only).
   join.py ground                 d80/ground as p/d80ground on top of 80c
   join.py part <name>...         d80/<name>/tree as p/d80-<name>, on the ground (or on its last state, once it is in "all")
+  join.py on <name> <branch>     d80/<name>/tree as p/d80-<name>, on that state of "all" it was taken from (mine)
   join.py att <name>...          d80/att/<name>/tree as p/d80a-<name>, on the branch its file "base" names (p/<that>)
   join.py start                  "all" goes on from the ground
   join.py merge <branch>         p/<branch> into "all"; says what clashes (markers are in work/)
@@ -20,6 +21,7 @@ elif todo == 'part':
 elif todo == 'att':
     for n in names:
         b = open(f'{D}/att/{n}/base').read().strip(); commit('d80a-' + n, f'{D}/att/{n}/tree', onto('d80a-' + n, 'p/' + b))
+elif todo == 'on': commit('d80-' + names[0], f'{D}/{names[0]}/tree', onto('d80-' + names[0], names[1]))
 elif todo == 'start':
     git('checkout', '-q', '-f', 'all'); print(git('merge', '--no-ff', '-m', 'd80ground', 'p/d80ground').stdout.strip()[-300:])
 elif todo == 'merge':

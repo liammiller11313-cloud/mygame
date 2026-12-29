@@ -1,3 +1,11 @@
+13810a0 d80-mine
+2a5e5c6 d80-watch
+01f6f97 d80-sheet
+9d1d62a d80-bouncer
+9b68547 d80-gates
+62808ff d80-words
+1872409 d80-stairs
+8053427 d80-beta
 aed075d d80ground
 d50a3bd rel80c
 b81b280 at-special
