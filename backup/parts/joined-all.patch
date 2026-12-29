@@ -1,5 +1,5 @@
 diff --git a/README.md b/README.md
-index 945f645..3864a8b 100644
+index 945f645..0f319d2 100644
 --- a/README.md
 +++ b/README.md
 @@ -6,10 +6,10 @@ Built quality-first: a small number of systems done properly, rather than a broa
@@ -17,7 +17,14 @@ index 945f645..3864a8b 100644
  server in half and lets the other side play the special infected.
  
  ---
-@@ -26,9 +26,15 @@ server in half and lets the other side play the special infected.
+@@ -20,15 +20,21 @@ server in half and lets the other side play the special infected.
+ |---|---|
+ | **AI Director** | Watches how hard the team is being pressed and deliberately backs off, so the next horde lands on a team that just had time to breathe. Pacing, population, special scheduling, boss placement and item placement all flow from it. |
+ | **Ballistics** | Hitscan with per-region damage (2.5× for the head, half for an arm), penetration, distance falloff, per-shot bloom and deterministic shotgun spread that guarantees tracers land where pellets land. |
+-| **Gore** | Bodies that fall away from the shot, lose the limb that was hit, or burst into their own pieces, and stay where they land; three-layer blood, wall decals, and hit-stop on kills. |
++| **Gore** | Bodies that fall away from the shot, lose the limb that was hit, or burst into their own pieces, and stay where they land; three-layer blood, wall decals, and hit-stop on kills. The published game shows less: bodies stay whole and there is little blood (`GoreConfig.Ceiling`). |
+ | **Survivors** | The full L4D health model: temp health that decays, incapacitation, bleed-out, revives, black-and-white, ledge hangs, friendly fire. |
+ | **Infected** | A common horde built from 13 rig variants, plus the Hunter (pounces and pins), Jockey (rides you and steers), Charger (charges in a straight line you can dodge), Witch (summons the horde and hunts you) and Tank. |
  | **Atmosphere** | The round opens at dusk and is pitch dark by wave 7, driven off the round clock rather than a free-running timer — so the light level always reads as how far through the round you are. The title is meant literally. |
  | **Gunsmith** | A workbench, in the menu and one in every map: 20 parts for Dollars, paint and charms for Scrip, a name of your own, and a level for every gun that opens the next thing. What is put on a gun is on it everywhere. [`docs/GUNSMITH.md`](docs/GUNSMITH.md) |
  | **Inventory** | Everything you own in one place, under the menu's light: the three kits, weapons, cosmetics, name cards, badges and records, with what is new marked once. [`docs/INVENTORY.md`](docs/INVENTORY.md) |
@@ -25,12 +32,12 @@ index 945f645..3864a8b 100644
 +| **The Long Night** | A season: a dark street with thirty lamps, and a gift under every one that your rounds light. The first one runs until February 21, 2027. [`docs/SEASON.md`](docs/SEASON.md) |
 +| **Alone** | Wally the Night-Light gets you up when you go down: twice on EASY, once on MEDIUM and HARD, never on DEVIL. Keep him whole. New players press PLAY NOW once and are in a round. [`docs/SOLO.md`](docs/SOLO.md) |
 +| **What players say** | HOW WAS THAT ROUND? after a few rounds, a note to the maker of the game at any time, and a page only the owner has to read them on. [`docs/FEEDBACK.md`](docs/FEEDBACK.md) |
-+| **Fair play** | The server notices who does what nobody can, counts it and never punishes by itself. The owner of the game has REMOVE and BAN on every name in WHO IS HERE. [`docs/FAIR_PLAY.md`](docs/FAIR_PLAY.md) |
++| **Fair play** | The server counts what looks like cheating, which a bad connection can do too, and never punishes by itself. The owner of the game has REMOVE and BAN on every name in WHO IS HERE. [`docs/FAIR_PLAY.md`](docs/FAIR_PLAY.md) |
 +| **On the way to Beta** | What the owner presses, and when: [`docs/CREATOR_HUB.md`](docs/CREATOR_HUB.md), an evening of eighteen checks with friends ([`docs/TEST_EVENING.md`](docs/TEST_EVENING.md)), and the day itself ([`docs/BETA_DAY.md`](docs/BETA_DAY.md)). |
  | **UI** | A Left 4 Dead HUD in black, white and orange — survivor bars bottom-left, ammo bottom-right, teammate silhouettes through walls, a wave clock up top, and almost nothing else. |
  
 -> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_79X.md`](docs/PLAYTEST_ALPHA_79X.md):
-+> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_80C.md`](docs/PLAYTEST_ALPHA_80C.md):
++> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_80D.md`](docs/PLAYTEST_ALPHA_80D.md):
  > everything new, in the order worth trying it. Playing with somebody on another
  > device is [`docs/PLAYING_WITH_A_FRIEND.md`](docs/PLAYING_WITH_A_FRIEND.md), from the
  > invitation to what to do when one of you drops out.
@@ -973,7 +980,7 @@ index 869b676..1ca5c96 100644
  
  `src/client/Effects/Intro/Sounds.lua` makes the sounds of THE LAST QUIET NIGHT. Four have a recording of their
 diff --git a/docs/BACKLOG.md b/docs/BACKLOG.md
-index 83a6bcd..e36818d 100644
+index 83a6bcd..fadc365 100644
 --- a/docs/BACKLOG.md
 +++ b/docs/BACKLOG.md
 @@ -16,6 +16,35 @@ each one names where the answer ended up.
@@ -996,8 +1003,8 @@ index 83a6bcd..e36818d 100644
 +
 +## After a week of alpha 80d
 +
-+- [ ] Read LOOKED LIKE CHEATING in WHAT PLAYERS SAY on some days, and the event `Noticed` on the Creator Hub. Nobody honest in
-+      it: `WatchRules.Act = true`, and whoever flies, jumps across the map or runs far too fast is put back to where they stood.
++- [ ] Read LOOKED LIKE CHEATING in WHAT PLAYERS SAY on some days, and the event `Noticed` on the Creator Hub. No line under anybody
++      known to be honest: `WatchRules.Act = true`, and whoever flies, jumps across the map or runs far too fast is put back to where they stood.
 +- [ ] Buy a pass in the published game with an account that has not got it and with `GateRules.Pass.Ask = { 240, 720 }`, stay a
 +      quarter of an hour, and look at that name in WHO IS HERE. Nothing there: the two numbers can stay. A PASS ROBLOX DID NOT
 +      CONFIRM there: leave the list empty, because then Roblox goes on saying no about people who have paid.
@@ -1139,7 +1146,7 @@ index 5a4e85a..d851bf7 100644
 +  far round it, `FL_NoBoardsWhy` one of the words of `Openings.Why` (`Goal`, for one), by which the prompt says why.
 diff --git a/docs/BETA_DAY.md b/docs/BETA_DAY.md
 new file mode 100644
-index 0000000..575f830
+index 0000000..a40d3d4
 --- /dev/null
 +++ b/docs/BETA_DAY.md
 @@ -0,0 +1,106 @@
@@ -1205,7 +1212,7 @@ index 0000000..575f830
 +- [ ] Publish to Roblox.
 +- [ ] Restart the servers at once: Creator Hub, your game, **Configurations > Server management**, select the place,
 +      **Restart Servers**, tick **Restart only servers with outdated versions**, then **Restart**. A server from before
-+      still gives ALPHA SURVIVOR to everybody who comes in, so the old ones have to go. If you give players a few
++      still gives ALPHA SURVIVOR to whoever comes for the first time, so the old ones have to go. If you give players a few
 +      minutes with **Delay server restart**, five are plenty.
 +- [ ] Join. The corner of the main menu says **BETA**, and the strip at the top is gone.
 +- [ ] INVENTORY, BADGES: you still have ALPHA SURVIVOR. INVENTORY, CARDS: ALPHA is still there.
@@ -1773,7 +1780,7 @@ index 0000000..fd6b1f9
 +
 +*Read for this sheet: Roblox's whole page [Content ratings](https://create.roblox.com/docs/production/promotion/content-ratings), and the page [Kids and Select](https://create.roblox.com/docs/production/publishing/kids-and-select) for the ages. In the code: GoreConfig, GoreService and what draws the blood, the settings, the shop and its passes, the texts, the names of guns, the sounds, the events of a round, the film.*
 diff --git a/docs/CONTROLS.md b/docs/CONTROLS.md
-index b72ce69..0c621f0 100644
+index b72ce69..f1da698 100644
 --- a/docs/CONTROLS.md
 +++ b/docs/CONTROLS.md
 @@ -17,6 +17,8 @@ editing it by hand.
@@ -1819,7 +1826,7 @@ index b72ce69..0c621f0 100644
 +The ten seconds are Roblox's, and so are the missing exclamation marks: ready-made
 +words that players send each other must not look like chat (its "Preset system
 +guidelines"). The server also asks Roblox's text filter about each line, once for each
-+player. When the filter does not answer, or takes a word out, nothing is said, the
++player. When the filter does not answer within three seconds, or takes a word out, nothing is said, the
 +player reads NOT SENT. TRY AGAIN IN A MOMENT or ROBLOX DOES NOT ALLOW THIS LINE, and
 +the next line is ready at once.
  
@@ -1849,7 +1856,7 @@ index b72ce69..0c621f0 100644
  
 diff --git a/docs/CREATOR_HUB.md b/docs/CREATOR_HUB.md
 new file mode 100644
-index 0000000..a089463
+index 0000000..14d9283
 --- /dev/null
 +++ b/docs/CREATOR_HUB.md
 @@ -0,0 +1,207 @@
@@ -1927,7 +1934,7 @@ index 0000000..a089463
 +**Before you ban somebody:**
 +
 +- **Never try FOR GOOD on an account of your own, or of somebody who plays on your devices.** FOR GOOD also keeps out the other accounts that Roblox takes for the same person, and one of them could be yours. 1 DAY and 7 DAYS do not do that.
-+- What stands under a name is a hint and no proof. A bad connection can look like cheating once or twice. A PASS ROBLOX DID NOT CONFIRM is never a reason to ban: Roblox can be late about somebody who has paid.
++- What stands under a name is a hint and no proof. A bad connection can look like cheating, and one long FLEW counts many times. **WAS THROWN ACROSS THE MAP is never a reason to ban:** a cheater can do that to somebody else. A PASS ROBLOX DID NOT CONFIRM is never a reason to ban: Roblox can be late about somebody who has paid.
 +- To take it back: WHO IS HERE, **REMOVED AND BANNED**, **LET BACK IN**.
 +
 +Creator Hub has a list of all bans too: your game, **Moderation**, **Bans**. There you can ban and unban as well, if the button in the game is refused.
@@ -1940,7 +1947,7 @@ index 0000000..a089463
 +
 +**Press:** Audience, **Advanced Settings**. Under **Private Servers** switch on **Allow private servers**. Leave **Requires Robux** off. Press **Save Changes**.
 +
-+**Why:** Friends and cousins can play without strangers. And Roblox likes it when friends come back together.
++**Why:** Friends and family can play without strangers. And Roblox likes it when friends come back together.
 +
 +- [ ] It is on, and Requires Robux is off.
 +- [ ] On the game's page open one yourself, and let a friend in.
@@ -2150,28 +2157,28 @@ index aeba041..f67c5c4 100644
  
 diff --git a/docs/FAIR_PLAY.md b/docs/FAIR_PLAY.md
 new file mode 100644
-index 0000000..d5efa30
+index 0000000..d6ae36f
 --- /dev/null
 +++ b/docs/FAIR_PLAY.md
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,69 @@
 +# Fair play
 +
 +Since alpha 80d. For the owner of the game: what the server notices, where you read it, and what REMOVE and BAN do.
 +
-+**The game never punishes anybody by itself.** It counts, and you decide.
++**The game never punishes anybody by itself.** It counts, and you decide. What it counts is a hint and no proof.
 +
 +## What it notices
 +
 +| You read | It means | An honest reason there can be |
 +|---|---|---|
 +| TOO FAST | farther than their legs could take them, for seconds on end | a very bad connection, once |
-+| FLEW | in the air for more than two seconds and not coming down | |
++| FLEW | in the air for some seconds and not coming down | a very bad connection, very rarely |
 +| WAS THROWN ACROSS THE MAP | something hit them so hard that they flew far | **A cheater can do this to somebody else.** Never ban for this one |
 +| JUMPED ACROSS THE MAP | in another place from one moment to the next | a very bad connection, once |
 +| THROUGH A WALL | on the other side of something nobody walks through | a map part that was not there yet |
-+| SHOT TOO FAST | more shots than the gun has in it | |
++| SHOT TOO FAST | more shots or blows than the weapon can do, for many seconds; or a classic weapon that goes on firing with nothing in it | a connection that was gone for more than ten seconds with the trigger down |
 +| HITS THAT CANNOT BE | shots from a place where they never were | a very bad connection |
-+| USED THINGS FROM TOO FAR | doors, crates and people from across the room, again and again | a very bad connection |
++| USED THINGS FROM TOO FAR | doors, crates and machines from across the room, again and again | a very bad connection |
 +| FAR TOO MANY MESSAGES | more than a hundred a second, for ten seconds | none |
 +| A PASS ROBLOX DID NOT CONFIRM | their game said they bought one, and Roblox says no | **Switched off for now.** Roblox can say no about people who have really paid. One real purchase shows whether it can be used (`docs/BACKLOG.md`, "After a week of alpha 80d") |
 +
@@ -2180,10 +2187,11 @@ index 0000000..d5efa30
 +
 +## Where you read it
 +
-+- **WHO IS HERE** (TAB, or the round button at the top): beside each name, while they are in your server. Only you see it. Whoever leaves and comes back within half an
-+  hour still has their line.
++- **WHO IS HERE** (TAB, or the round button at the top): a line in orange under a name, while they are in your server. Most have none. Only you see it. Whoever leaves
++  and comes back within half an hour still has their line.
 +- **REMOVED AND BANNED**, at the head of that list: the same for whoever left in the last half hour.
-+- **SETTINGS, WHAT PLAYERS SAY**, at the foot of the count: how many people that day, in all servers together. No names, because none are kept.
++- **SETTINGS, WHAT PLAYERS SAY**, at the foot of the count: how many people that day, in all servers together. No names, because none are kept. Everybody
++  who played is in it, strangers too, and WAS THROWN ACROSS THE MAP there counts people it was done to.
 +
 +It cannot see everything. Nobody can tell from the server that a computer is doing the aiming, and somebody who runs a little too fast is let go on purpose: it is worse to
 +pull an honest player around than to miss a cheater.
@@ -2210,14 +2218,16 @@ index 0000000..d5efa30
 +Each asks twice, with the name in the question. A mistake is taken back on REMOVED AND BANNED with LET BACK IN. For somebody who is not here any more, type the name with the @ there.
 +
 +Whoever you remove loses nothing they have earned: for the game it is the same as if they had closed it. Trying to come back in shows nothing to the others.
++If only one server is running, Roblox sends them to that one each time, and then REMOVE keeps them out of the game until it closes.
 +
 +**Never try FOR GOOD on an account of your own, or of somebody who plays on your devices.** It also keeps out the other accounts Roblox takes for the same person.
 +
 +## After a week
 +
-+If LOOKED LIKE CHEATING says NOBODY on days when only honest people played, the watch can be allowed to act: `WatchRules.Act = true` in
-+`src/server/Security/WatchRules.lua`. Then whoever flies, runs far too fast or jumps across the map is put back to where they last stood, and is out of the round after the
-+fifth time. They can play the next one. Until then it only counts.
++The question is whether a line ever stands under somebody you know to be honest. Real cheaters are counted too, so a few people in LOOKED LIKE CHEATING are no
++fault of the watch. If no honest player had one in a whole week, the watch can be allowed to act: `WatchRules.Act = true` in `src/server/Security/WatchRules.lua`. Then
++whoever flies, runs far too fast, goes through a wall or jumps across the map is put back to where they last stood, and is out of the round at the fifth time. (Whoever was
++thrown is only put back.) They can play the next one. Until then it only counts. If you are not sure, leave it as it is: nothing breaks.
 +
 +To switch all of it off: `WatchRules.Enabled = false` there, `Enabled = false` in `GateRules.lua` beside it, and `BouncerConfig.Enabled = false` for the two buttons.
 diff --git a/docs/FEEDBACK.md b/docs/FEEDBACK.md
@@ -2567,7 +2577,7 @@ index 4bebf35..25bbb4f 100644
  their last free pad and then get nothing new. To see what a restock does on a
  real map, section by section, use the `Restock` test switch
 diff --git a/docs/PAUSE_AND_LEAVING.md b/docs/PAUSE_AND_LEAVING.md
-index 8811903..e507073 100644
+index 8811903..2e33280 100644
 --- a/docs/PAUSE_AND_LEAVING.md
 +++ b/docs/PAUSE_AND_LEAVING.md
 @@ -25,6 +25,9 @@ There is no reply remote and there does not need to be one. The answer is the
@@ -2580,7 +2590,30 @@ index 8811903..e507073 100644
  ### It lasts as long as anything of it is up
  
  SETTINGS, HOW TO PLAY, BACKPACK, CAREER, RANKS and REQUISITIONS each take the place of
-@@ -185,6 +188,28 @@ and be lost three seconds into its prep. Nor is there a vote on the next map whe
+@@ -50,6 +53,12 @@ already when PAUSE was pressed is not drawn until the list goes.
+ - **The round.** The schedule is held still using the same push-`startedAt`-
+   forward trick the ready gate has used since before pausing existed. No wave
+   boundary, boss release or round end moves closer.
++- **What you have running** (since alpha 80d). A turret, a shield, a walrus, an airstrike and
++  the cold keep the time they had, a pipe bomb its fuse, a fire and a puddle theirs,
++  and pills the health they lent. A Jockey on your back does not steer on.
++- **You.** Nothing that is asked for in the round is done while it is paused. A client that
++  goes on asking for more than five seconds without a rest has its pause ended
++  (`GateRules.Paused`); the game itself asks for nothing behind the menu.
+ 
+ ### What does not
+ 
+@@ -74,6 +83,9 @@ tablet. That second player is mostly a friend whose connection dropped, and the
+ one who had paused to wait for them was killed behind the open menu while the
+ other was still looking at a loading screen.
+ 
++Whoever had paused hears it, and reads under RESUME, in red: *Somebody is here now. The
++round goes on!*
++
+ ### HOW TO PLAY holds it too
+ 
+ The page behind the menu's second entry is a page to read, and somebody who reads it
+@@ -185,6 +197,28 @@ and be lost three seconds into its prep. Nor is there a vote on the next map whe
  nobody is left in the match to play it: the countdown brings one of its own once
  somebody has picked a mode.
  
@@ -2609,7 +2642,7 @@ index 8811903..e507073 100644
  ## Coming in late, and coming back
  
  Classic and Campaign take people in while they run. Nobody is put into the
-@@ -210,7 +235,7 @@ somebody quit or was cut off, so both are treated alike. If they are back on the
+@@ -210,7 +244,7 @@ somebody quit or was cut off, so both are treated alike. If they are back on the
  same server while the round is still running, the server puts them back in it as
  soon as their game has loaded, without a trip through the menu: at the next
  breather, or at once if one is running. They come back with the lives they had
@@ -3105,10 +3138,10 @@ index 0000000..7466670
 +firework is at night, how they sound, and whether an old phone keeps up.
 diff --git a/docs/PLAYTEST_ALPHA_80D.md b/docs/PLAYTEST_ALPHA_80D.md
 new file mode 100644
-index 0000000..c7b3b5f
+index 0000000..84995ab
 --- /dev/null
 +++ b/docs/PLAYTEST_ALPHA_80D.md
-@@ -0,0 +1,134 @@
+@@ -0,0 +1,143 @@
 +# Playtest: alpha 80d
 +
 +The last week of Alpha: nothing to import, and little to see. A line in the menu, two buttons for the owner, a big SKIP for new players, and a lot that works
@@ -3127,8 +3160,8 @@ index 0000000..c7b3b5f
 +- [ ] Nothing has to be imported this time.
 +- [ ] For BAN one look in Studio, once: click **Players** in the Explorer. **BanningEnabled** in the Properties has to be ticked, and most likely is. Without it REMOVE
 +      works and BAN does not.
-+- [ ] After you publish: restart **all** servers (Creator Dashboard > the game > Configurations > Server management > Restart Servers). Servers of 80c and 80d write on the
-+      same page of WHAT PLAYERS SAY, and the old ones leave the new line out.
++- [ ] After you publish: restart the servers, as `docs/CREATOR_HUB.md`, number 10, says. Servers of 80c and 80d write on the same page of WHAT PLAYERS SAY, and the old
++      ones leave the new line out.
 +
 +## 1. What is new
 +
@@ -3140,15 +3173,16 @@ index 0000000..c7b3b5f
 +| **The wheel** | hold PING | the same eight lines without `!`, and ten seconds between two of them. Roblox asks for both |
 +| **REMOVE and BAN** | WHO IS HERE, a name, only for the owner | each asks twice |
 +| **REMOVED AND BANNED** | the head of WHO IS HERE, only for the owner | who has just left, who is banned, LET BACK IN |
-+| **LOOKED LIKE CHEATING** | SETTINGS, WHAT PLAYERS SAY, at the foot of the count | how many people did what nobody can. It only counts: nobody is moved, stopped or thrown out |
-+| **A pause is a pause** | playing alone | everything keeps its time in it: a turret, a shield, a fire, a pipe bomb, the health of pills. A Jockey no longer drags you on behind the menu, and nothing can be done from there |
++| **LOOKED LIKE CHEATING** | SETTINGS, WHAT PLAYERS SAY, at the foot of the count | how many people moved or shot in a way that looks like cheating. A bad connection can do it too. It only counts: nobody is moved, stopped or thrown out |
++| **A pause is a pause** | playing alone | what you have running keeps its time in it: a turret, a shield, a walrus, a fire, a pipe bomb, the health of pills. (A reload, a medkit you have begun and the wait for the next ability go on, as before.) A Jockey no longer drags you on behind the menu, and nothing can be done from there |
 +| **Somebody is here now** | playing alone, paused, and somebody else's game loads | the pause ends, as before. Now you hear it, and under RESUME it says so in red |
 +
 +## 2. Alone in Studio (15 minutes)
 +
 +**The menu**
 +
-+- [ ] `Beta:5`: the strip says BETA IN 5 DAYS, with the real picture of the badge. `Beta:1`: LAST DAY OF ALPHA. `Beta:0`: BETA IS COMING. `Beta:off`: as it really is.
++- [ ] `Beta:5`: the strip says BETA IN 5 DAYS, with the real picture of the badge. `Beta:1`: LAST DAY OF ALPHA. `Beta:0`: BETA IS COMING. `Beta:off`: as it really is,
++      and that is no strip at all for somebody without a finished round.
 +- [ ] It lies on nothing: not on Roblox's buttons, not on your name or your money.
 +
 +**The film**
@@ -3183,13 +3217,20 @@ index 0000000..c7b3b5f
 +
 +**The owner's page**
 +
-+- [ ] `Bouncer`, then TAB, REMOVED AND BANNED: three made-up people, one of them with a line of what was noticed. REMOVE on one: the row says REMOVED. BAN on one: it says that nobody can be
-+      banned from Studio.
++Play alone, signed in as the owner. Nobody else has this page, and in a Studio test with two players nobody is the owner.
++
++- [ ] `Bouncer`, then TAB, REMOVED AND BANNED: three made-up people, two of them with a line of what was noticed. REMOVE, SURE? on one: the row says REMOVED. BAN, 1 DAY, SURE? on one: it says that
++      nobody can be banned from Studio.
 +
 +**The cheat** (Studio with two players, Test > Clients and Servers)
 +
-+- [ ] In the first player's window, command bar: `game.Players.LocalPlayer.Character.HumanoidRootPart.CFrame += Vector3.new(200, 0, 0)`. Then `Watch` in the server's window: `Far x1` beside that player.
-+- [ ] `Watch:act`, and the same line again: the player is back where they stood, and can walk at once. This is what the switch does later. `Watch:on` puts it back to counting.
++Be in a round, on open ground, with a gun in your hand. `Calm:on` and `God:on` in the server's window keep the zombies away.
++
++- [ ] In the first player's window, command bar, all in one line:
++      `task.delay(8, function() game.Players.LocalPlayer.Character.HumanoidRootPart.CFrame += Vector3.new(200, 0, 0) end)`
++      Click into the game at once. Stand still, and aim and let go with the right mouse button, again and again, until you jump. Then `Watch` in the server's window:
++      `Far x1` beside that player. (With your hands off the mouse nothing is noted, and that is right: to the server it looks like a connection that hung.)
++- [ ] `Watch:act`, and the same once more: the player is back where they stood, and can walk at once. This is what the switch does later. `Watch:on` puts it back to counting.
 +
 +## 3. Somebody new (the published game, 10 minutes, an account that has never played, on a phone)
 +
@@ -3197,7 +3238,7 @@ index 0000000..c7b3b5f
 +- [ ] The same with another new account, and SKIP as soon as it is there: the film is gone at once.
 +- [ ] With the sound off, SKIP, then do nothing: WALK stands on the left before WAVE 1, and BEHIND, LEFT, RIGHT or AHEAD at the foot before the first zombie is near.
 +- [ ] A friend joins while TONIGHT'S JOB is up: the number jumps up by 20.
-+- [ ] No strip at the top of the menu before the first round. After it, it is there.
++- [ ] No strip at the top of the menu before the first round. After it, it is there as soon as the cards that come up by themselves are gone.
 +
 +## 4. With a friend (the published game, 15 minutes)
 +
@@ -3207,12 +3248,13 @@ index 0000000..c7b3b5f
 +- [ ] Ask your friend first. TAB, their name, REMOVE, SURE?: they see Roblox's window with "You were removed from this server". Your round goes on.
 +- [ ] They press Join on your profile three times: Roblox's window each time, and nobody in the round reads anything about it.
 +- [ ] REMOVED AND BANNED, their name, LET BACK IN, SURE?: they can come back.
-+- [ ] BAN, 1 DAY, SURE?: they are out, with Roblox's own window, and can join no server. LET BACK IN: they can play again.
++- [ ] BAN, 1 DAY, SURE?: they are out, with Roblox's own window, and can join no server. LET BACK IN, SURE?: they can play again. Give Roblox a minute.
 +- [ ] Your friend opens WHO IS HERE: no REMOVE, no BAN, no REMOVED AND BANNED.
-+- [ ] INVITE, LEAVE, INVITE and so on: the fifth within two minutes says YOU HAVE ASKED THEM A LOT. GIVE THEM A MINUTE.
++- [ ] On the PARTY page: INVITE beside their name, then CLOSE THIS PARTY (press it twice) before they answer, and again. The fifth INVITE within two minutes says YOU HAVE ASKED THEM A LOT. GIVE THEM A MINUTE.
 +- [ ] Your friend plays on a phone, runs, switches to airplane mode for three seconds and back, five times. Then they jump and put the game into the background for a
-+      minute. TAB: no line beside their name. The next day WHAT PLAYERS SAY, at the foot of the count: NOBODY, OF … WHO PLAYED.
-+- [ ] A slow gun and a pistol by turns, one shot each, for a minute: no line beside that name either.
++      minute. TAB: no line under their name. The next day WHAT PLAYERS SAY, at the foot of the count: NOBODY, OF … WHO PLAYED. That count has strangers in it too, so a name of
++      something there need not be your friend.
++- [ ] A slow gun and a pistol by turns, one shot each, for a minute: no line under that name either.
 +
 +## 5. On phones and tablets (iPad 9, iPad 10, an iPhone, 10 minutes)
 +
@@ -3233,9 +3275,9 @@ index 0000000..c7b3b5f
 +
 +| What is wrong | What to do |
 +|---|---|
-+| an honest player stands in LOOKED LIKE CHEATING, or beside their name in WHO IS HERE | nothing happens to them. Do not ban for it, and send the line. `WatchRules.Enabled = false` in `src/server/Security/WatchRules.lua` switches the watch off |
++| an honest player has a line under their name in WHO IS HERE | nothing happens to them. Do not ban for it, and send the line. `WatchRules.Enabled = false` in `src/server/Security/WatchRules.lua` switches the watch off |
 +| a pause ends by itself, and nobody has joined | `Paused.Refuse = false` in `src/server/Security/GateRules.lua` |
-+| a classic weapon does not fire any more | take the line `guardNativeTool(definition)` out of `src/client/Weapon/WeaponController.lua`, and send word |
++| a classic weapon does not fire any more | send word first. To help yourself meanwhile: in `src/client/Weapon/WeaponController.lua` delete the one line that is nothing but `guardNativeTool(definition)`. **Not** the line that begins with `local function`: without that one no gun works |
 +| BAN says ROBLOX TOOK NO BAN | chapter 0, **BanningEnabled**. The person is out of the server all the same. Send the yellow line `[BouncerService]` out of the console (F9, Server) |
 +| the strip in the menu is in the way | `BetaConfig.LastCall = false` |
 +| the big SKIP is in the way | `IntroConfig.FirstRound = "Film"` |
@@ -4024,10 +4066,10 @@ index 780392d..523e360 100644
  and **Delay server restart** at 20 minutes or more. New players go to new servers meanwhile, and a round of Classic is
 diff --git a/docs/TEST_EVENING.md b/docs/TEST_EVENING.md
 new file mode 100644
-index 0000000..a84b5c7
+index 0000000..824e51d
 --- /dev/null
 +++ b/docs/TEST_EVENING.md
-@@ -0,0 +1,358 @@
+@@ -0,0 +1,360 @@
 +# The test evening
 +
 +Eighteen checks. About an hour. Two or three people, on an **iPad**, an **iPhone** and a **computer**. If you have an old iPad, take that one.
@@ -4264,7 +4306,7 @@ index 0000000..a84b5c7
 +
 +## 14. Is the end right?
 +
-+**Do:** Play until you win or lose. Read the last screen. Then everybody goes back to the menu.
++**Do:** Play until you win or lose. Read the last screen. Then everybody goes back to the menu. Before anybody leaves the game, open **WHO IS HERE** on your own device (number 17 says where it is) and look under your friends' names. If there is an orange line under one, write it down. You need it in number 18.
 +
 +**Must happen:**
 +- It says SURVIVED or WIPED OUT, and that is true.
@@ -4335,11 +4377,13 @@ index 0000000..a84b5c7
 +**Do:** On your own device: SETTINGS, **WHAT PLAYERS SAY**. On the left, all the way down, stands LOOKED LIKE CHEATING.
 +
 +**Must happen:**
-+- It says **NOBODY, OF** and a number **WHO PLAYED**. You were all honest tonight, so nobody may be in it.
++- It says **NOBODY, OF** and a number **WHO PLAYED**.
++
++Everybody who played today is in that number, in all servers, strangers too. So if it names something, look at what you wrote down in number 14. There was a line under a friend's name: that is a NO. There was none: then it was most likely a stranger, and that is a YES.
 +
 +If the line is not there, press the arrow to YESTERDAY. The day changes at midnight universal time, and that can be in the middle of your evening.
 +
-+If it names something, TOO FAST for example, write it down, and whose Wi-Fi was bad. Nothing happened to anybody: the game only counts for now.
++With a NO write down the words, TOO FAST for example, and whose Wi-Fi was bad. Nothing happened to anybody: the game only counts for now.
 +
 +- [ ] YES
 +- [ ] NO
@@ -11091,7 +11135,7 @@ index 0000000..4c429c2
 +return BouncerButtons
 diff --git a/src/client/UI/BouncerPage.lua b/src/client/UI/BouncerPage.lua
 new file mode 100644
-index 0000000..7861daf
+index 0000000..e79514d
 --- /dev/null
 +++ b/src/client/UI/BouncerPage.lua
 @@ -0,0 +1,678 @@
@@ -11500,7 +11544,7 @@ index 0000000..7861daf
 +		y = remark("Nobody has left.", y, wide)
 +	elseif noted then
 +		y = remark(
-+			"A bad connection can look like this once or twice. Many times is something else.",
++			"This is no proof. A bad connection can look like it, one long flight counts many times, and a cheater can throw somebody else. Look for yourself first.",
 +			y,
 +			wide
 +		)
@@ -50683,10 +50727,10 @@ index 20ee178..91614c4 100644
  	state.health = math.max(state.health - amount, 0)
 diff --git a/src/server/Security/BouncerService.lua b/src/server/Security/BouncerService.lua
 new file mode 100644
-index 0000000..8e255cd
+index 0000000..5b68863
 --- /dev/null
 +++ b/src/server/Security/BouncerService.lua
-@@ -0,0 +1,830 @@
+@@ -0,0 +1,858 @@
 +--!nonstrict
 +--[[
 +	BouncerService — REMOVE and BAN, for the owners of the game and for nobody else (Config/BouncerConfig).
@@ -50811,6 +50855,8 @@ index 0000000..8e255cd
 +-- An act on somebody waits for the one before it, but not for ever: Roblox may never answer. Since when, by UserId.
 +local busy: { [number]: number } = {}
 +local BUSY_FOR = 20
++-- The last thing done with somebody, and when. Roblox can answer one after the next was done: what was done last stands.
++local latest: { [number]: { what: string, at: number } } = {}
 +-- Who was sent away at the door. The round never had them (turnedAway).
 +local turned: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 +-- Owners who have the names in front of them.
@@ -51141,6 +51187,12 @@ index 0000000..8e255cd
 +
 +-- ── the acts ────────────────────────────────────────────────────────────────
 +
++-- What was done with them after `since`, if anything was.
++local function overtakenBy(id: number, since: number): string?
++	local last = latest[id]
++	return if last and last.at ~= since then last.what else nil
++end
++
 +-- All of them: after a dropped line somebody can be back before Roblox has taken out the Player they had.
 +local function kickAll(id: number, told: string): boolean
 +	local was = false
@@ -51175,7 +51227,7 @@ index 0000000..8e255cd
 +end
 +
 +-- Yields while Roblox is asked.
-+local function banNow(id: number, span: BouncerConfig.Span): (boolean, string)
++local function banNow(id: number, span: BouncerConfig.Span, since: number): (boolean, string)
 +	local called = calledOf(id)
 +	local here = Players:GetPlayerByUserId(id)
 +	local gone = goneOf(id)
@@ -51200,10 +51252,19 @@ index 0000000..8e255cd
 +		ExcludeAltAccounts = span.sparesOthers,
 +	})
 +	answered = true
++	local after = overtakenBy(id, since)
 +	if not ok then
 +		warnOnce("Roblox took no ban", err)
++		if after then
++			return false, SAYS[reasonOf(err)] -- it has been tried again, or they were let back in: nothing of that is touched
++		end
 +		putOut(id, math.huge, BouncerConfig.Told)
 +		return false, SAYS[reasonOf(err)]
++	end
++	if
++		after == "Back" and pcall(Players.UnbanAsync, Players, { UserIds = { id }, ApplyToUniverse = true })
++	then
++		return false, SAYS.NoAnswer -- they were let back in meanwhile, and that was the last word
 +	end
 +	local now = os.time()
 +	local ends = if span.seconds < 0 then -1 else now + span.seconds
@@ -51220,13 +51281,16 @@ index 0000000..8e255cd
 +end
 +
 +-- Yields while Roblox is asked.
-+local function letBack(id: number): (boolean, string)
++local function letBack(id: number, since: number): (boolean, string)
 +	local called = calledOf(id)
 +	if inStudio then
 +		out[id] = nil
 +		return true, SAYS.StudioBack
 +	end
 +	learnList()
++	if overtakenBy(id, since) then
++		return false, SAYS.NoAnswer
++	end
 +	--[[ Somebody who was only removed has no ban to lift. Whose name was typed may have one that never got onto the
 +	     list, so Roblox is asked for them in any case. ]]
 +	if out[id] and not bansNow()[id] and not typed[id] and list then
@@ -51234,7 +51298,9 @@ index 0000000..8e255cd
 +		return true, string.format(SAYS.Back, called)
 +	end
 +	local ok, err = pcall(Players.UnbanAsync, Players, { UserIds = { id }, ApplyToUniverse = true })
-+	if not ok then
++	if overtakenBy(id, since) then
++		return false, SAYS.NoAnswer
++	elseif not ok then
 +		warnOnce("Roblox did not lift the ban", err)
 +		if out[id] and not bansNow()[id] then
 +			-- As far as anybody here knows there was none, and this server is ours to open.
@@ -51334,16 +51400,16 @@ index 0000000..8e255cd
 +		tell(owner, { kind = "Done", what = what, id = id, ok = false, line = SAYS.Gone })
 +		return
 +	end
-+	busy[id] = now
++	busy[id], latest[id] = now, { what = what, at = now }
 +	local ran, ok, line = pcall(function(): (boolean, string)
 +		if what == "Remove" then
 +			local called = calledOf(id)
 +			local was = putOut(id, math.huge, BouncerConfig.Told)
 +			return true, string.format(if was then SAYS.Removed else SAYS.RemovedGone, called)
 +		elseif what == "Back" then
-+			return letBack(id)
++			return letBack(id, now)
 +		end
-+		return banNow(id, span :: any)
++		return banNow(id, span :: any, now)
 +	end)
 +	if busy[id] == now then
 +		busy[id] = nil
@@ -51352,7 +51418,10 @@ index 0000000..8e255cd
 +		warnOnce("an act threw", ok)
 +		ok, line = false, SAYS.NoAnswer
 +	end
-+	tell(owner, { kind = "Done", what = what, id = id, ok = ok, line = line })
++	-- (Of one that was overtaken nothing is said: the owner waits for the answer to the last.)
++	if not overtakenBy(id, now) then
++		tell(owner, { kind = "Done", what = what, id = id, ok = ok, line = line })
++	end
 +end
 +
 +-- ── coming and going ────────────────────────────────────────────────────────
@@ -51392,6 +51461,9 @@ index 0000000..8e255cd
 +	for _, other in Players:GetPlayers() do
 +		if other ~= player and other.UserId == player.UserId then
 +			earlier[other] = notes
++			if copies[other] then
++				copies[other] = notesOf(other)
++			end
 +			return
 +		end
 +	end
@@ -52017,10 +52089,10 @@ index 0000000..1ecf87b
 +return Habits
 diff --git a/src/server/Security/MoveWatch.lua b/src/server/Security/MoveWatch.lua
 new file mode 100644
-index 0000000..d92d99d
+index 0000000..28c8170
 --- /dev/null
 +++ b/src/server/Security/MoveWatch.lua
-@@ -0,0 +1,1200 @@
+@@ -0,0 +1,1210 @@
 +--!nonstrict
 +--[[
 +	MoveWatch — whether a body goes where legs could have taken it.
@@ -52353,10 +52425,15 @@ index 0000000..d92d99d
 +	return #Workspace:GetPartBoundsInBox(CFrame.new(at - UP * 1.5), AIR.Beside, boxParams) > 0, nil
 +end
 +
++-- How far down the floor may be for somebody who stands on it, and a little more.
++local function legsOf(w: Watch): number
++	return math.max(w.humanoid.HipHeight + w.root.Size.Y / 2, 3) + AIR.Legs
++end
++
 +--[[ Whether what is under them is further down than they can stand on it, with nothing beside their legs either. Six studs
 +     up nothing of the horde reaches anybody, so this is worth as much to a cheat as flying is. ]]
 +local function hovers(w: Watch, at: Vector3, under: RaycastResult): boolean
-+	local legs = math.max(w.humanoid.HipHeight + w.root.Size.Y / 2, 3) + AIR.Legs
++	local legs = legsOf(w)
 +	if under.Distance <= legs then
 +		return false
 +	end
@@ -52369,7 +52446,7 @@ index 0000000..d92d99d
 +	end
 +	-- The ground itself (Terrain) is in no list of parts, and somebody can stand on the edge of it.
 +	for _, off in { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
-+		if Workspace:Raycast(at + off * 1.8, UP * -legs, rayParams) then
++		if Workspace:Raycast(at + off * AIR.Edge, UP * -legs, rayParams) then
 +			return false
 +		end
 +	end
@@ -52428,12 +52505,13 @@ index 0000000..d92d99d
 +end
 +
 +--[[ Nor does every list of parts have the ground itself (Terrain) in it, and a very tall body has its feet further down than
-+     the box of `footing` goes. So before somebody is said to fly, the floor is looked for a step to each side as well. ]]
-+local function onEdge(w: Watch, at: Vector3): boolean
++     the box of `footing` goes. So before somebody is said to fly, the floor is looked for a step to each side as well, as
++     far down as `far`: for somebody low over it that is their legs, or a floor they only hover over would do. ]]
++local function onEdge(w: Watch, at: Vector3, far: number): boolean
 +	rayParams.FilterDescendantsInstances = { w.body }
 +	rayParams.CollisionGroup = w.root.CollisionGroup
 +	for _, off in { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
-+		if Workspace:Raycast(at + off * AIR.Edge, UP * -AIR.Below, rayParams) then
++		if Workspace:Raycast(at + off * AIR.Edge, UP * -far, rayParams) then
 +			return true
 +		end
 +	end
@@ -52641,7 +52719,7 @@ index 0000000..d92d99d
 +		local soon = now - up.since <= AIR.Most * 1.5
 +		if (soon and up.doings >= AIR.OwnDoings) or up.shots >= AIR.OwnShots then
 +			w.up = nil
-+			if not inWater(at) then
++			if not inWater(at) and not onEdge(w, at, legsOf(w)) then
 +				notice(w, KINDS.Air, (now - up.since) / AIR.Most, now)
 +			end
 +		elseif not soon and up.shots == 0 then
@@ -52940,7 +53018,7 @@ index 0000000..d92d99d
 +			doings >= AIR.Doings
 +			and second.at.Y - at.Y < AIR.Fall
 +			and not inWater(at)
-+			and not onEdge(w, at)
++			and not onEdge(w, at, AIR.Below)
 +		then
 +			notice(w, KINDS.Air, w.air / AIR.Most, now)
 +			return
@@ -52949,7 +53027,7 @@ index 0000000..d92d99d
 +		-- (Since it began to hang there, and not since it last did something slowly: it may have leapt meanwhile.)
 +		local quiet = quietFor(w, math.max(w.newAt, now - w.hung), now)
 +		if (quiet and quiet < AIR.Still) or w.hung >= AIR.Silent then
-+			if not inWater(at) and not onEdge(w, at) then
++			if not inWater(at) and not onEdge(w, at, AIR.Below) then
 +				notice(w, KINDS.Air, w.hung / AIR.Still, now)
 +				return
 +			end
@@ -52975,7 +53053,11 @@ index 0000000..d92d99d
 +		elseif now - low.since >= AIR.Low then
 +			local quiet = if low.doings < AIR.LowDoings then quietFor(w, w.movedAt, now) else nil
 +			local still = quiet ~= nil and quiet < AIR.Still and now - w.movedAt >= AIR.Hangs
-+			if (low.doings >= AIR.LowDoings or still) and not inWater(at) then
++			if
++				(low.doings >= AIR.LowDoings or still)
++				and not inWater(at)
++				and not onEdge(w, at, legsOf(w))
++			then
 +				local long = now - low.since
 +				w.low = nil
 +				notice(w, KINDS.Air, long / AIR.Low, now)
@@ -60481,10 +60563,10 @@ index 09c9477..e973a06 100644
  		end
 diff --git a/tests/rig/README.md b/tests/rig/README.md
 new file mode 100644
-index 0000000..d794f7c
+index 0000000..a91730f
 --- /dev/null
 +++ b/tests/rig/README.md
-@@ -0,0 +1,670 @@
+@@ -0,0 +1,671 @@
 +# The test engine
 +
 +What stands in for Roblox when there is no Studio: the game runs in it unmodified, on a clock that is only counted. `core/` is what both sides share.
@@ -60727,7 +60809,7 @@ index 0000000..d794f7c
 +| `stairs_clock` | the gate, the prep and the first quiet of a first round, alone, with somebody, with somebody who comes, paused, and switched off (`case=`) |
 +| `stairs_film` | who has the film with each of the three words of IntroConfig.FirstRound (`case=`) |
 +| `beta_day` | the whole server on the days round the one Beta goes out (BetaConfig.Out): who has ALPHA SURVIVOR and the card ALPHA, who is told, who gets Roblox's, and that nobody new does |
-+| `honest_moves` | conveyors, a body moved while its line is dead, a phone put away in a jump, the edge of the ground, a map that is late, dead lines of 6 to 12 s, a crowd, tall and tiny bodies: nobody is noticed (`only=`) |
++| `honest_moves` | conveyors, a body moved while its line is dead, a phone put away in a jump, the edge of the ground, a map that is late, dead lines of 6 to 12 s, a crowd, tall and tiny bodies: nobody is noticed (each by itself, `only=`) |
 +| `honest_dice` | an honest machine worked out by itself on lines of the dice, thrown about by the server meanwhile (`sets=` `seed=`) |
 +| `honest_hands` | quick honest hands: guns by turns, the Classic Tools, ten seconds of a trigger in one go, a blade and a shove (`only=swap/sling/hang/late/blade`, `all=true` for every pair) |
 +| `honest_cost` | what the watch costs with eight players and sixty Commons, and that it moves nobody with Act off |
@@ -60745,6 +60827,7 @@ index 0000000..d794f7c
 +| `newcomer_ways` | what strangers do instead: leave in the film, close the app, press three times, leave in wave 1 and come back (`case=`) |
 +| `saves_requests` | how often eight players and a round of Classic ask the stores, by store and kind of key (runs on an older tree as well) |
 +| `truth_pass` | somebody who has paid for a pass stands in no book, though Roblox goes on saying no until they come back |
++| `papers_cheat` | "The cheat" of docs/PLAYTEST_ALPHA_80D.md as it is written there: a jump of 200 studs is noticed while a hand is on the mouse, not after ten still seconds without a word, and with Watch:act they are put back (`map=`) |
 +
 +`tests/rig/worlds/beta_worlds.py` does the same with profiles that seven old builds have written, and says at its top how it is called.
 +`saves_evenings.py` beside it makes up evenings round that day on servers of every build at once, with a store that fails, by seed
@@ -105746,10 +105829,10 @@ index 0000000..b7f6556
 +}
 diff --git a/tests/rig/scenarios/honest_moves.luau b/tests/rig/scenarios/honest_moves.luau
 new file mode 100644
-index 0000000..9dedcd8
+index 0000000..1492ff8
 --- /dev/null
 +++ b/tests/rig/scenarios/honest_moves.luau
-@@ -0,0 +1,318 @@
+@@ -0,0 +1,338 @@
 +--[[
 +	honest_moves — what moves somebody honest in ways that watch_honest and watch_lines do not have, and nobody noticed
 +	(Security/MoveWatch). `only=` one of them:
@@ -105764,7 +105847,17 @@ index 0000000..9dedcd8
 +	  long     a line that hangs for six to twelve seconds, on a run, a slide and adrenaline, there at once or gliding
 +	  crowd    thirty Commons who push somebody about who is on their feet, and somebody who is down
 +	  sizes    tall and tiny bodies: a run, jumps, an edge
++
++	Each has a round of its own, because all of them together are longer than a round is. Without `only` it is the belt.
 +]]
++
++-- all also runs it with: only=taken
++-- all also runs it with: only=phone
++-- all also runs it with: only=cliff
++-- all also runs it with: only=late
++-- all also runs it with: only=long
++-- all also runs it with: only=crowd
++-- all also runs it with: only=sizes
 +
 +return {
 +	seconds = 60000,
@@ -105774,7 +105867,7 @@ index 0000000..9dedcd8
 +		local checks = S.use("checks")
 +		local T = S.G.core.T
 +		local V, CF = T.Vector3, T.CFrame
-+		local only = S.opt("only", nil)
++		local only = S.opt("only", "belt")
 +		local here = { S.join("Ana"), S.join("Ben") }
 +		if only == "late" then
 +			-- Ben's machine never says that it has the map.
@@ -105808,7 +105901,7 @@ index 0000000..9dedcd8
 +			return p
 +		end
 +		local function part(what)
-+			return only == nil or only == what
++			return only == what
 +		end
 +		local function fresh(client, at)
 +			L.say(client, nil)
@@ -105892,6 +105985,8 @@ index 0000000..9dedcd8
 +		end
 +
 +		if part("phone") then
++			-- (Two minutes of a body that does nothing: in a later wave somebody would come for it, Calm or not.)
++			S.expect(checks.switch("God:on"))
 +			fresh(ana)
 +			local at = ana.root().Position + V.new(4, 9.5, 0)
 +			told(ana, 0.4, function(t)
@@ -105904,6 +105999,7 @@ index 0000000..9dedcd8
 +			end)
 +			L.say(ana, nil)
 +			good("a phone put away in the middle of a jump")
++			S.expect(checks.switch("God:off"))
 +		end
 +
 +		if part("cliff") then
@@ -106039,7 +106135,12 @@ index 0000000..9dedcd8
 +			for _, tall in { -1.7, 1.2, 3.2 } do
 +				-- (How high the middle of the body is over the floor: 1.3 studs, 4.2, 6.2.)
 +				local up = V.new(0, tall, 0)
-+				fresh(ana)
++				-- (Roblox makes the legs as long as the avatar's. A body that is up there on short ones is a cheat's: cheater_watch.)
++				local function legs(more)
++					fresh(ana, more and high)
++					ana.humanoid().HipHeight += tall
++				end
++				legs(false)
 +				local speed = ana.humanoid().WalkSpeed
 +				told(ana, 8, function(t)
 +					local hop = t % 1.1
@@ -106053,13 +106154,15 @@ index 0000000..9dedcd8
 +						)
 +				end)
 +				L.say(ana, nil)
-+				fresh(ana, high)
++				ana.humanoid().HipHeight -= tall
++				legs(true)
 +				L.say(ana, high + up + V.new(30.8, 0, 0))
 +				for _ = 1, 20 do
 +					ana.shoot(open)
 +					S.wait(0.3)
 +				end
 +				L.say(ana, nil)
++				ana.humanoid().HipHeight -= tall
 +				good(string.format("a body %.1f studs off the floor", 3 + tall))
 +			end
 +		end
@@ -110674,6 +110777,79 @@ index 0000000..80386b5
 +		S.expect(number == 1 and string.find(line, "Import Paint-4.glb again", 1, true) ~= nil, "it says so")
 +		NewGuns.settle({})
 +		fresh()
++	end,
++}
+diff --git a/tests/rig/scenarios/papers_cheat.luau b/tests/rig/scenarios/papers_cheat.luau
+new file mode 100644
+index 0000000..5fe5ae1
+--- /dev/null
++++ b/tests/rig/scenarios/papers_cheat.luau
+@@ -0,0 +1,67 @@
++--[[
++	papers_cheat — "The cheat" of docs/PLAYTEST_ALPHA_80D.md as it is written there: 200 studs to the side, by a line typed into a
++	client's command bar. Whoever types stands still and sends nothing, and that is what a dead line looks like: a body that
++	stood for ten seconds may have walked that far (MoveWatch's `tooFar`), so nothing is noted, and that is right. So the
++	line in the document waits eight seconds, and in them the player aims and lets go again and again. Then their line is
++	known to be alive, the jump is noticed, and with Watch:act they are back where they stood.
++]]
++
++return {
++	seconds = 400,
++	config = { studio = true },
++	run = function(S)
++		local L = S.use("watch_lib")
++		local checks = S.use("checks")
++		local T = S.G.core.T
++		local V, CF = T.Vector3, T.CFrame
++		local clients = S.round({ map = S.opt("map", "Clinton"), players = 2 })
++		S.ready(clients)
++		local ana = clients[1]
++		S.expect(checks.switch("Calm:on"))
++		S.expect(checks.switch("God:on"))
++		S.wait(8)
++		local open = L.open(ana.root().Position, 60)
++
++		local function there()
++			ana.body():PivotTo(CF.new(open))
++			ana.stand()
++			L.watch:excuse(ana.player, 0.1, "a test")
++			S.wait(2.5)
++			ana.walkTo(open + V.new(8, -3, 0), 3)
++			ana.stand()
++			S.wait(15)
++		end
++		-- By hand: two presses of the right mouse button a second.
++		local function aims()
++			for turn = 1, 20 do
++				ana.fire("SetAimState", turn % 2 == 1)
++				S.wait(0.25)
++			end
++		end
++		local function jump()
++			table.clear(L.notes)
++			ana.body():PivotTo(CF.new(ana.root().Position + V.new(200, 0, 0)))
++			S.wait(0.5)
++		end
++
++		there()
++		jump()
++		S.expect(L.count("Far") == 0, "15 seconds of typing are enough to have walked there")
++
++		there()
++		aims()
++		jump()
++		S.expect(L.count("Far") == 1, "with a hand on the mouse it is noticed: %d", L.count("Far"))
++
++		S.expect(checks.switch("Watch:act"))
++		there()
++		aims()
++		local from = ana.root().Position
++		jump()
++		S.expect(L.count("Far") == 1, "and with Watch:act: %d", L.count("Far"))
++		S.wait(1)
++		local off = (ana.root().Position - from).Magnitude
++		S.expect(off < 7, "back where they stood, %.0f studs off", off)
++		S.expect(checks.switch("Watch:on"))
 +	end,
 +}
 diff --git a/tests/rig/scenarios/passes.luau b/tests/rig/scenarios/passes.luau
@@ -122193,6 +122369,262 @@ index 0000000..21e13a1
 +			store.season == nil and store.scrip == scrip and store.lock == nil,
 +			"and that is what is saved"
 +		)
++	end,
++}
+diff --git a/tests/rig/scenarios/weld_late.luau b/tests/rig/scenarios/weld_late.luau
+new file mode 100644
+index 0000000..385b931
+--- /dev/null
++++ b/tests/rig/scenarios/weld_late.luau
+@@ -0,0 +1,128 @@
++--[[
++	weld_late — Roblox answers a BAN or a LET BACK IN after the owner has already done the next thing with the same person (an
++	act waits for the one before it for twenty seconds and no longer). What was done last stands: a BAN that fails late takes
++	nothing back that a second BAN has done, and puts nobody out who was let back in; one that goes through late is lifted
++	again for somebody who was let back in. The owner hears of the last act and of no other. And two Players of one person,
++	after a dropped line: what stands against the old one is not lost when the new one goes as well.
++]]
++
++return {
++	seconds = 900,
++	run = function(S)
++		local E, B = S.E, S.use("bouncer_lib")
++		local owner = B.owner()
++		local ana, ben, cat, dan = S.join("Ana"), S.join("Ben"), S.join("Cat"), S.join("Dan")
++		S.wait(4)
++		local service = S.service("BouncerService")
++		local function late(down)
++			E.banDelay, E.banDown = 30, down
++		end
++		local function soon()
++			E.banDelay, E.banDown = 0.3, false
++		end
++		local function answers(from, id)
++			local n = 0
++			for index = from + 1, #owner.news do
++				local one = owner.news[index]
++				n += if one.kind == "Done" and one.id == id then 1 else 0
++			end
++			return n
++		end
++
++		-- ── BAN, no answer, BAN again; and then the first one fails ──
++		late(true)
++		owner.fire("BouncerAct", { what = "Ban", id = ana.userId, span = "Day" })
++		S.wait(21)
++		S.expect(ana.gone, "Ana is out, answer or no answer")
++		soon()
++		local from = #owner.news
++		local done = B.act(owner, { what = "Ban", id = ana.userId, span = "Day" }, "Done")
++		S.expect(done and done.ok, "the second BAN goes through: %s", done and done.line or "-")
++		S.wait(12)
++		S.expect(answers(from, ana.userId) == 1, "%d answers about Ana", answers(from, ana.userId))
++		-- Let back in from another server, as in bouncer_lifted.
++		S.wait(62)
++		E.bans[ana.userId] = nil
++		local page = E.peek("FL_Bans_v1", "bans")
++		for index = #page.list, 1, -1 do
++			if page.list[index].i == ana.userId then
++				table.remove(page.list, index)
++			end
++		end
++		E.poke("FL_Bans_v1", "bans", page)
++		local back = S.join("Ana")
++		S.wait(2)
++		S.expect(not back.refused and not back.gone, "Ana was let back in from another server, and not here")
++
++		-- ── BAN, no answer, LET BACK IN; and then the BAN fails ──
++		late(true)
++		owner.fire("BouncerAct", { what = "Ban", id = ben.userId, span = "Week" })
++		S.wait(21)
++		soon()
++		from = #owner.news
++		done = B.act(owner, { what = "Back", id = ben.userId }, "Done")
++		S.expect(done and done.ok, "LET BACK IN: %s", done and done.line or "-")
++		back = S.join("Ben")
++		S.wait(12)
++		S.expect(not back.gone and not service:isOut(ben.userId), "Ben was let back in, and put out again")
++		S.expect(answers(from, ben.userId) == 1, "%d answers about Ben", answers(from, ben.userId))
++
++		-- ── the same, and the BAN goes through after all ──
++		late(false)
++		owner.fire("BouncerAct", { what = "Ban", id = cat.userId, span = "Good" })
++		S.wait(21)
++		soon()
++		from = #owner.news
++		done = B.act(owner, { what = "Back", id = cat.userId }, "Done")
++		S.expect(done and done.ok, "LET BACK IN: %s", done and done.line or "-")
++		S.wait(20)
++		S.expect(E.bans[cat.userId] == nil, "Cat was let back in, and is banned for good")
++		S.expect(B.row(B.page(owner).bans, cat.userId) == nil, "and stands on the page")
++		back = S.join("Cat")
++		S.wait(3)
++		S.expect(not back.refused and not back.gone, "Cat cannot come back")
++		S.expect(answers(from, cat.userId) == 1, "%d answers about Cat", answers(from, cat.userId))
++
++		-- ── LET BACK IN, no answer, BAN again: this server stays shut ──
++		done = B.act(owner, { what = "Ban", id = dan.userId, span = "Day" }, "Done")
++		S.expect(done and done.ok, "Dan is banned")
++		late(false)
++		owner.fire("BouncerAct", { what = "Back", id = dan.userId })
++		S.wait(21)
++		soon()
++		done = B.act(owner, { what = "Ban", id = dan.userId, span = "Good" }, "Done")
++		S.expect(done and done.ok, "Dan is banned again")
++		S.wait(12)
++		S.expect(service:isOut(dan.userId), "an old LET BACK IN has opened the door to Dan")
++		S.expect(B.row(B.page(owner).bans, dan.userId) ~= nil, "and has taken Dan off the page")
++
++		-- ── two Players of one person, something against each, and both go ──
++		S.wait(5)
++		local old = S.join("Eve")
++		S.wait(2)
++		B.note(old, "Air")
++		S.wait(3)
++		local new = S.join("Eve")
++		S.wait(2)
++		B.note(new, "Wall")
++		S.wait(1)
++		S.leave(old)
++		S.wait(1)
++		-- (As if MoveWatch heard of it before BouncerService, which is nobody's business.)
++		S.module("Security/Watchbook").forget(new.player)
++		S.leave(new)
++		S.wait(1)
++		local row = B.row(B.page(owner).left, new.userId)
++		local kinds = {}
++		for _, note in row and row.notes or {} do
++			kinds[note.kind] = note.count
++		end
++		S.expect(
++			kinds.Air == 1 and kinds.Wall == 1,
++			"against Eve: FLEW %s, WALL %s",
++			tostring(kinds.Air),
++			tostring(kinds.Wall)
++		)
++		S.expect(S.errors() == 0, "%d errors", S.errors())
++	end,
++}
+diff --git a/tests/rig/scenarios/weld_pause.luau b/tests/rig/scenarios/weld_pause.luau
+new file mode 100644
+index 0000000..b39c947
+--- /dev/null
++++ b/tests/rig/scenarios/weld_pause.luau
+@@ -0,0 +1,116 @@
++--[[
++	weld_pause — the pause beside what the others have built. The owner plays alone, has a turret up and a bomb out and pauses;
++	somebody who was removed knocks at the door meanwhile, for longer than Roblox's slowest tablet loads: the pause holds, the
++	round says nothing, and what was running has the time it had. A friend whose game is up ends the pause, is removed, and
++	the pause can be had again. Then the round ends inside a pause, and the next one has nothing of it: no pause, no turret, a
++	horde that walks, a watch that looks. And nobody stands in the book for any of it.
++]]
++
++return {
++	seconds = 1500,
++	config = { studio = true },
++	run = function(S)
++		local checks, B = S.use("checks"), S.use("bouncer_lib")
++		local owner = B.owner()
++		local ana = S.join("Ana")
++		S.wait(4)
++		S.expect(B.act(owner, { what = "Remove", id = ana.userId }, "Done").ok, "Ana is removed")
++		S.round({ clients = { owner }, mode = "Classic", map = "Zombieville" })
++		S.ready({ owner }, 100)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 120, "the first wave")
++		S.expect(checks.switch("Calm:on"))
++		local profiles, infected = S.service("ProfileService"), S.service("InfectedService")
++		local survivors, watch = S.service("SurvivorService"), S.service("MoveWatch")
++		local tuning = S.lib("Config/AbilityConfig").get("Turret").tuning
++		local tag = S.lib("Config/AbilityConfig").TurretTag
++		local function paused(): boolean
++			return S.attr("FL_Paused") == true
++		end
++		local function turrets(): number
++			return #S.G.services.CollectionService:GetTagged(tag)
++		end
++		local function turret()
++			profiles:grantAbility(owner.player, "Turret")
++			S.service("AbilityService"):holdCooldown(owner.player, 1, 0)
++			S.wait(0.3)
++			profiles:setAbilitySlot(owner.player, 1, "Turret")
++			S.wait(0.5)
++			local at = owner.root().Position
++			for turn = 1, 12 do
++				local off = vector.create(8 * math.cos(turn), -3, 8 * math.sin(turn))
++				owner.fire("RequestAbility", { slot = 1, target = at + off })
++				S.wait(0.4)
++				if turrets() > 0 then
++					break
++				end
++			end
++			S.expect(turrets() == 1, "no turret")
++		end
++		local said = 0
++		owner.on("Subtitle", function(line)
++			said += if string.find(tostring(line and line.text), "Ana") then 1 else 0
++		end)
++
++		turret()
++		S.wait(5)
++		owner.fire("SetPause", true)
++		S.till(paused, 3, "alone, the pause is given")
++		for _ = 1, 12 do
++			local again = S.join("Ana")
++			S.wait(10)
++			S.expect(again.gone, "Ana is in")
++			S.expect(paused(), "somebody who may not come in has ended the pause")
++		end
++		S.expect(said == 0, "%d lines about Ana", said)
++		owner.fire("SetPause", false)
++		S.wait(2)
++		S.expect(turrets() == 1, "the turret ran out in %d s of a pause", 120)
++
++		-- A friend comes in, is removed, and the pause can be had again.
++		owner.fire("SetPause", true)
++		S.till(paused, 3, "the second pause")
++		local ben = S.join("Ben")
++		S.till(function()
++			return not paused()
++		end, 60, "a friend whose game is up ends it")
++		S.expect(B.act(owner, { what = "Remove", id = ben.userId }, "Done").ok, "Ben is removed")
++		S.wait(1)
++		owner.fire("SetPause", true)
++		S.till(paused, 3, "alone again, the pause is given")
++		S.wait(20)
++		S.expect(paused(), "the third pause")
++		S.expect(turrets() == 1, "the turret after three pauses")
++
++		-- The round ends inside it.
++		S.service("RoundService"):endRound("TeamWipe")
++		S.wait(1)
++		S.expect(not paused() and not infected:isPaused(), "the pause outlives the round")
++		S.till(function()
++			return S.attr("FL_RoundState") == "Lobby"
++		end, 120, "the lobby")
++		S.round({ clients = { owner }, mode = "Classic", map = "Zombieville" })
++		S.ready({ owner }, 100)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 120, "the first wave of the next round")
++		S.expect(turrets() == 0, "a turret of the last round")
++		checks.switch("Calm:off")
++		checks.switch("God:on")
++		S.till(function()
++			return #infected:getAlive() > 0
++		end, 60, "a horde comes")
++		turret()
++		local began = S.now()
++		S.till(function()
++			return turrets() == 0
++		end, tuning.Lifetime + 5, "the new turret goes")
++		S.expect(math.abs(S.now() - began - tuning.Lifetime) < 3, "it had %.0f s", S.now() - began)
++		local _, lines = watch:test("Watch", nil)
++		S.expect(string.find(lines, "looked at") ~= nil, "nobody is looked at: %s", lines)
++		S.expect(S.module("Security/Watchbook").of(owner.player) == nil, "in the book: %s", lines)
++		S.expect(survivors:getState(owner.player) ~= nil, "a body")
++		S.expect(S.errors() == 0, "%d errors", S.errors())
 +	end,
 +}
 diff --git a/tests/rig/scenarios/words_off.luau b/tests/rig/scenarios/words_off.luau
@@ -147386,6 +147818,133 @@ index 0000000..37f24f7
 +expect(words("LOOKED LIKE CHEATING") == nil, "nor on a page from before")
 +show("nonsense", "x", "y", by, notes)
 +Page:close()
+diff --git a/tests/rig/scenes/weld_tool.luau b/tests/rig/scenes/weld_tool.luau
+new file mode 100644
+index 0000000..e948fdc
+--- /dev/null
++++ b/tests/rig/scenes/weld_tool.luau
+@@ -0,0 +1,121 @@
++--[[
++	weld_tool — every way a Classic Tool leaves the hand and comes back: a walrus and back, a hang, the floor and up again, a
++	new body, a reload, the menu of a page, another gun and back, a new round. The server puts a new Tool there each time
++	(NativeToolService); it has to go off with the first press, with a tap of Roblox's own as well, and in no moment in
++	between may Roblox set it off by itself behind a page. pc1080, iphone14, pcpad.
++]]
++
++round({ secondary = "ClassicSlingshot", primary = "M4", slot = "Secondary", mates = 0 })
++Registry = require(moduleAt("shared/Util/Registry"))
++local LA = require(moduleAt("shared/Net/Attributes")).Loadout
++local PA = require(moduleAt("shared/Net/Attributes")).Player
++local Weapons = require(moduleAt("shared/Config/WeaponConfig"))
++local Input = Registry.find("InputController")
++local FULL = Weapons.get("ClassicSlingshot").magSize
++
++local tool: any
++local fired = 0
++-- As the server does it: the old one is destroyed, and a new one is put into the hand.
++local function put()
++	if tool then
++		tool:Destroy()
++	end
++	tool = newInstance("Tool", Weapons.get("ClassicSlingshot").modelName, nil)
++	newInstance("Part", "Handle", tool)
++	tool.Activated:Connect(function()
++		fired += 1
++	end)
++	tool.Parent = me.Character
++end
++local function take()
++	tool:Destroy()
++	tool = nil
++end
++local function press(): number
++	fired = 0
++	Input:raise(Input.Action.Fire, true)
++	run(0.05)
++	Input:raise(Input.Action.Fire, false)
++	run(0.3)
++	return fired
++end
++-- A new Tool in the hand: the first press sets it off, in the frame it is there, and Roblox may do so by itself.
++local function back(when: string)
++	put()
++	expect(press() == 1, "%s: the first press fires %d times", when, fired)
++	expect(tool.ManualActivationOnly == false, "%s: a tap on the world is still refused", when)
++end
++
++run(1)
++back("at the start")
++
++me:SetAttribute(PA.IsWalrus, true)
++take()
++run(1)
++me:SetAttribute(PA.IsWalrus, false)
++back("a walrus who is a survivor again")
++
++for _, state in { "LedgeHanging", "Pinned", "Incapacitated" } do
++	me:SetAttribute(PA.State, state)
++	if state == "LedgeHanging" then
++		take()
++	end
++	run(0.5)
++	expect(state == "LedgeHanging" or tool.ManualActivationOnly == true, "%s: a tap sets it off", state)
++	me:SetAttribute(PA.State, "Hurt")
++	back(state .. ", and on their feet again")
++end
++
++-- Dead, and a new body with a new Tool.
++me:SetAttribute(PA.State, "Dead")
++run(1)
++me:SetAttribute(PA.State, "Healthy")
++back("a new body")
++
++-- Empty, loaded by hand, and the first press after it.
++me:SetAttribute(LA.SecondaryAmmo, 0)
++run(1.5)
++expect(tool.ManualActivationOnly == true and press() == 0, "empty")
++me:SetAttribute(LA.IsReloading, true)
++run(Weapons.get("ClassicSlingshot").reloadTime + 0.2)
++me:SetAttribute(LA.SecondaryAmmo, FULL)
++me:SetAttribute(LA.IsReloading, false)
++run(0.05)
++expect(press() == 1, "the first press after a reload fires %d times", fired)
++expect(tool.ManualActivationOnly == false, "after a reload a tap is refused")
++
++-- A walrus who pauses, and comes back out of the pause as a survivor.
++local pause = Registry.find("PauseController")
++me:SetAttribute(PA.IsWalrus, true)
++take()
++run(0.5)
++pause:open()
++run(1)
++me:SetAttribute(PA.IsWalrus, false)
++put()
++run(0.3)
++expect(tool.ManualActivationOnly == true, "behind the list Roblox may set the new one off")
++pause:close()
++run(0.1)
++expect(press() == 1, "after RESUME the first press fires %d times", fired)
++expect(tool.ManualActivationOnly == false, "after RESUME a tap is refused")
++
++-- Another gun and back.
++take()
++me:SetAttribute(LA.ActiveSlot, "Primary")
++run(0.6)
++me:SetAttribute(LA.ActiveSlot, "Secondary")
++run(0.1)
++back("from another gun")
++
++-- The round is over with it in the hand, and the next one begins.
++workspace:SetAttribute("FL_RoundState", "Lobby")
++me:SetAttribute(PA.State, "Spectating")
++take()
++run(2)
++workspace:SetAttribute("FL_RoundState", "InProgress")
++me:SetAttribute(PA.State, "Healthy")
++run(0.5)
++if Input:isEnabled() then
++	back("the next round")
++end
 diff --git a/tests/rig/scenes/words_live.luau b/tests/rig/scenes/words_live.luau
 new file mode 100644
 index 0000000..13c590b

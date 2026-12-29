@@ -1,3 +1,6 @@
+0888dce d80a-weld
+7ee5f64 d80a-papers
+01110b3 d80-mine3
 aeaf52c d80-mine2
 5474f57 d80a-cheater
 b734633 d80a-company

@@ -12,7 +12,10 @@ frozen horde behind the pause list; and a fifth invitation to the same person in
 2. **The same evening on both servers.** `change_yesterday` (somebody with twelve rounds behind them, in every mode) and `change_presses`
    (everything one can press, by the dice: guns, reload, shove, kits, pills, throws, pings, lines, requisitions, shop, loadout, abilities, READY,
    invitations, a code, pauses). The tape of all that the server sent to Ana was compared line by line, 80c against 80d.
-3. **The same tape on both screens.** Ana's tape was played to the client of 80c and to that of 80d and everything drawn was compared.
+3. **The same tape on both screens.** Ana's tape was played to the client of 80c and to that of 80d and everything drawn was compared, a look every
+   two or four seconds. Somebody with twelve rounds (iphone14, 109 looks from the loading screen into wave 4): the strip in the menu, the exclamation
+   marks, and -0 on the vote's clock; not one thing more. Somebody whose first round it is (iphone14 and pc1080, two evenings): those, the howl's words, and the badge's card after
+   WALK instead of before it.
 
 | Evening | What differs in what the server sent |
 |---|---|
@@ -50,6 +53,10 @@ Wave 1, the gate, the breaks and the end came at the same tenth of a second in e
 | the save is written once more, four seconds after an account's first visit | `BadgeService` | M (saves) |
 
 Not one number of a gun, a zombie, a price, a pay, a wave or a difficulty is different. No button, sound or page went away. An 80c save is read as it was.
+
+## Findings
+
+None that wanted a mend. Nothing in `src` was changed here; the two scenarios are new.
 
 ## Left alone
 

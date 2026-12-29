@@ -39,3 +39,9 @@ Left in 1: after d) Roblox may have lifted the newer ban as well. The page says 
 | scene `weld_tool` | every way a Classic Tool leaves the hand and comes back: the first press fires, and a tap may |
 
 For docs/ARCHITECTURE.md, "Remove and ban": "An act waits twenty seconds for the one before it. What Roblox answers later than that changes nothing any more: what was done last stands (`latest`)."
+
+## Run after the last change (0 fails each)
+
+Both ways of signals: `weld_late`, `weld_pause`, `bouncer_ban`, `bouncer_lifted`, `bouncer_strangers`, `bouncer_round`, `cheater_book`, `company_acts`, `gates_off`. One way: `company_lobby` (deferred), `company_table` (the handful),
+`pause_held`, `pause_things`, `watch_acts`. Scenes: `weld_tool` (pc1080, iphone14, pcpad), `tool_shut`, `bouncer_live` (pc1080). selene 0 errors, 7 warnings; remotes, audit, imports.
+`bouncer_off` looks at nothing while BouncerConfig.Enabled is true, and I did not run it on a copy with it off. Not run: `all`, `company_table only=whole`, the other check scripts.

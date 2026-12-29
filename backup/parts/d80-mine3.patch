@@ -98,7 +98,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  | `honest_cost` | what the watch costs with eight players and sixty Commons, and that it moves nobody with Act off |
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/honest_moves.luau /tmp/claude-0/s/685061719814/scratchpad/d80/mine3//tree/tests/rig/scenarios/honest_moves.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/honest_moves.luau	2026-12-29 10:29:24.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine3//tree/tests/rig/scenarios/honest_moves.luau	2026-12-29 10:57:06.650931573 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine3//tree/tests/rig/scenarios/honest_moves.luau	2026-12-29 11:00:29.189901339 +0000
 @@ -12,8 +12,18 @@
  	  long     a line that hangs for six to twelve seconds, on a run, a slide and adrenaline, there at once or gliding
  	  crowd    thirty Commons who push somebody about who is on their feet, and somebody who is down
@@ -153,3 +153,34 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		end
  
  		if part("cliff") then
+@@ -287,7 +300,12 @@
+ 			for _, tall in { -1.7, 1.2, 3.2 } do
+ 				-- (How high the middle of the body is over the floor: 1.3 studs, 4.2, 6.2.)
+ 				local up = V.new(0, tall, 0)
+-				fresh(ana)
++				-- (Roblox makes the legs as long as the avatar's. A body that is up there on short ones is a cheat's: cheater_watch.)
++				local function legs(more)
++					fresh(ana, more and high)
++					ana.humanoid().HipHeight += tall
++				end
++				legs(false)
+ 				local speed = ana.humanoid().WalkSpeed
+ 				told(ana, 8, function(t)
+ 					local hop = t % 1.1
+@@ -301,13 +319,15 @@
+ 						)
+ 				end)
+ 				L.say(ana, nil)
+-				fresh(ana, high)
++				ana.humanoid().HipHeight -= tall
++				legs(true)
+ 				L.say(ana, high + up + V.new(30.8, 0, 0))
+ 				for _ = 1, 20 do
+ 					ana.shoot(open)
+ 					S.wait(0.3)
+ 				end
+ 				L.say(ana, nil)
++				ana.humanoid().HipHeight -= tall
+ 				good(string.format("a body %.1f studs off the floor", 3 + tall))
+ 			end
+ 		end

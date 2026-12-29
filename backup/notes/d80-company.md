@@ -136,3 +136,10 @@ Scene `company_live` (boot=0; `open=wheel`, `pause`, `list`): what somebody said
 2. The friend is on the floor while the other one helps them: REMOVE. The helper can walk and shoot at once.
 3. The friend carries the fuse of a light tower: BAN, 1 DAY (ask them first). The fuse lies where they stood and somebody else can take it.
 4. Hold PING and say HELP right after joining, on a phone with a bad line: either the others see it at once, or NOT SENT. TRY AGAIN IN A MOMENT within about three seconds.
+
+## What was run, on the final code unless it says otherwise
+
+- All scenarios of the tree once with `signals=deferred`, one after the other (137, beside those that were run by themselves; `all` never got a place): no fail but one. `finds_round` with seed 1 and deferred has no free pad for the golden gun in any break; alpha 80c does the same with that seed; with immediate and with seeds 2 and 3 it holds.
+- `company_*`: all fine; `company_acts` and `company_words` both ways of signals. The whole table was run before mend 4 and before the question to the bouncer moved a few lines up in `RoundService`; after them the handful it does by default, and dead, hanging, pulled up and healing.
+- `bouncer_round`, `bouncer_strangers`, `words_wheel`, `words_rules` both ways; `bouncer_ban`; `bouncer_off` and `words_off` on a copy with the switches off; scenes `bouncer_live`, `words_live` (pc1080), `company_live` (pc1080, iphone14).
+- Check scripts: only `pad_glyph_previz` fails, as before. `selene` 0 errors, 7 old warnings.
