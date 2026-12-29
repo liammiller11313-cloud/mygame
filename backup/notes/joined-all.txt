@@ -1,3 +1,7 @@
+65ff05f d80-mine2
+40f81ad d80a-truth
+7d52a9d d80a-pause
+0eae194 d80a-honest
 924492b d80-mine
 13810a0 d80-mine
 2a5e5c6 d80-watch

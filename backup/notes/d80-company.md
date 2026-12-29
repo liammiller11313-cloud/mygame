@@ -105,7 +105,7 @@ Before there is a round (`company_lobby`: host of a party, guest, asked, asking,
 | eight people on the wheel for a minute | `company_words` | never less than ten seconds between two of one person, 40 to 56 lines for each |
 | who hears whom: VERSUS only one's own side; EVERY MAN nobody but oneself; whoever is dead is heard, whoever has left the match or the game is not | `company_words`, `company_round` and a small one of its own | right |
 | a player whose chat is off and one whose chat is on | read `PlayerText.filtered`: `GetNonChatStringForBroadcastAsync`, no question about chat anywhere | both see the lines. Roblox's page allows that for ready-made words about the game |
-| the server puts somebody out with the wheel, PAUSED or WHO IS HERE open, on a computer and a phone | scene `company_live` | the menu is up, nothing of the round stays, the others play on |
+| the server puts somebody out with the wheel, PAUSED or WHO IS HERE open, on a computer and a phone | scene `company_live` | the menu is up, nothing of the round stays (WHO IS HERE stays open over the menu and closes as ever), the others play on |
 
 ## Left alone
 

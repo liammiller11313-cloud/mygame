@@ -1139,8 +1139,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +exit(if failed == 0 and #S.errors == 0 then 0 else 1)
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/worlds/saves_evenings.py /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/tests/rig/worlds/saves_evenings.py
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/worlds/saves_evenings.py	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/tests/rig/worlds/saves_evenings.py	2026-12-29 08:48:19.961867778 +0000
-@@ -0,0 +1,49 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/tests/rig/worlds/saves_evenings.py	2026-12-29 10:23:06.246959381 +0000
+@@ -0,0 +1,50 @@
 +#!/usr/bin/env python3
 +"""Runs saves_evenings.luau: evenings that dice have made up, on servers of every build, round the day Beta goes out.
 +
@@ -1156,6 +1156,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +import tempfile
 +
 +HERE = pathlib.Path(__file__).resolve()
++sys.dont_write_bytecode = True
 +sys.path.insert(0, str(HERE.parent))
 +from beta_worlds import FIRST_SCENE, OFF, ON, with_out  # noqa: E402
 +
@@ -1564,8 +1565,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +exit(if failed == 0 and #S.errors == 0 then 0 else 1)
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/worlds/saves_pages.py /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/tests/rig/worlds/saves_pages.py
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/worlds/saves_pages.py	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/tests/rig/worlds/saves_pages.py	2026-12-29 08:41:44.631086866 +0000
-@@ -0,0 +1,38 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/tests/rig/worlds/saves_pages.py	2026-12-29 10:23:06.247324720 +0000
+@@ -0,0 +1,39 @@
 +#!/usr/bin/env python3
 +"""Runs saves_pages.luau: the day's page of what players say and the list of bans, written by several servers at once.
 +
@@ -1579,6 +1580,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +import tempfile
 +
 +HERE = pathlib.Path(__file__).resolve()
++sys.dont_write_bytecode = True
 +sys.path.insert(0, str(HERE.parent))
 +from beta_worlds import FIRST_SCENE  # noqa: E402
 +

@@ -38,6 +38,7 @@ All shown by `cheater_watch` / `cheater_book`: they fail on the first tree and p
 - Up to 1.2 times the speed, 42 a second while sliding, within 2.5 studs of a wall, 6 s after a throw: as in `watch`'s notes.
 - Bobbing up and down by more than three studs between 5 and 8 over the floor looks like hopping. It brings one back into reach.
 - Moving in bits of 1.4 s with 0.7 s of standing still in between, high in the air. (The price of finding 2.)
+- **Honest, very rarely:** on the worst made-up lines (a place a second and a stop of 2.6 s on top, hopping all the while) one line in about sixty still brings one `Air`; on the first tree the same seed brought four. And one `Fast` in about 2,000 minutes of walking on bad lines (`watch_lines only=fuzz map=Clinton seed=71`): the trail had begun anew in the middle of a hang, so the drift the server had made up was not taken off again, and they were over the limit by one stud. That is in the old code; it was too small to touch a rule for. It is why one line under a name says nothing, and why `Act` stays off.
 - Two who help each other: something loose of the one's beside the other keeps `Fast` and `Wall` quiet.
 - **The numbers are not secret.** `WatchRules` and `GateRules` say that no client can read them. That is so, but the repository is public, and everybody can read them there. To make it true they would have to come from the owner's place (a ModuleScript in ServerStorage that is not in the repository). Not built: it is the owner's decision.
 

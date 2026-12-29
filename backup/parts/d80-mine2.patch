@@ -1,0 +1,491 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/docs/ARCHITECTURE.md /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/docs/ARCHITECTURE.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/docs/ARCHITECTURE.md	2026-12-29 10:17:05.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/docs/ARCHITECTURE.md	2026-12-29 10:25:14.005904156 +0000
+@@ -285,7 +285,8 @@
+ L4D ones and must not be simplified.
+ `SendCallout`: a line off the wheel goes through `PlayerText.filtered` once for each line,
+ player and visit (`lineRefused`). Not said when the filter does not answer or changes it:
+-then `Callout {player, phrase, refused = true}` goes to its sender alone.
++then `Callout {player, phrase, refused = true}` goes to its sender alone. Nor when the answer
++takes longer than `CalloutConfig.LineLate` seconds: the moment it was about is over by then.
+ 
+ ### `Survivors/VoiceService.lua` → `"VoiceService"`
+ ```lua
+@@ -2682,13 +2683,13 @@
+ 
+ | module | registry name | what it does |
+ |---|---|---|
+-| `Security/Watchbook.lua` | *(none, a plain module)* | the server's memory of what somebody did that nobody can: `note(player, kind, how?)`, `of`, `total`, `played`, `takeDay`, `takePlayed`, `noted`, `forget`. It lasts as long as they are here, and never punishes |
+-| `Security/MoveWatch.lua` | `"MoveWatch"` | whether bodies go where legs could take them: Fast, Far, Air, Wall. `excuse(player, seconds, why)` for whoever moves a body on purpose |
++| `Security/Watchbook.lua` | *(none, a plain module)* | the server's memory of what somebody did that nobody can: `note(player, kind, how?)`, `of`, `total`, `played`, `takeDay`, `takePlayed`, `noted`, `forget`. It lasts as long as they are here, and half an hour longer (BouncerService), and never punishes. The day counts accounts, not visits. `Flung`, thrown at a speed of the body's own, can be somebody else's doing: nobody is put out for it |
++| `Security/MoveWatch.lua` | `"MoveWatch"` | whether bodies go where legs could take them: Fast, Far, Air, Wall. `excuse(player, seconds, why, own?)` for whoever moves a body on purpose; `own` when it is not the server but something in the player's hand, and then it is still looked at whether they come down again |
+ | `Security/WatchRules.lua` | *(none, data)* | its numbers and its two switches, `Enabled` and `Act`. On the server only |
+-| `Security/Habits.lua` | *(none, a plain module)* | tells a bad moment from a habit in what clients send: Shots, Hits, Reach. `mayAsk(player, what)` for a handler that answers every press in words, `paused(player)` for everything a survivor can do |
++| `Security/Habits.lua` | *(none, a plain module)* | tells a bad moment from a habit in what clients send: Shots, Hits, Reach. `mayAsk(player, what)` for a handler that answers every press in words, `paused(player)` for everything a survivor can do, `fine(player, what)` takes back what was counted when the same thing is in order again. Each gun has a clock of its own and drawing them has one; a Classic Tool's pace is its own and is not asked. It keeps twelve seconds of where each body has been, for shots that come late |
+ | `Security/GateService.lua` | `"GateService"` | hears every remote beside whoever answers it, and counts (Flood) |
+-| `Security/GateRules.lua` | *(none, data)* | the numbers and switches of those two. On the server only |
+-| `Security/BouncerService.lua` | `"BouncerService"` | REMOVE and BAN, for `GameConfig.isOwner` and nobody else |
++| `Security/GateRules.lua` | *(none, data)* | the numbers and switches of those two. On the server only. `Pass.Ask` is empty until it has been tried in the published game (docs/BACKLOG.md) |
++| `Security/BouncerService.lua` | `"BouncerService"` | REMOVE and BAN, for `GameConfig.isOwner` and nobody else. `turnedAway(player)`: sent away at the door as they came in, and RoundService says nothing of their going |
+ | `Round/LeaveMatch.lua` | *(none, a plain module)* | LEAVE MATCH by the player's press or by the server's: `left` and `putOut(player)` |
+ 
+ **MoveWatch** asks first whose body it is (network owner, anchored, seat, state), so whatever moves a survivor the way this
+@@ -2701,10 +2702,19 @@
+ goes on, and only that is written down. A new remote that acts on the round asks `Habits.paused(player)` as well: in a paused
+ round (PauseService) nothing is done. The numbers never go into `src/shared`, where a client could read them.
+ 
++**What a survivor has running keeps its time in a pause.** An ability's module may have `waited(seconds)`, which AbilityService
++calls once as the round goes on; a special's may have `onPaused(model, paused)` for whatever moves by itself, like the mover on
++a Jockey's victim (InfectedService); `InfectedBrain:waited` moves the brain's own deadlines, and ProjectileService those of
++bombs, fires and puddles. A new effect with a deadline on `os.clock` needs one of these.
++
++**A Classic Tool** fires by its own scripts. Roblox sets it off by itself as well, with a tap on the world and with R2 when
++nothing of ours has the button. For as long as FIRE would do nothing (empty, in a reload, a page up, on the floor)
++`WeaponController` sets the Tool's `ManualActivationOnly`, and only our own `Tool:Activate()` can.
++
+ **REMOVE** is `Player:Kick` and a UserId in memory (`isOut(userId)`): whoever comes back to this server is sent away at the
+ door. **BAN** is `Players:BanAsync` for the whole game, for a day or a week without the person's other accounts, for good with
+-them. It needs `Players.BanningEnabled`, a tick in Studio that no script can read or set, and does not work in Studio. Roblox
+-has no way to list bans, so they are written down in the DataStore `FL_Bans_v1`, key `bans`: `{ v, list = { { i = UserId,
++them. It needs `Players.BanningEnabled` (on unless somebody switched it off in Studio; no script can read or set it), and does
++not work in Studio. No script can list bans (Creator Hub can: Moderation, Bans), so they are written down in the DataStore `FL_Bans_v1`, key `bans`: `{ v, list = { { i = UserId,
+ a = when, e = until, or -1 } } }`, at most 200, those that are over thrown out at each write. A ban that was lifted on another
+ server is lifted here when they come in (`byRoblox`). For the owner: docs/FAIR_PLAY.md. What stands beside a name is
+ the Watchbook's, sent to owners who are looking and to nobody else. Remotes: `BouncerAct` up, `BouncerNews` down.
+@@ -2952,7 +2962,9 @@
+ other. That one ends with `BetaConfig.Out`. From then on `ProfileService` decides, the first
+ time a server of Beta reads a profile, whether its player was here before (THE DAY BETA
+ GOES OUT in its header), writes that down as `beta` in the same write as the badge, and
+-`BadgeService` only tells them. `docs/BETA_DAY.md` has that day in order.
++`BadgeService` only tells them. `docs/BETA_DAY.md` has that day in order. ALPHA SURVIVOR is written into the save
++before Roblox is asked for theirs, so no server that dies can leave somebody with the one and not the other. And once there
++is a mark, `ProfileService.hasLook` goes by the badge for the card ALPHA, whatever the switch says.
+ 
+ **On Roblox** every earned one with an id is offered four seconds after a join, at every
+ round's end and as it is earned, one after the other with 1.5 seconds in between. What
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/docs/BACKLOG.md /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/docs/BACKLOG.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/docs/BACKLOG.md	2026-12-29 10:17:05.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/docs/BACKLOG.md	2026-12-29 10:25:28.469562931 +0000
+@@ -34,6 +34,9 @@
+ 
+ - [ ] Read LOOKED LIKE CHEATING in WHAT PLAYERS SAY on some days, and the event `Noticed` on the Creator Hub. Nobody honest in
+       it: `WatchRules.Act = true`, and whoever flies, jumps across the map or runs far too fast is put back to where they stood.
++- [ ] Buy a pass in the published game with an account that has not got it and with `GateRules.Pass.Ask = { 240, 720 }`, stay a
++      quarter of an hour, and look at that name in WHO IS HERE. Nothing there: the two numbers can stay. A PASS ROBLOX DID NOT
++      CONFIRM there: leave the list empty, because then Roblox goes on saying no about people who have paid.
+ - [ ] Read the onboarding funnel (`docs/FIRST_STEPS.md`): on which step do new players stop?
+ - [ ] The owner enters `docs/QUICK_WORDS.md` in Creator Hub, and answers the content questions with `docs/CONTENT_QUESTIONS.md`.
+       Before that they look through the zombies and the four maps for painted blood, open wounds, alcohol, casinos and symbols.
+@@ -140,29 +143,40 @@
+ 
+ ## Gore
+ 
+-### 8. Throwables and rockets do not stand still in a pause
++### 8. What is in the air still lands in a pause
+ 
+-A pipe bomb that was thrown before P is pressed goes off among a horde that stands still (`ProjectileService`, whose fuses
+-run on `os.clock`).
++A rocket, a bottle or a pipe bomb that is flying comes down though the horde stands still. Since alpha 80d a pipe bomb on the
++ground keeps its fuse, and fires and puddles burn no further. Abilities go on cooling down in a pause, on purpose
++(`PauseService` says why).
+ 
+ ### 9. The Classic Tools and an empty magazine
+ 
+-Their own scripts fire whether our magazine is empty or not. It is noted when it shows (`NativeToolService`). To close it, the
+-owner's Tool scripts would have to ask the server's count.
+-
+-### 10. A jump after a rest gets past the watch
+-
+-Whoever stands still for some seconds, sends nothing, and is then where they could have walked to in that time is believed: it
+-could have been a line that hung (`Security/MoveWatch`, WHAT GETS AWAY). An empty message from the client once a second would
+-tell the two apart, and a cheat who knows of it stays silent. Not built.
++Their own scripts fire whether our magazine is empty or not. An honest client does not ask them to, and since alpha 80d Roblox's
++own tap and R2 are shut as well while there is nothing in it (`WeaponController.guardNativeTool`). A changed client still can. It
++is noted when it shows (`NativeToolService`). To close it, the owner's Tool scripts would have to ask the server's count.
++
++### 10. What gets past the watch
++
++Some things do, on purpose: it is worse to pull an honest player around than to miss a cheater (`Security/MoveWatch`, WHAT GETS
++AWAY). An empty message from the client once a second would tell a line that hung from a jump, and could say what touched the
++body. Not built.
++
++`WatchRules` and `GateRules` are on the server only, but this repository is public, and whoever reads them knows how much is just
++little enough. They could come out of a ModuleScript in the place's ServerStorage that is not in the repository, or the
++repository could be made private. The owner decides.
+ 
+ ### 11. A first round alone still votes for the map
+ 
+ Twenty seconds of it for somebody who presses nothing, about four maps they have never seen. It could have a shorter clock, like
+ the three others in `GameModeConfig.FirstRound`, or no vote at all. Left as it is: it is a choice. And the funnel cannot say
+-"lost without a kill": Roblox fills in the step.
++"lost without a kill": Roblox fills in the step. SHOP at TONIGHT'S JOB is a page on which somebody new can buy nothing yet.
++
++### 12. No pause while a stranger stands in the menu
++
++Whoever plays alone can pause, and alone means that nobody else is on that server, not even in the menu. It could mean "nobody else in
++the round"; then somebody who presses PLAY would have to end the pause. As in 80c. The owner decides.
+ 
+-### 12. Small things about data and names
++### 13. Small things about data and names
+ 
+ `FL_Bans_v1` holds UserIds. If Roblox ever asks for somebody's data to be deleted their entry has to go out of it: LET BACK IN
+ does that, and lifts the ban. REMOVE holds for one server; with only one running, Roblox sends them back to that one, and they stay
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/docs/FAIR_PLAY.md /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/docs/FAIR_PLAY.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/docs/FAIR_PLAY.md	2026-12-29 10:17:05.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/docs/FAIR_PLAY.md	2026-12-29 10:26:25.021530056 +0000
+@@ -10,19 +10,22 @@
+ |---|---|---|
+ | TOO FAST | farther than their legs could take them, for seconds on end | a very bad connection, once |
+ | FLEW | in the air for more than two seconds and not coming down | |
++| WAS THROWN ACROSS THE MAP | something hit them so hard that they flew far | **A cheater can do this to somebody else.** Never ban for this one |
+ | JUMPED ACROSS THE MAP | in another place from one moment to the next | a very bad connection, once |
+ | THROUGH A WALL | on the other side of something nobody walks through | a map part that was not there yet |
+ | SHOT TOO FAST | more shots than the gun has in it | |
+ | HITS THAT CANNOT BE | shots from a place where they never were | a very bad connection |
+ | USED THINGS FROM TOO FAR | doors, crates and people from across the room, again and again | a very bad connection |
+ | FAR TOO MANY MESSAGES | more than a hundred a second, for ten seconds | none |
+-| A PASS ROBLOX DID NOT CONFIRM | their game said they bought one, and Roblox says no, twice | **Roblox can be late.** Look at your sales page. Never ban for this one |
++| A PASS ROBLOX DID NOT CONFIRM | their game said they bought one, and Roblox says no | **Switched off for now.** Roblox can say no about people who have really paid. One real purchase shows whether it can be used (`docs/BACKLOG.md`, "After a week of alpha 80d") |
+ 
+-`TOO FAST ×3, UP TO 2.4 TIMES` is three times, and at the worst 2.4 times as fast as possible.
++`TOO FAST ×3, UP TO 2.4 TIMES` is three times, and at the worst 2.4 times as fast as possible. FLEW counts on every two seconds for as long as it lasts, so
++`FLEW ×18` can be one single flight.
+ 
+ ## Where you read it
+ 
+-- **WHO IS HERE** (TAB, or the round button at the top): beside each name, while they are in your server. Only you see it.
++- **WHO IS HERE** (TAB, or the round button at the top): beside each name, while they are in your server. Only you see it. Whoever leaves and comes back within half an
++  hour still has their line.
+ - **REMOVED AND BANNED**, at the head of that list: the same for whoever left in the last half hour.
+ - **SETTINGS, WHAT PLAYERS SAY**, at the foot of the count: how many people that day, in all servers together. No names, because none are kept.
+ 
+@@ -46,11 +49,13 @@
+ | For how long | until the server closes | 1 DAY, 7 DAYS or FOR GOOD |
+ | Other accounts of the same person | can come in | for a day or a week they can (brothers and sisters share an iPad), for good they cannot |
+ | What they read | "You were removed from this server. You can keep playing on another one." | "The owner of Fading Light has paused your visits for one day. You can play again after that." |
+-| Works | everywhere | only in the published game, and only with **Players > BanningEnabled** ticked in Studio (`docs/CREATOR_HUB.md`) |
++| Works | everywhere | only in the published game, with **Players > BanningEnabled** ticked in Studio. It is, unless somebody has switched it off (`docs/CREATOR_HUB.md`) |
+ 
+ Each asks twice, with the name in the question. A mistake is taken back on REMOVED AND BANNED with LET BACK IN. For somebody who is not here any more, type the name with the @ there.
+ 
+-Whoever you remove loses nothing they have earned: for the game it is the same as if they had closed it.
++Whoever you remove loses nothing they have earned: for the game it is the same as if they had closed it. Trying to come back in shows nothing to the others.
++
++**Never try FOR GOOD on an account of your own, or of somebody who plays on your devices.** It also keeps out the other accounts Roblox takes for the same person.
+ 
+ ## After a week
+ 
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/docs/PLAYTEST_ALPHA_80D.md /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/docs/PLAYTEST_ALPHA_80D.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/docs/PLAYTEST_ALPHA_80D.md	2026-12-29 10:17:05.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/docs/PLAYTEST_ALPHA_80D.md	2026-12-29 10:26:17.249507800 +0000
+@@ -8,13 +8,14 @@
+ A line like `Watch` is typed in Studio, in the **server's** command bar (Test tab, **Current: Server**), as
+ `workspace:SetAttribute("FL_DebugTest", "Watch")`. Nothing typed like that works in the published game.
+ 
+-An evening with friends has a list of its own, fifteen checks for real phones: `docs/TEST_EVENING.md`.
++An evening with friends has a list of its own, eighteen checks for real phones: `docs/TEST_EVENING.md`.
+ 
+ ## 0. Before you start
+ 
+ - [ ] `git pull`, `rojo serve`, **Connect**, Play: the client's line says that all controllers are loaded (the two numbers are the same), and no line in the Output is red.
+ - [ ] Nothing has to be imported this time.
+-- [ ] For BAN one switch in Studio, once: click **Players** in the Explorer, tick **BanningEnabled** in the Properties. Without it REMOVE works and BAN does not.
++- [ ] For BAN one look in Studio, once: click **Players** in the Explorer. **BanningEnabled** in the Properties has to be ticked, and most likely is. Without it REMOVE
++      works and BAN does not.
+ - [ ] After you publish: restart **all** servers (Creator Dashboard > the game > Configurations > Server management > Restart Servers). Servers of 80c and 80d write on the
+       same page of WHAT PLAYERS SAY, and the old ones leave the new line out.
+ 
+@@ -29,7 +30,8 @@
+ | **REMOVE and BAN** | WHO IS HERE, a name, only for the owner | each asks twice |
+ | **REMOVED AND BANNED** | the head of WHO IS HERE, only for the owner | who has just left, who is banned, LET BACK IN |
+ | **LOOKED LIKE CHEATING** | SETTINGS, WHAT PLAYERS SAY, at the foot of the count | how many people did what nobody can. It only counts: nobody is moved, stopped or thrown out |
+-| **A pause is a pause** | playing alone | turrets stand still in it as well, and nothing can be done from behind the menu |
++| **A pause is a pause** | playing alone | everything keeps its time in it: a turret, a shield, a fire, a pipe bomb, the health of pills. A Jockey no longer drags you on behind the menu, and nothing can be done from there |
++| **Somebody is here now** | playing alone, paused, and somebody else's game loads | the pause ends, as before. Now you hear it, and under RESUME it says so in red |
+ 
+ ## 2. Alone in Studio (15 minutes)
+ 
+@@ -53,6 +55,16 @@
+ 
+ - [ ] Classic alone, a turret up, P. The horde and the turret stand still. RESUME: both go on, and your first shot fires.
+ - [ ] P with the trigger held. The pause stays for as long as you want: wait a minute with the button still down.
++- [ ] The same turret, P, wait two minutes, RESUME: it is still there and shoots for the rest of its time.
++- [ ] `Special:Jockey`, and as it rides you, P: you stand where you are. RESUME: the ride goes on.
++- [ ] Hurt yourself, take pills, P, wait two minutes, RESUME: the health is what it was.
++
++**The four classic weapons** (BRICKBATTLER'S PACK)
++
++- [ ] Each of the four fires with the left button as ever, and every press is one shot. This is the most important line here: something about them has changed.
++- [ ] Slingshot: click as fast as you can for a minute, and reload whenever it is empty. Then `Watch`: nothing noted.
++- [ ] With a controller: the Slingshot in your hand, View for the list, then the right trigger. Nothing flies.
++- [ ] On the emulator's iPhone: FIRE shoots. With an empty magazine a tap beside the buttons does not.
+ 
+ **The wheel**
+ 
+@@ -72,6 +84,7 @@
+ 
+ - [ ] PLAY NOW, then nothing at all. The vote for the map, the film with the large SKIP, TONIGHT'S JOB with STARTS IN 25, wave 1 eight seconds after it. Write down when the first zombie came.
+ - [ ] The same with another new account, and SKIP as soon as it is there: the film is gone at once.
++- [ ] With the sound off, SKIP, then do nothing: WALK stands on the left before WAVE 1, and BEHIND, LEFT, RIGHT or AHEAD at the foot before the first zombie is near.
+ - [ ] A friend joins while TONIGHT'S JOB is up: the number jumps up by 20.
+ - [ ] No strip at the top of the menu before the first round. After it, it is there.
+ 
+@@ -81,11 +94,14 @@
+ - [ ] Hold PING again at once: the lines are dim, and it says NEXT LINE IN 9 SECONDS. Keep holding: it lights up by itself, and letting go says the line. A tap on PING marks as quickly as ever meanwhile.
+ - [ ] Each of the eight lines once. None may say ROBLOX DOES NOT ALLOW THIS LINE.
+ - [ ] Ask your friend first. TAB, their name, REMOVE, SURE?: they see Roblox's window with "You were removed from this server". Your round goes on.
++- [ ] They press Join on your profile three times: Roblox's window each time, and nobody in the round reads anything about it.
+ - [ ] REMOVED AND BANNED, their name, LET BACK IN, SURE?: they can come back.
+ - [ ] BAN, 1 DAY, SURE?: they are out, with Roblox's own window, and can join no server. LET BACK IN: they can play again.
+ - [ ] Your friend opens WHO IS HERE: no REMOVE, no BAN, no REMOVED AND BANNED.
+ - [ ] INVITE, LEAVE, INVITE and so on: the fifth within two minutes says YOU HAVE ASKED THEM A LOT. GIVE THEM A MINUTE.
+-- [ ] Your friend plays on a phone, runs, switches to airplane mode for three seconds and back, five times. The next day WHAT PLAYERS SAY, at the foot of the count: NOBODY, OF … WHO PLAYED.
++- [ ] Your friend plays on a phone, runs, switches to airplane mode for three seconds and back, five times. Then they jump and put the game into the background for a
++      minute. TAB: no line beside their name. The next day WHAT PLAYERS SAY, at the foot of the count: NOBODY, OF … WHO PLAYED.
++- [ ] A slow gun and a pistol by turns, one shot each, for a minute: no line beside that name either.
+ 
+ ## 5. On phones and tablets (iPad 9, iPad 10, an iPhone, 10 minutes)
+ 
+@@ -98,6 +114,7 @@
+ 
+ - [ ] Analytics > Funnel > Onboarding: nine bars, from *Came in* to *Second round over*. How to read them: `docs/FIRST_STEPS.md`.
+ - [ ] Analytics > Custom events: `RoundEnd`, which can be split by mode, map and difficulty, and `Noticed`.
++- [ ] When somebody buys a pass in the game: `docs/BACKLOG.md`, "After a week of alpha 80d", says what can be found out with it.
+ 
+ Everything else that only you can press is in `docs/CREATOR_HUB.md`, one thing at a time.
+ 
+@@ -106,7 +123,8 @@
+ | What is wrong | What to do |
+ |---|---|
+ | an honest player stands in LOOKED LIKE CHEATING, or beside their name in WHO IS HERE | nothing happens to them. Do not ban for it, and send the line. `WatchRules.Enabled = false` in `src/server/Security/WatchRules.lua` switches the watch off |
+-| a pause ends by itself | `Paused.Refuse = false` in `src/server/Security/GateRules.lua` |
++| a pause ends by itself, and nobody has joined | `Paused.Refuse = false` in `src/server/Security/GateRules.lua` |
++| a classic weapon does not fire any more | take the line `guardNativeTool(definition)` out of `src/client/Weapon/WeaponController.lua`, and send word |
+ | BAN says ROBLOX TOOK NO BAN | chapter 0, **BanningEnabled**. The person is out of the server all the same. Send the yellow line `[BouncerService]` out of the console (F9, Server) |
+ | the strip in the menu is in the way | `BetaConfig.LastCall = false` |
+ | the big SKIP is in the way | `IntroConfig.FirstRound = "Film"` |
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/src/client/Weapon/WeaponController.lua /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/src/client/Weapon/WeaponController.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/src/client/Weapon/WeaponController.lua	2026-12-29 10:17:05.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/src/client/Weapon/WeaponController.lua	2026-12-29 10:20:40.837613975 +0000
+@@ -1553,6 +1553,24 @@
+ 	return true
+ end
+ 
++--[[ Roblox sets off the Tool in the hand by itself as well: with a tap on the world, and with R2 whenever a page is up
++     and our own binding of it is off. It does not ask whether there is a round in it either. So for as long as this
++     game would not let it fire, only Tool:Activate() may, and that is what ManualActivationOnly says. ]]
++local function guardNativeTool(definition: any)
++	local tool = equippedTool()
++	if not tool then
++		return
++	end
++	local input = Registry.find("InputController")
++	local shut = (input ~= nil and not input:hears(input.Action.Fire))
++		or isWalrus()
++		or not canAct()
++		or (definition.magSize > 0 and (state.reload ~= nil or state.ammo <= 0))
++	if tool.ManualActivationOnly ~= shut then
++		tool.ManualActivationOnly = shut
++	end
++end
++
+ -- `pressed`: a finger has just gone down, and this is not a held trigger or a charge asking again.
+ local function fireOnce(pressed: boolean?)
+ 	--[[ First, above everything. This sat below the consumable branch, which
+@@ -2366,6 +2384,10 @@
+ 		local now = os.clock()
+ 		local definition = state.definition
+ 
++		if definition and definition.nativeTool then
++			guardNativeTool(definition)
++		end
++
+ 		--[[ The pogo cap, here because THIS machine owns the character's physics.
+ 		     The pack's slingshot and rocket launch through their own scripts,
+ 		     which have no cap, and a server-side clamp is overwritten by the
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/tests/rig/README.md /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/tests/rig/README.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/tests/rig/README.md	2026-12-29 10:17:05.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/tests/rig/README.md	2026-12-29 10:25:50.361574109 +0000
+@@ -240,11 +240,33 @@
+ | `stairs_clock` | the gate, the prep and the first quiet of a first round, alone, with somebody, with somebody who comes, paused, and switched off (`case=`) |
+ | `stairs_film` | who has the film with each of the three words of IntroConfig.FirstRound (`case=`) |
+ | `beta_day` | the whole server on the days round the one Beta goes out (BetaConfig.Out): who has ALPHA SURVIVOR and the card ALPHA, who is told, who gets Roblox's, and that nobody new does |
++| `honest_moves` | conveyors, a body moved while its line is dead, a phone put away in a jump, the edge of the ground, a map that is late, dead lines of 6 to 12 s, a crowd, tall and tiny bodies: nobody is noticed (`only=`) |
++| `honest_dice` | an honest machine worked out by itself on lines of the dice, thrown about by the server meanwhile (`sets=` `seed=`) |
++| `honest_hands` | quick honest hands: guns by turns, the Classic Tools, ten seconds of a trigger in one go, a blade and a shove (`only=swap/sling/hang/late/blade`, `all=true` for every pair) |
++| `honest_cost` | what the watch costs with eight players and sixty Commons, and that it moves nobody with Act off |
++| `cheater_watch` | ways past Security/MoveWatch for somebody who has read it, ways to have it write somebody else down, and the honest things that look like either (`part=self`, `others`, `honest`, `lines` with `seed=` and `sets=`) |
++| `cheater_book` | the owner's pages against somebody who wants them wrong: out and in again, twenty times in a day, and `joins=200` strangers who send everything there is |
++| `pause_things` | what somebody alone has as they pause is what they have after it: pills, a bomb, a fire, a turret, a shield, a strike, the cold, a walrus (`only=`); and a stray press now and then does not end a pause |
++| `pause_held` | a pause while a Hunter, a Jockey, a Charger, a Tongue or a Tank has them or is coming |
++| `company_table` | every state a survivor can be in, against every way out of a round (closing the game, REMOVE, BAN, a slow BAN, LEAVE MATCH, that twice, by the server, and with the game closed in the same moment): what the others are left with, and whether the next round comes (a handful; `only=whole` for all, a quarter of an hour; `ways=`) |
++| `company_lobby` | the same before there is a round: parties, the search, both votes, the map loading |
++| `company_acts` | the owner's buttons at the owner's worst moments, a Roblox that never answers, and whoever was removed knocking at the door |
++| `company_words` | eight people on the message wheel, and a filter that is slow or silent |
++| `company_evening` | the two evenings of the dice with REMOVE and BAN in the place of leaving (`which=evening` or `chaos`) |
++| `company_round` | a whole round by eight bots with the watch allowed to act, a REMOVE, a BAN and a LEAVE MATCH in it (`mode=`, `map=`, `help=1`) |
++| `newcomer_friend` | a friend who joins somebody's first round at another second each time (19 of them, Campaign and Classic): the gate, the prep, the steps (`case=`, `friend=0`) |
++| `newcomer_ways` | what strangers do instead: leave in the film, close the app, press three times, leave in wave 1 and come back (`case=`) |
++| `saves_requests` | how often eight players and a round of Classic ask the stores, by store and kind of key (runs on an older tree as well) |
++| `truth_pass` | somebody who has paid for a pass stands in no book, though Roblox goes on saying no until they come back |
+ 
+ `tests/rig/worlds/beta_worlds.py` does the same with profiles that seven old builds have written, and says at its top how it is called.
++`saves_evenings.py` beside it makes up evenings round that day on servers of every build at once, with a store that fails, by seed
++(`seeds=1-20`, `day=no`, `same=yes`, `trace=1`): who has ALPHA SURVIVOR, nothing lost, nothing twice. `saves_pages.py`: the page of the day of
++what players say, written by 80c and this build at once, and the list of bans by two owners.
+ What the engine learned for them: `Players:BanAsync` and `UnbanAsync` with what they refuse, `client.kicked`, other accounts of one
+ person (`others = { userId }` at a join), `X.banDelay`, `X.banDown`, `X.bans`; `S.E.charts`, what went to AnalyticsService; and
+-`S.G.core.E.patch = function(path, source) return newSource or nil end` before `S.restart()`, for another word in a config that is
++`X.passMemory` (false: Roblox does not remember its
++first no about a pass for the length of a visit); `S.G.core.E.patch = function(path, source) return newSource or nil end` before `S.restart()`, for another word in a config that is
+ frozen.
+ 
+ Those that end in `_off` want a copy of the project in which the part is switched off in its config.
+@@ -472,6 +494,19 @@
+ | `stairs_whose` | (alpha 80d, boot=0) who has the large one |
+ | `beta_menu` | (alpha 80d) the strip at the top of the menu about Beta (UI/LastCall): its words on every day, that it lies on nothing, a press unfolds it, what it gives way to, who does not see it |
+ | `beta_off` | (alpha 80d) the menu and INVENTORY without it: BetaConfig.LastCall off, or Beta out with `beta=1` (boot=0) |
++| `pause_live` | (alpha 80d, boot=0) a pause in the middle of everything, real client and real server, with the finger, key or stick still down (`only=`, `hold=`, `ping=`) |
++| `pause_guest` | (alpha 80d, boot=0) a pause that somebody else's game ends, and how whoever paused hears of it (`settings=1`: out of SETTINGS) |
++| `tool_shut` | (alpha 80d) a Classic Tool that Roblox may not set off by itself: empty, in a reload, behind a page, on the floor |
++| `honest_count` | (alpha 80d, pc1080, boot=0) what the real client sends in a fight, counted on the real server |
++| `cheater_page` | (alpha 80d) WHAT PLAYERS SAY with every kind of thing that can be noticed |
++| `screens_strip` | (alpha 80d) the strip about Beta beside everything else the menu has up: rich, long names, a party, a countdown, QUICK MATCH's last word, a controller on glass, under each page, turned |
++| `screens_crowd` | (alpha 80d) an evening of everything that can come up on the menu by itself, in any order (`seed= steps=`): nothing lies on the strip nor it on anything |
++| `screens_owner` | (alpha 80d, boot=0) WHO IS HERE with thirty long names, keys typed on REMOVED AND BANNED and after it, the round that begins and ends, the owner who dies |
++| `screens_ring` | (alpha 80d, pcpad, boot=0) the owner's buttons and page with a controller alone: everything can be reached, the ring is never on nothing |
++| `screens_often` | (alpha 80d) the fifth invitation: why it was not sent can be read |
++| `company_live` | (alpha 80d, boot=0; `open=wheel`, `pause`, `list`) what somebody said goes with them; NOT SENT after three seconds; put out by the server and in the menu |
++| `newcomer_evening` | (alpha 80d, boot=0) every word that comes onto the glass with its second, real client and real server; `skip= skips= map= ready= shop= mode= friend= invite= rounds= until=fight every=5`; fails when WALK or the howl's words come too late |
++| `truth_locale` | (alpha 80d, boot=0) the day on REMOVED AND BANNED in a language that has no dates |
+ | `street_ends` | what the plate on THE STREET says about the end of the season, from eight days to the last minute, and that it names the last day on the player's own calendar (put TZ=America/Chicago in front of the command) |
+ 
+ What came with alpha 80a:
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/tests/rig/client/world.luau /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/tests/rig/client/world.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/tests/rig/client/world.luau	2026-12-29 10:17:05.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/tests/rig/client/world.luau	2026-12-29 10:24:09.255490122 +0000
+@@ -466,6 +466,19 @@
+ 			end,
+ 		},
+ 	})
++	-- A Tool does something only in a hand. What its own scripts make of it is theirs.
++	A.define("Tool", {
++		Activate = function(self)
++			if self._p.Parent and I.findChild(self._p.Parent, "Humanoid") then
++				I.raise(self, "Activated")
++			end
++		end,
++		Deactivate = function(self)
++			if self._p.Parent and I.findChild(self._p.Parent, "Humanoid") then
++				I.raise(self, "Deactivated")
++			end
++		end,
++	})
+ 	-- name, size, middle, the part it hangs on
+ 	local R15 = {
+ 		{ "HumanoidRootPart", Vector3.new(2, 2, 1), Vector3.new(0, 0, 0) },
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/tests/rig/scenes/tool_shut.luau /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/tests/rig/scenes/tool_shut.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/tests/rig/scenes/tool_shut.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/tests/rig/scenes/tool_shut.luau	2026-12-29 10:23:33.426111254 +0000
+@@ -0,0 +1,101 @@
++--[[
++	tool_shut — a Tool of Roblox's own in the hand (the four of BRICKBATTLER'S PACK). Roblox sets such a Tool off by itself
++	too: with a tap on the world, and with R2 whenever nothing else has the button. It may, as long as a press of FIRE
++	would have done the same; with an empty magazine, in a reload, behind the pause list or any page, and on the floor only
++	WeaponController's own Tool:Activate() can. The sword has no magazine and is never empty.
++]]
++
++round({ secondary = "ClassicSlingshot", melee = "ClassicSword", slot = "Secondary", mates = 0 })
++Registry = require(moduleAt("shared/Util/Registry"))
++local LA = require(moduleAt("shared/Net/Attributes")).Loadout
++local PA = require(moduleAt("shared/Net/Attributes")).Player
++local Weapons = require(moduleAt("shared/Config/WeaponConfig"))
++local Input = Registry.find("InputController")
++
++local tool: any
++local fired = 0
++local function hold(id: string)
++	if tool then
++		tool:Destroy()
++	end
++	tool = newInstance("Tool", Weapons.get(id).modelName, nil)
++	newInstance("Part", "Handle", tool)
++	tool.Parent = me.Character
++	fired = 0
++	tool.Activated:Connect(function()
++		fired += 1
++	end)
++	run(0.5)
++end
++local function is(shut: boolean, when: string)
++	run(0.3)
++	expect(
++		tool.ManualActivationOnly == shut,
++		"%s: Roblox %s set it off by itself",
++		when,
++		if shut then "may not" else "may"
++	)
++end
++local function press()
++	Input:raise(Input.Action.Fire, true)
++	run(0.1)
++	Input:raise(Input.Action.Fire, false)
++	run(0.4)
++end
++
++hold("ClassicSlingshot")
++is(false, "loaded")
++press()
++expect(fired == 1, "FIRE sets it off once (%d)", fired)
++
++me:SetAttribute(LA.SecondaryAmmo, 0)
++run(1.5)
++is(true, "empty")
++fired = 0
++press()
++expect(fired == 0, "FIRE does nothing with an empty one (%d)", fired)
++me:SetAttribute(LA.SecondaryAmmo, 8)
++me:SetAttribute(LA.IsReloading, false)
++run(3)
++is(false, "loaded again")
++
++local pause = Registry.find("PauseController")
++pause:open()
++is(true, "behind the pause list")
++pause:close()
++run(1)
++is(false, "after RESUME")
++
++local people = Registry.find("PlayerListController")
++if people then
++	people:toggle()
++	is(not Input:isEnabled(), "over WHO IS HERE, by what the controls say")
++	people:toggle()
++	run(1)
++	is(false, "after WHO IS HERE")
++end
++
++Input:setMuted({ Input.Action.Fire })
++is(true, "while the trigger is refused (REQUISITIONS)")
++Input:setMuted(nil)
++is(false, "when it is not any more")
++
++me:SetAttribute(PA.State, "Incapacitated")
++is(true, "on the floor")
++me:SetAttribute(PA.State, "Healthy")
++is(false, "on their feet again")
++
++-- The sword: its count of rounds is 0, always.
++me:SetAttribute(LA.ActiveSlot, "Melee")
++run(1)
++hold("ClassicSword")
++run(0.5)
++is(false, "a sword")
++press()
++expect(fired == 1, "and it swings (%d)", fired)
++
++-- Any other gun: nothing of this is looked at.
++tool:Destroy()
++me:SetAttribute(LA.ActiveSlot, "Primary")
++run(1)
++press()
