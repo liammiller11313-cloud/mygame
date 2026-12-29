@@ -1,0 +1,2759 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/BouncerButtons.lua /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/client/UI/BouncerButtons.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/BouncerButtons.lua	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/client/UI/BouncerButtons.lua	2026-12-29 06:39:51.119755148 +0000
+@@ -0,0 +1,410 @@
++--!nonstrict
++--[[
++	BouncerButtons — REMOVE and BAN under a name, in WHO IS HERE (UI/PlayerListController) and on REMOVED AND BANNED
++	(UI/BouncerPage). One strip of buttons for one person; only an owner's screen ever makes one, and the server listens
++	to nobody else (Security/BouncerService).
++
++	── EACH ASKS TWICE, IN ITS OWN PLACE ───────────────────────────────────────
++	REMOVE becomes SURE? with the name in it and a NO beside it. BAN asks for how long first and then SURE?. LET BACK IN
++	asks once. The strip never changes its height for it, so nothing on the page moves while a question is up.
++
++	── A PRESS NEVER LANDS ON THE WRONG THING ──────────────────────────────────
++	Whom a question is about is written down as it is asked, and that is who is sent, whatever the page has done
++	meanwhile. What has just appeared under a finger takes no press for BouncerConfig.Settle, and is drawn dim until
++	it does: a thumb that taps twice would answer a question nobody has read. Without an answer the buttons are back
++	after a few seconds. NO is always the last one at the right, and it is where a controller stands when a question
++	comes up.
++]]
++
++local GuiService = game:GetService("GuiService")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local AudioConfig = require(Shared.Config.AudioConfig)
++local BouncerConfig = require(Shared.Config.BouncerConfig)
++local Remotes = require(Shared.Net.Remotes)
++local UITheme = require(Shared.Config.UITheme)
++
++local GamepadFocus = require(script.Parent.GamepadFocus)
++local TouchLayout = require(script.Parent.TouchLayout)
++local UiSound = require(script.Parent.UiSound)
++local Widgets = require(script.Parent.Widgets)
++
++local COLOR = UITheme.Color
++local FONT = UITheme.Font
++local PANEL = UITheme.Panel
++local SHAPE = UITheme.Shape
++local TEXT = UITheme.TextSize
++
++local GAP = UITheme.Layout.ElementGap
++-- The most there are at once: three spans and NO.
++local MOST = 4
++-- How see-through a word is that takes no press yet.
++local DIM = 0.6
++-- Longer than the server and Roblox need together. Then it is said that nothing came.
++local NO_ANSWER = 20
++
++export type Person = { id: number, name: string, display: string }
++-- What can be done with them.
++export type Can = { remove: boolean?, ban: boolean?, back: boolean? }
++
++type Offer = {
++	-- The longest that has room is what stands on it.
++	words: { string },
++	look: "plain" | "ban" | "sure" | "no",
++	-- Its share of the strip.
++	share: number,
++	press: () -> (),
++}
++
++local BouncerButtons = {}
++BouncerButtons.__index = BouncerButtons
++
++-- Everything that waits for an answer, by whom it is about.
++local waiting: { [number]: any } = {}
++local listening = false
++
++local LOOKS = {
++	plain = {
++		fill = COLOR.PanelRaised,
++		clear = PANEL.ActionFill,
++		edge = COLOR.BorderBright,
++		word = COLOR.TextPrimary,
++	},
++	ban = { fill = COLOR.Blood, clear = 0.1, edge = COLOR.Danger, word = COLOR.TextPrimary },
++	sure = { fill = COLOR.Danger, clear = 0, edge = COLOR.Danger, word = COLOR.TextPrimary },
++	no = {
++		fill = COLOR.PanelRaised,
++		clear = PANEL.ActionFill,
++		edge = COLOR.Border,
++		word = COLOR.TextSecondary,
++	},
++}
++
++-- As somebody is called in a question: the name on their card, and the one that is theirs alone where it is another.
++function BouncerButtons.called(person: Person): string
++	local display = string.upper(person.display)
++	return if string.lower(person.display) == string.lower(person.name)
++		then display
++		else string.format("%s (@%s)", display, string.upper(person.name))
++end
++
++local function listen()
++	if listening then
++		return
++	end
++	listening = true
++	-- For as long as the game runs, as the module itself: there are two screens with these on them.
++	Remotes.Event.BouncerNews.OnClientEvent:Connect(function(news: any)
++		if typeof(news) ~= "table" or news.kind ~= "Done" then
++			return
++		end
++		local strip = waiting[news.id]
++		if strip then
++			waiting[news.id] = nil
++			strip:_answered(news.ok == true, tostring(news.line or ""), news.what)
++		end
++	end)
++end
++
++--[[ `onDone(ok, line, what)` is called when an answer has come, and `onAsk(asking)` as a question comes up or goes. ]]
++function BouncerButtons.new(
++	parent: Instance,
++	onDone: (ok: boolean, line: string, what: string?) -> (),
++	onAsk: ((asking: boolean) -> ())?
++): any
++	listen()
++	local self = setmetatable({}, BouncerButtons)
++	self.frame = Widgets.frame(parent, "Bouncer", COLOR.Panel, 1)
++	self.onDone = onDone
++	self.onAsk = onAsk
++	self.person = nil :: Person?
++	self.can = {} :: Can
++	-- "Rest", "Remove", "Span", "Ban", "Back" or "Sent"; whom it is about; how long a ban; which question it is.
++	self.step = "Rest"
++	self.about = nil :: Person?
++	self.span = nil :: any
++	self.turn = 0
++	self.readyAt = 0
++	self.wide = 0
++	self.tall = 0
++	self.offers = {} :: { Offer }
++	self.gone = false
++	self.buttons = {}
++	for index = 1, MOST do
++		local button = Widgets.button(self.frame, "Bounce" .. index)
++		local edge = Widgets.edge(button, SHAPE.Row)
++		local word = Widgets.label(button, "Label", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
++		word.Position = UDim2.fromOffset(6, 0)
++		word.Size = UDim2.new(1, -12, 1, 0)
++		word.TextXAlignment = Enum.TextXAlignment.Center
++		button.Visible = false
++		button.Activated:Connect(function()
++			local offer = self.offers[index]
++			if offer and os.clock() >= self.readyAt then
++				offer.press()
++			end
++		end)
++		self.buttons[index] = { button = button, edge = edge, word = word }
++	end
++	-- What stands there while the server and Roblox are asked.
++	self.saying = Widgets.label(self.frame, "Saying", FONT.Heading, TEXT.Body, COLOR.TextSecondary)
++	self.saying.Size = UDim2.fromScale(1, 1)
++	self.saying.TextXAlignment = Enum.TextXAlignment.Center
++	self.saying.Text = "ONE MOMENT"
++	self.saying.Visible = false
++	return self
++end
++
++-- ── what there is to press ──────────────────────────────────────────────────
++
++function BouncerButtons:_offers(): { Offer }
++	local list: { Offer } = {}
++	local about = self.about
++	local function no()
++		table.insert(list, {
++			words = { "NO" },
++			look = "no",
++			share = if self.step == "Span" then 1 else 0.6,
++			press = function()
++				UiSound.play(AudioConfig.UI.MenuBack)
++				self:_go("Rest")
++			end,
++		})
++	end
++	-- SURE? with the name in it: with both names, with the one on the card, and where not even that has room without.
++	local function asked(what: string, bare: string?): { string }
++		return {
++			"SURE? " .. string.format(what, BouncerButtons.called(about)),
++			"SURE? " .. string.format(what, string.upper(about.display)),
++			if bare then "SURE? " .. bare else "SURE?",
++			"SURE?",
++		}
++	end
++	if self.step == "Rest" then
++		if self.can.remove then
++			table.insert(list, {
++				words = { "REMOVE FROM THIS SERVER", "REMOVE" },
++				look = "plain",
++				share = 1,
++				press = function()
++					self:_ask("Remove")
++				end,
++			})
++		end
++		if self.can.back then
++			table.insert(list, {
++				words = { "LET BACK IN" },
++				look = "plain",
++				share = 1,
++				press = function()
++					self:_ask("Back")
++				end,
++			})
++		end
++		if self.can.ban then
++			table.insert(list, {
++				words = { "BAN" },
++				look = "ban",
++				share = 1,
++				press = function()
++					self:_ask("Span")
++				end,
++			})
++		end
++	elseif self.step == "Remove" then
++		table.insert(list, {
++			words = asked("REMOVE %s"),
++			look = "sure",
++			share = 2,
++			press = function()
++				self:_send({ what = "Remove", id = about.id })
++			end,
++		})
++		no()
++	elseif self.step == "Back" then
++		table.insert(list, {
++			words = asked("LET %s BACK IN"),
++			look = "plain",
++			share = 2,
++			press = function()
++				self:_send({ what = "Back", id = about.id })
++			end,
++		})
++		no()
++	elseif self.step == "Span" then
++		for _, span in BouncerConfig.Spans do
++			table.insert(list, {
++				words = { span.word },
++				look = "ban",
++				share = 1,
++				press = function()
++					self.span = span
++					self:_ask("Ban")
++				end,
++			})
++		end
++		no()
++	elseif self.step == "Ban" then
++		table.insert(list, {
++			words = asked("BAN %s " .. self.span.long, "BAN " .. self.span.long),
++			look = "sure",
++			share = 2,
++			press = function()
++				self:_send({ what = "Ban", id = about.id, span = self.span.id })
++			end,
++		})
++		no()
++	end
++	return list
++end
++
++function BouncerButtons:_draw()
++	self.offers = if self.person then self:_offers() else {}
++	local ready = os.clock() >= self.readyAt
++	local whole = 0
++	for _, offer in self.offers do
++		whole += offer.share
++	end
++	local room = self.wide - GAP * math.max(#self.offers - 1, 0)
++	local x = 0
++	for index, piece in self.buttons do
++		local offer = self.offers[index]
++		piece.button.Visible = offer ~= nil
++		if offer then
++			local wide = room * offer.share / whole
++			local look = LOOKS[offer.look]
++			piece.button.Position = UDim2.fromOffset(math.floor(x + 0.5), 0)
++			piece.button.Size = UDim2.fromOffset(math.floor(wide + 0.5), self.tall)
++			piece.button.BackgroundColor3 = look.fill
++			piece.button.BackgroundTransparency = if ready then look.clear else math.max(look.clear, DIM)
++			piece.edge.Color = look.edge
++			-- One line: smaller first, and before it cannot be read the shorter words.
++			local text = offer.words[#offer.words]
++			for _, each in offer.words do
++				if TouchLayout.textWidth(each, TEXT.Small, FONT.Heading) <= wide - 14 then
++					text = each
++					break
++				end
++			end
++			piece.word.Text = text
++			piece.word.TextSize = TouchLayout.fitText(text, FONT.Heading, wide - 14, TEXT.Body, TEXT.Tiny)
++			piece.word.TextColor3 = look.word
++			piece.word.TextTransparency = if ready then 0 else DIM
++			x += wide + GAP
++		end
++	end
++	self.saying.Visible = self.step == "Sent"
++end
++
++-- To another question, or back to none. It goes back by itself after `BouncerConfig.SureFor`.
++function BouncerButtons:_go(step: string)
++	local before = self.step
++	self.step = step
++	self.turn += 1
++	local turn = self.turn
++	if step == "Rest" then
++		self.about, self.span = nil, nil
++	end
++	self.readyAt = os.clock() + BouncerConfig.Settle
++	local on = GuiService.SelectedObject
++	local stood = on ~= nil and on:IsDescendantOf(self.frame)
++	self:_draw()
++	if stood then
++		-- NO for a question, so that the same button pressed twice answers it with no.
++		local count = #self.offers
++		if count > 0 then
++			GamepadFocus.capture(self.buttons[if step == "Rest" then 1 else count].button)
++		end
++	end
++	task.delay(BouncerConfig.Settle, function()
++		if self.turn == turn and not self.gone then
++			self.readyAt = 0
++			self:_draw()
++		end
++	end)
++	if step ~= "Rest" and step ~= "Sent" then
++		task.delay(if step == "Span" then BouncerConfig.SpanFor else BouncerConfig.SureFor, function()
++			if self.turn == turn and not self.gone then
++				self:_go("Rest")
++			end
++		end)
++	end
++	if self.onAsk and (before == "Rest") ~= (step == "Rest") then
++		self.onAsk(step ~= "Rest")
++	end
++end
++
++function BouncerButtons:_ask(step: string)
++	-- Whom it is about is settled with the first press and stays, until the buttons are back.
++	self.about = self.about or self.person
++	UiSound.play(AudioConfig.UI.MenuConfirm)
++	self:_go(step)
++end
++
++function BouncerButtons:_send(act: any)
++	UiSound.play(AudioConfig.UI.MenuConfirm)
++	waiting[act.id] = self
++	Remotes.Event.BouncerAct:FireServer(act)
++	self:_go("Sent")
++	local turn = self.turn
++	task.delay(NO_ANSWER, function()
++		if waiting[act.id] == self and self.turn == turn then
++			waiting[act.id] = nil
++			self:_answered(false, "NO ANSWER CAME. TRY AGAIN.", act.what)
++		end
++	end)
++end
++
++function BouncerButtons:_answered(ok: boolean, line: string, what: string?)
++	-- (The page may be gone meanwhile, and the strip with it: the line is still worth reading where there is one.)
++	if not self.gone then
++		self:_go("Rest")
++	end
++	UiSound.play(if ok then AudioConfig.UI.MenuConfirm else AudioConfig.UI.MenuBack)
++	self.onDone(ok, line, what)
++end
++
++-- ── for the page it stands on ───────────────────────────────────────────────
++
++--[[ Whose strip it is and what can be done with them. While a question is up nothing changes under it. ]]
++function BouncerButtons:set(person: Person?, can: Can)
++	self.person, self.can = person, can
++	if self.step == "Rest" then
++		self:_draw()
++	end
++end
++
++function BouncerButtons:resize(wide: number, tall: number)
++	if self.wide ~= wide or self.tall ~= tall then
++		self.wide, self.tall = wide, tall
++		self.frame.Size = UDim2.fromOffset(wide, tall)
++		self:_draw()
++	end
++end
++
++-- Whether a question is up, or an answer on its way: then the page holds still.
++function BouncerButtons:asking(): boolean
++	return self.step ~= "Rest"
++end
++
++--[[ As a row opens under a finger: nothing on it takes a press for a moment, or two quick taps on a name would ask
++     about them. ]]
++function BouncerButtons:rest()
++	if self.step ~= "Sent" then
++		self:_go("Rest")
++	end
++end
++
++-- The first one, for a controller; nil when there is nothing to press.
++function BouncerButtons:first(): TextButton?
++	return if #self.offers > 0 then self.buttons[1].button else nil
++end
++
++function BouncerButtons:destroy()
++	self.gone = true
++	self.turn += 1
++	self.frame:Destroy()
++end
++
++return BouncerButtons
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/PlayerListController.lua /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/client/UI/PlayerListController.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/PlayerListController.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/client/UI/PlayerListController.lua	2026-12-29 06:39:51.635755179 +0000
+@@ -29,9 +29,16 @@
+ 	(PlayController:invite). On your own row the way to the cards. Nothing here can be used to bother somebody:
+ 	there is nothing that could be sent twice, and nothing that says a word to them.
+ 
++	── FOR AN OWNER OF THE GAME ────────────────────────────────────────────────
++	Two more buttons on an open row, REMOVE and BAN (UI/BouncerButtons), what the server has noticed about somebody under
++	their name, and at the head the way to REMOVED AND BANNED (UI/BouncerPage). Nobody else has any of it, and what
++	is drawn here protects nothing: Security/BouncerService asks for itself who somebody is. While a row is open on
++	an owner's screen no row moves at all: whoever comes is put at the end, and whoever goes keeps their place until the
++	row is shut, because a press must never land on the wrong person, and a cheater leaves before anybody can press.
++
+ 	── WHAT IT COSTS ───────────────────────────────────────────────────────────
+ 	Nothing while it is closed. A row listens to its player's attributes only while the list is up, there is no loop
+-	anywhere in here, and no remote: everything on it is replicated to everybody anyway. The rows are kept from one look
++	anywhere in here, and no remote but the owner's: everything on it is replicated to everybody anyway. The rows are kept from one look
+ 	to the next, because thirty cards made anew would be felt at every press of TAB.
+ ]]
+ 
+@@ -47,6 +54,7 @@
+ local Attributes = require(Shared.Net.Attributes)
+ local AudioConfig = require(Shared.Config.AudioConfig)
+ local BadgeConfig = require(Shared.Config.BadgeConfig)
++local BouncerConfig = require(Shared.Config.BouncerConfig)
+ local Enums = require(Shared.Enums)
+ local GameConfig = require(Shared.Config.GameConfig)
+ local GameModeConfig = require(Shared.Config.GameModeConfig)
+@@ -54,10 +62,12 @@
+ local LookConfig = require(Shared.Config.LookConfig)
+ local PlayerListConfig = require(Shared.Config.PlayerListConfig)
+ local Registry = require(Shared.Util.Registry)
++local Remotes = require(Shared.Net.Remotes)
+ local Trove = require(Shared.Util.Trove)
+ local UITheme = require(Shared.Config.UITheme)
+ 
+ local BadgePlate = require(script.Parent.BadgePlate)
++local BouncerButtons = require(script.Parent.BouncerButtons)
+ local Covering = require(script.Parent.Covering)
+ local FreeCursor = require(script.Parent.FreeCursor)
+ local GamepadFocus = require(script.Parent.GamepadFocus)
+@@ -102,6 +112,12 @@
+ local ALONE = 84
+ local BADGE = 40
+ local BADGE_SMALL = 28
++-- For an owner: what was noticed, under a card; the second strip of buttons; and the line at the head.
++local NOTED = 24
++local BOUNCE = PANEL.RowHeightTouch + GAP
++local BOUNCE_HEAD = PANEL.RowHeightTouch
++-- How long an answer stands at the head, in seconds.
++local SAID = 12
+ -- With less than this beside the card, the badges and the words share one column.
+ local ROOMY = 330
+ 
+@@ -153,6 +169,11 @@
+ 	own: TextButton,
+ 	nothing: TextLabel,
+ 	links: { () -> () },
++	-- An owner's: what the server has noticed, the two buttons, and somebody who has left under an open row.
++	noted: TextLabel?,
++	strip: number,
++	bounce: any,
++	gone: boolean?,
+ }
+ local rows: { [Player]: Row } = {}
+ 
+@@ -176,6 +197,16 @@
+ 	rowTall = ROW,
+ 	-- Whether Roblox told us about friends made since.
+ 	hearsFriends = false,
++	-- For which screen the panel was made as high as it is, while an owner has a row open.
++	madeFor = "",
++}
++
++--[[ What only an owner has. `noted` is what the server has noticed, by UserId. ]]
++local bouncer = {
++	open = nil :: TextButton?,
++	said = nil :: TextLabel?,
++	noted = {} :: { [number]: any },
++	saidAt = -math.huge,
+ }
+ 
+ -- By UserId: true for a friend, false for none, nil for not known yet.
+@@ -243,6 +274,25 @@
+ 	return other ~= player and party.inParty == true and table.find(party.members, other.Name) ~= nil
+ end
+ 
++local function isBouncer(): boolean
++	return BouncerConfig.Enabled and GameConfig.isOwner(player)
++end
++
++-- Whether REMOVE and BAN are for them: not for an owner, and so not for oneself.
++local function mayBounce(other: Player): boolean
++	return isBouncer() and other ~= player and not GameConfig.isOwner(other)
++end
++
++-- Whether every row stays where it is: an owner has one open, and is about to press something about somebody.
++local function steady(): boolean
++	return state.menuOf ~= nil and isBouncer()
++end
++
++-- Where the list begins under the title.
++local function listTop(): number
++	return LIST_TOP + (if isBouncer() then BOUNCE_HEAD + GAP else 0)
++end
++
+ -- ── what somebody is doing ──────────────────────────────────────────────────
+ 
+ type Standing = { group: number, word: string, color: Color3, kills: number, line: string }
+@@ -312,6 +362,7 @@
+ local refresh: () -> ()
+ local placeCorner: () -> ()
+ local drawRow: (row: Row) -> ()
++local settleRows: () -> ()
+ 
+ local function isGuest(other: Player): boolean
+ 	return other.UserId <= 0
+@@ -375,6 +426,7 @@
+ local function mayInvite(other: Player): boolean
+ 	local party = partyNow()
+ 	return other ~= player
++		and other.Parent ~= nil
+ 		and menuIsOpen()
+ 		and Registry.find("PlayController") ~= nil
+ 		and not inMyParty(other)
+@@ -383,7 +435,7 @@
+ end
+ 
+ local function mayBefriend(other: Player): boolean
+-	return other ~= player and not isGuest(other) and friends[other.UserId] ~= true
++	return other ~= player and other.Parent ~= nil and not isGuest(other) and friends[other.UserId] ~= true
+ end
+ 
+ -- Whether there is a page to change one's card on at all: both switches, INVENTORY's and the cards' own.
+@@ -398,11 +450,15 @@
+ 	local row = state.menuOf and rows[state.menuOf]
+ 	state.menuOf = nil
+ 	if row then
++		if row.bounce then
++			row.bounce:rest()
++		end
+ 		drawRow(row)
+ 		if focus then
+ 			GamepadFocus.capture(row.press)
+ 		end
+ 	end
++	settleRows()
+ end
+ 
+ local function openMenu(row: Row)
+@@ -412,13 +468,23 @@
+ 		UiSound.play(AudioConfig.UI.MenuBack)
+ 		return
+ 	end
++	if row.bounce and row.bounce:asking() and row.bounce.step ~= "Sent" then
++		row.bounce:rest()
++	end
+ 	state.menuOf = row.who
+ 	if before then
++		if before.bounce then
++			before.bounce:rest()
++		end
+ 		drawRow(before)
+ 	end
++	if row.bounce then
++		row.bounce:rest()
++	end
+ 	drawRow(row)
+ 	UiSound.play(AudioConfig.UI.MenuConfirm)
+-	for _, button in { row.own, row.friend, row.party } do
++	local first = row.bounce and row.bounce.frame.Visible and row.bounce:first()
++	for _, button in { row.own, row.friend, row.party, first or nil } do
+ 		if button.Visible and button.Active then
+ 			GamepadFocus.capture(button)
+ 			break
+@@ -520,7 +586,25 @@
+ 		own = own,
+ 		nothing = nothing,
+ 		links = {},
++		strip = 0,
+ 	}
++	if mayBounce(other) then
++		local noted = Widgets.label(frame, "Noted", FONT.Heading, TEXT.Small, COLOR.Warning)
++		noted.Visible = false
++		row.noted = noted
++		row.bounce = BouncerButtons.new(frame, function(ok: boolean, line: string, what: string?)
++			bouncer.say(line, ok)
++			-- They are out, or on their way: the row has nothing more to say, and the others may move again.
++			if state.menuOf == other and (ok or what == "Ban") then
++				closeMenu(true)
++			end
++		end)
++		row.bounce.frame.Visible = false
++		row.bounce:set({ id = other.UserId, name = other.Name, display = other.DisplayName }, {
++			remove = true,
++			ban = true,
++		})
++	end
+ 
+ 	-- For as long as the row is there. Its instances take their own connections with them as they are destroyed.
+ 	press.Activated:Connect(function()
+@@ -680,9 +764,34 @@
+ 		TouchLayout.fitText(row.line.Text, FONT.Body, wordWide, if roomy then TEXT.Small else TEXT.Tiny, 9)
+ 
+ 	local open = state.menuOf == row.who
++	if row.noted then
++		--[[ A line of its own under the card, where there is something to say. It comes and goes with the row's height,
++		     so not while a row is open. ]]
++		local words = BouncerConfig.words(bouncer.noted[row.who.UserId])
++		if not steady() or row.strip > 0 then
++			row.strip = if words ~= "" then NOTED else row.strip
++			if words == "" and not steady() then
++				row.strip = 0
++			end
++		end
++		row.noted.Visible = row.strip > 0
++		row.noted.Position = UDim2.fromOffset(ROW_AIR + 6, tall - 3)
++		row.noted.Size = UDim2.fromOffset(wide - ROW_AIR * 2 - 12, NOTED)
++		row.noted.TextSize =
++			TouchLayout.fitText(words, FONT.Heading, wide - ROW_AIR * 2 - 12, TEXT.Small, TEXT.Tiny)
++		row.noted.Text = TouchLayout.cutText(words, FONT.Heading, row.noted.TextSize, wide - ROW_AIR * 2 - 12)
++		tall += row.strip
++	end
++	local bounces = open and row.bounce ~= nil
+ 	row.press.Size = UDim2.fromOffset(wide, tall)
+ 	row.actions.Visible = open
+-	row.frame.Size = UDim2.fromOffset(wide, tall + (if open then ACTIONS else 0))
++	row.frame.Size =
++		UDim2.fromOffset(wide, tall + (if open then ACTIONS else 0) + (if bounces then BOUNCE else 0))
++	if row.bounce then
++		row.bounce.frame.Visible = bounces
++		row.bounce.frame.Position = UDim2.fromOffset(ROW_AIR + 3, tall + ACTIONS - GAP)
++		row.bounce:resize(wide - ROW_AIR * 2 - 6, PANEL.RowHeightTouch)
++	end
+ 	if open then
+ 		row.actions.Position = UDim2.fromOffset(ROW_AIR + 3, tall + GAP - 2)
+ 		row.actions.Size = UDim2.fromOffset(wide - ROW_AIR * 2 - 6, ACTIONS - GAP * 2)
+@@ -707,6 +816,9 @@
+ 	local friend = friends[other.UserId] == true
+ 	row.card:show(NameCard.of(other))
+ 	drawBadges(row)
++	if row.gone then
++		now.word, now.color, now.line = "LEFT", COLOR.TextDim, ""
++	end
+ 	row.status.Text = now.word
+ 	row.status.TextColor3 = now.color
+ 	row.line.Text = now.line
+@@ -747,6 +859,7 @@
+ 			then "THIS IS HOW THE OTHERS SEE YOU." .. (if CAN_DRESS
+ 				then " YOUR CARD IS CHANGED IN THE MENU."
+ 				else "")
++			elseif row.gone then "THEY HAVE LEFT."
+ 			elseif isGuest(other) then "A GUEST. THERE IS NOTHING TO ADD HERE."
+ 			elseif group == GROUP.Party then "YOUR FRIEND, AND IN YOUR PARTY."
+ 			else "YOU ARE FRIENDS ALREADY."
+@@ -782,6 +895,9 @@
+ 		pcall(plate.destroy, plate)
+ 	end
+ 	row.card:destroy()
++	if row.bounce then
++		row.bounce:destroy()
++	end
+ 	row.frame:Destroy()
+ 	-- A controller with nothing selected cannot do anything at all.
+ 	if stood and state.open then
+@@ -817,6 +933,22 @@
+ 	end
+ end
+ 
++-- An owner's row is shut: whoever left under it goes now, and everybody stands where they belong.
++function settleRows()
++	if not isBouncer() then
++		return
++	end
++	for other, row in table.clone(rows) do
++		if row.gone then
++			dropRow(other)
++		end
++	end
++	if state.open then
++		refresh()
++		sortRows()
++	end
++end
++
+ --[[ Asks for another look at the order. It comes at once where the last one is long enough ago, and at the end of
+      that time where it is not, once for however many asked. Never under an open row. ]]
+ local function sortSoon()
+@@ -835,8 +967,10 @@
+ 
+ local function headCount(): number
+ 	local count = 0
+-	for _ in rows do
+-		count += 1
++	for _, row in rows do
++		if not row.gone then
++			count += 1
++		end
+ 	end
+ 	return count
+ end
+@@ -845,8 +979,17 @@
+      for thirty look lost. ]]
+ local function fitHeight()
+ 	local _, height = SafeArea.usable(gui)
+-	local need = LIST_TOP + LAYOUT.PanelPadding + ACTIONS + Widgets.LineRoom * 2
++	if steady() then
++		return
++	end
++	local need = listTop() + LAYOUT.PanelPadding + ACTIONS + Widgets.LineRoom * 2
+ 	need += headCount() * (state.rowTall + GAP)
++	if isBouncer() then
++		need += BOUNCE
++		for _, row in rows do
++			need += row.strip
++		end
++	end
+ 	if alone.frame.Visible then
+ 		need += ALONE + GAP
+ 	end
+@@ -864,8 +1007,13 @@
+ 		then "HOLD " .. Glyph.forAction("PlayerList", how) .. " FOR A LOOK, PRESS IT TO KEEP THIS OPEN"
+ 		elseif how == "Gamepad" then "VIEW + ▼"
+ 		else ""
+-	alone.frame.Visible = count <= 1
++	if not steady() then
++		alone.frame.Visible = count <= 1
++	end
+ 	away.Visible = not state.peek and callController("PlayController", "canInviteFriends") == true
++	if bouncer.open then
++		bouncer.open.Visible = not state.peek
++	end
+ 	fitHeight()
+ end
+ 
+@@ -873,7 +1021,13 @@
+ local function layout()
+ 	local width, height = SafeArea.usable(gui)
+ 	local wide = math.min(PANEL_WIDTH, width - LAYOUT.ScreenMargin * 2)
+-	panel.Size = UDim2.fromOffset(math.max(math.floor(wide), 280), math.floor(height * PANEL.HeightScale))
++	-- As high as it was for as long as an owner has a row open, unless the screen itself is another one now.
++	local screen = string.format("%d %d", width, height)
++	local tall = if steady() and state.madeFor == screen
++		then panel.Size.Y.Offset
++		else math.floor(height * PANEL.HeightScale)
++	state.madeFor = screen
++	panel.Size = UDim2.fromOffset(math.max(math.floor(wide), 280), tall)
+ 	local touch = scheme() == "Touch"
+ 	Widgets.thumbClose(chrome.close, touch)
+ 
+@@ -884,8 +1038,9 @@
+ 	hintLabel.Size = UDim2.fromOffset(inner * 0.6 - 2, HEAD_LINE)
+ 	hintLabel.Visible = inner > 460
+ 
+-	list.Position = UDim2.fromOffset(LAYOUT.PanelPadding, LIST_TOP)
+-	list.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 1, -LIST_TOP - LAYOUT.PanelPadding)
++	list.Position = UDim2.fromOffset(LAYOUT.PanelPadding, listTop())
++	list.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 1, -listTop() - LAYOUT.PanelPadding)
++	bouncer.lay(inner)
+ 	state.wide = inner - Widgets.LineRoom * 2 - PANEL.ScrollBarWidth - 3
+ 	state.rowTall = if state.wide < 480
+ 		then math.max(ROW_NARROW, PANEL.RowHeightTouch)
+@@ -964,6 +1119,10 @@
+ 		return
+ 	end
+ 	local row = makeRow(other)
++	if state.open then
++		-- Whoever comes while somebody is looking stands at the end until the order is looked at again, not on top.
++		row.frame.LayoutOrder = 890
++	end
+ 	rows[other] = row
+ 	hear(row)
+ 	learnFriend(other)
+@@ -980,6 +1139,90 @@
+ 	drawHead()
+ end
+ 
++-- ── an owner's head and news ────────────────────────────────────────────────
++
++--[[ At the head: the way to REMOVED AND BANNED, and beside it what came of the last press. ]]
++function bouncer.build()
++	local button, word = actionButton(panel, "Bouncer", false)
++	word.Text = "REMOVED AND BANNED"
++	bouncer.open = button
++	local said = Widgets.label(panel, "Said", FONT.Heading, TEXT.Small, COLOR.TextSecondary)
++	said.TextWrapped = true
++	bouncer.said = said
++	trove:connect(button.Activated, function()
++		PlayerListController:close()
++		callController("BouncerPage", "open")
++	end)
++	trove:connect(Remotes.Event.BouncerNews.OnClientEvent, function(news: any)
++		if typeof(news) ~= "table" or news.kind ~= "Here" or typeof(news.list) ~= "table" then
++			return
++		end
++		table.clear(bouncer.noted)
++		for _, one in news.list do
++			if typeof(one) == "table" and typeof(one.id) == "number" then
++				bouncer.noted[one.id] = one.notes
++			end
++		end
++		if state.open then
++			for _, row in rows do
++				drawRow(row)
++			end
++			drawHead()
++		end
++	end)
++end
++
++function bouncer.lay(inner: number)
++	local button, said = bouncer.open, bouncer.said
++	if not button or not said then
++		return
++	end
++	local top = LIST_TOP - GAP + 2
++	local wide = math.min(240, math.floor(inner * 0.5))
++	button.Position = UDim2.fromOffset(LAYOUT.PanelPadding + Widgets.LineRoom, top)
++	button.Size = UDim2.fromOffset(wide, BOUNCE_HEAD)
++	local word = button:FindFirstChild("Label") :: TextLabel
++	word.TextSize = TouchLayout.fitText(word.Text, FONT.Heading, wide - 16, TEXT.Body, TEXT.Tiny)
++	local room = inner - wide - 16
++	said.Position = UDim2.fromOffset(LAYOUT.PanelPadding + wide + 14, top)
++	said.Size = UDim2.fromOffset(room, BOUNCE_HEAD)
++	-- As many lines as there is height for, smaller before one is cut.
++	local size = TEXT.Small
++	while
++		size > 9 and TouchLayout.textRows(said.Text, size, FONT.Heading, room) * size * 1.25 > BOUNCE_HEAD
++	do
++		size -= 1
++	end
++	said.TextSize = size
++end
++
++function bouncer.say(line: string, ok: boolean)
++	local said = bouncer.said
++	if not said then
++		return
++	end
++	said.Text = line
++	said.TextColor3 = if ok then COLOR.TextPrimary else COLOR.Warning
++	bouncer.saidAt = os.clock()
++	if state.open then
++		layout()
++		fitHeight()
++	end
++	local at = bouncer.saidAt
++	task.delay(SAID, function()
++		if bouncer.saidAt == at then
++			said.Text = ""
++		end
++	end)
++end
++
++-- The server says what it has noticed for as long as an owner has the names in front of them.
++function bouncer.look(on: boolean)
++	if bouncer.open then
++		Remotes.Event.BouncerAct:FireServer({ what = if on then "Look" else "Away" })
++	end
++end
++
+ -- ── opening and closing ─────────────────────────────────────────────────────
+ 
+ --[[ The four things every other panel takes, and gives back by the same rules: not while PAUSED is over this one,
+@@ -1052,6 +1295,7 @@
+ 	list.CanvasPosition = Vector2.zero
+ 	sortRows()
+ 	placeCorner()
++	bouncer.look(true)
+ 	if peek then
+ 		refresh()
+ 	else
+@@ -1091,6 +1335,7 @@
+ 	if state.menuOf then
+ 		closeMenu()
+ 	end
++	bouncer.look(false)
+ 	placeCorner()
+ 	if peek then
+ 		return
+@@ -1240,6 +1485,10 @@
+ 	Widgets.list(list, GAP)
+ 	Widgets.lineRoom(list)
+ 
++	if isBouncer() then
++		bouncer.build()
++	end
++
+ 	-- Under your own row, when it is the only one.
+ 	local frame = Widgets.frame(list, "Alone", COLOR.Panel, 1)
+ 	frame.LayoutOrder = 900
+@@ -1419,7 +1668,14 @@
+ 	--[[ Rows go with their people whether or not anybody is looking: a card for somebody who is not here any more has
+ 	     no business staying. ]]
+ 	trove:connect(Players.PlayerRemoving, function(other: Player)
+-		dropRow(other)
++		local row = rows[other]
++		if row and state.open and steady() then
++			-- They keep their place until the row that is open is shut, and can still be removed and banned if it is theirs.
++			row.gone = true
++			touchRow(other)
++		else
++			dropRow(other)
++		end
+ 		if state.open then
+ 			drawHead()
+ 			sortSoon()
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/TestSwitches.lua /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/server/Round/TestSwitches.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/TestSwitches.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/server/Round/TestSwitches.lua	2026-12-29 06:34:43.013234375 +0000
+@@ -128,6 +128,10 @@
+ 	                earned; Badge:before the one card for everything done before there were badges, with
+ 	                all of them on it. Nobody gets one by it
+ 
++	  Bouncer       three made-up people have just left this server, one of them with everything the
++	                server can notice about somebody, to look at REMOVED AND BANNED (WHO IS HERE, for
++	                an owner of the game). Every button works; Studio itself bans nobody
++
+ 	  Guns:<percent>  every gun does so much of its damage to the zombies from now
+ 	                on, to find out while playing how strong they ought to be.
+ 	                Guns:70 is weaker by a third, Guns:100 what the game has.
+@@ -951,6 +955,19 @@
+ 	return "done"
+ end
+ 
++local function setBouncer(value: string): string
++	local bouncer = Registry.find("BouncerService")
++	if not bouncer then
++		return refuse(value, "there is no BouncerService")
++	end
++	local ok, text = bouncer:debug()
++	if not ok then
++		return refuse(value, text)
++	end
++	report(value, text)
++	return "done"
++end
++
+ --[[ How the Calm line names a kind: its id split into words where the case
+      changes ("BacteriaMonster" is "Bacteria Monster"), and the plurals a
+      plain "s" gets wrong. ]]
+@@ -1395,6 +1412,9 @@
+ 	if key == "season" then
+ 		return setSeason(value, argument)
+ 	end
++	if key == "bouncer" then
++		return setBouncer(value)
++	end
+ 	if key == "guns" then
+ 		return setShare(value, "Guns", argument)
+ 	end
+@@ -1501,7 +1521,7 @@
+ 		value,
+ 		string.format(
+ 			"not a test switch; the values are Book, Book:<%s>, Special, Special:<%s>, Tank, LastLight, Dark, Restock, LootRoom, God (God:on, "
+-				.. "God:off), Calm (Calm:on, Calm:off), Smith (Smith:on, Smith:off), Season:<watts> (Season:off), Guns:<percent>, TankHealth:<percent>, Hard:<Easy, Medium, Hard, Devil> (Hard:off), Badge:<id>, Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
++				.. "God:off), Calm (Calm:on, Calm:off), Smith (Smith:on, Smith:off), Season:<watts> (Season:off), Guns:<percent>, TankHealth:<percent>, Hard:<Easy, Medium, Hard, Devil> (Hard:off), Badge:<id>, Bouncer, Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
+ 				.. "(Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, "
+ 				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, "
+ 				.. "Job:<Signal, Power, Nest>, Boards:<n>, Stage:<n>, Gold, Morning, Voices (Voices:Dana), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off) and Voice:<moment>",
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/BouncerService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/server/Security/BouncerService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/BouncerService.lua	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/server/Security/BouncerService.lua	2026-12-29 06:34:43.012095332 +0000
+@@ -0,0 +1,780 @@
++--!nonstrict
++--[[
++	BouncerService — REMOVE and BAN, for the owners of the game and for nobody else (Config/BouncerConfig).
++
++	── WHO MAY ─────────────────────────────────────────────────────────────────
++	GameConfig.isOwner, asked here, of the Player that Roblox says sent it. Everybody else is met with silence, on this
++	remote and in every attribute: nobody can find out that there is something to find out. The buttons are only drawn
++	on an owner's screen, and that protects nothing. No owner can be removed or banned, whoever asks, themselves
++	included.
++
++	── REMOVE ──────────────────────────────────────────────────────────────────
++	Player:Kick, and for the game that is the same as somebody who closes it: PlayerRemoving runs, and every service
++	does what it always does. Their UserId is kept in memory, and who comes back to this server is sent away at the
++	door. Not longer than the server runs, and in no store: another server is open to them.
++
++	── BAN ─────────────────────────────────────────────────────────────────────
++	Players:BanAsync, which is Roblox's own and holds in every server of the game. It throws when it cannot: while
++	Players.BanningEnabled is off, in Studio, when Roblox is busy. Then the person is removed from this server all the
++	same, and the owner reads why. A script can neither read nor switch on BanningEnabled, so nothing here asks for it.
++	Roblox puts whoever is banned out by itself, with its own window; it gets a few seconds for that before we do.
++
++	── WHO IS SHOWN CAN BE ACTED ON ────────────────────────────────────────────
++	An act names a UserId, never a place in a list, and only one that this server has: somebody who is here, who has
++	left in the last half hour, who is on the list of bans, or whose name was typed. So a press can come late, or for
++	somebody who has just gone, and still means the person it was meant for.
++
++	── THE LIST OF BANS ────────────────────────────────────────────────────────
++	Roblox keeps the bans. What it does not have is a way to read all of them, so each is written down here as well:
++	UserId, when, until when, and nothing else, in one key of a store of its own. A write that fails is tried again; if
++	it is lost for good the ban still stands, and LET BACK IN works for a name that is typed. Bans that are over are
++	thrown out whenever it is written. The names are asked of Roblox when the page opens.
++]]
++
++local DataStoreService = game:GetService("DataStoreService")
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++local UserService = game:GetService("UserService")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local BouncerConfig = require(Shared.Config.BouncerConfig)
++local GameConfig = require(Shared.Config.GameConfig)
++local Registry = require(Shared.Util.Registry)
++local Remotes = require(Shared.Net.Remotes)
++local Trove = require(Shared.Util.Trove)
++
++local Watchbook = require(script.Parent.Watchbook)
++
++-- What an owner is told. The client shows it as it is.
++local SAYS = table.freeze({
++	Removed = "%s IS OUT OF THIS SERVER.",
++	RemovedGone = "%s CANNOT COME BACK TO THIS SERVER.",
++	Banned = "%s IS BANNED %s.",
++	Back = "%s MAY COME BACK.",
++	Studio = "NOBODY CAN BE BANNED FROM STUDIO, ONLY IN THE PUBLISHED GAME. THEY ARE OUT OF THIS SERVER.",
++	StudioBack = "THEY MAY COME BACK TO THIS SERVER. BANS CAN ONLY BE LIFTED IN THE PUBLISHED GAME.",
++	Off = "ROBLOX TOOK NO BAN. IN STUDIO, CLICK PLAYERS, TICK BANNINGENABLED, AND PUBLISH. THEY ARE OUT OF THIS SERVER.",
++	Busy = "ROBLOX IS BUSY AND TOOK NO BAN. TRY AGAIN IN A MINUTE. THEY ARE OUT OF THIS SERVER.",
++	Refused = "ROBLOX TOOK NO BAN. TRY AGAIN, AND LOOK WHETHER PLAYERS > BANNINGENABLED IS ON IN STUDIO. "
++		.. "THEY ARE OUT OF THIS SERVER.",
++	BackRefused = "ROBLOX DID NOT LIFT THE BAN. TRY AGAIN IN A MINUTE.",
++	BackOff = "ROBLOX DID NOT LIFT THE BAN. PLAYERS > BANNINGENABLED HAS TO BE ON IN STUDIO.",
++	NoName = "A ROBLOX NAME HAS 3 TO 20 LETTERS, NUMBERS OR _.",
++	Nobody = "NOBODY ON ROBLOX HAS THAT NAME. IT IS THE ONE WITH THE @.",
++	NoAnswer = "ROBLOX DID NOT ANSWER. TRY AGAIN IN A MOMENT.",
++	You = "THAT IS YOU.",
++	Owner = "THAT IS AN OWNER OF THIS GAME.",
++	Gone = "THIS SERVER DOES NOT KNOW THEM ANY MORE. TYPE THEIR NAME ON THE PAGE.",
++})
++
++-- Messages of one owner that are looked at in ACTS_IN seconds. A person sends two or three.
++local ACTS = 15
++local ACTS_IN = 10
++-- Roblox puts a banned player out by itself. After this long, in seconds, we do.
++local ROBLOX_KICKS = 4
++-- The notes about those who are here go to an owner who looks at them at most this often.
++local NOTES_EVERY = 1.5
++-- What was read of the bans is good for this long. Other servers write into it as well.
++local LIST_LASTS = 20
++local KEY = "bans"
++local WRITE_AGAIN = 30
++local CLOSE_WAIT = 12
++-- How many ids Roblox names in one request.
++local NAMES_AT_ONCE = 200
++
++local BouncerService = {}
++
++local serviceTrove = Trove.new()
++local inStudio = RunService:IsStudio()
++local store: DataStore? = nil
++
++-- By UserId: until when this server is shut to them, in seconds of universal time.
++local out: { [number]: number } = {}
++
++type Note = BouncerConfig.Note
++type Gone = { id: number, name: string, display: string, at: number, notes: { Note } }
++-- Who has left, the last one first.
++local left: { Gone } = {}
++-- The last that was noticed about somebody who is here. See onLeave.
++local copies: { [Player]: { Note } } = setmetatable({}, { __mode = "k" }) :: any
++
++type Named = { name: string, display: string }
++local names: { [number]: Named } = {}
++-- Whose name was typed: an act on them is allowed.
++local typed: { [number]: boolean } = {}
++
++type Ban = { at: number, ends: number }
++-- As it was read last.
++local list: { [number]: Ban }? = nil
++local listAt = -math.huge
++-- What is not written yet: a ban, or false for one that is lifted.
++local pending: { [number]: Ban | false } = {}
++local writing = false
++
++-- An act on somebody waits for the one before it.
++local busy: { [number]: boolean } = {}
++-- Owners who have the names in front of them.
++local lookers: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
++local desks: { [Player]: { count: number, since: number } } = setmetatable({}, { __mode = "k" }) :: any
++
++-- ── small helpers ───────────────────────────────────────────────────────────
++
++local function isOwnerId(id: number): boolean
++	return table.find(GameConfig.Owners, id) ~= nil
++end
++
++local function notesOf(player: Player): { Note }
++	local notes: { Note } = {}
++	for kind, entry in Watchbook.of(player) or {} do
++		table.insert(notes, { kind = kind, count = entry.count, worst = entry.worst })
++	end
++	return notes
++end
++
++local function goneOf(id: number): Gone?
++	for _, one in left do
++		if one.id == id then
++			return one
++		end
++	end
++	return nil
++end
++
++-- Whoever left too long ago is forgotten, unless they were removed: that can be taken back while the server runs.
++local function sweepLeft()
++	local now = os.clock()
++	for index = #left, 1, -1 do
++		local one = left[index]
++		if not BouncerService:isOut(one.id) and now - one.at > BouncerConfig.LeftFor then
++			table.remove(left, index)
++		end
++	end
++	while #left > BouncerConfig.LeftKept do
++		table.remove(left)
++	end
++end
++
++local function calledOf(id: number): string
++	local here = Players:GetPlayerByUserId(id)
++	local gone = goneOf(id)
++	local named = names[id]
++	local display = if here then here.DisplayName elseif gone then gone.display else named and named.display
++	return string.upper(display or "THIS PLAYER")
++end
++
++local function warnOnce(what: string, err: any)
++	-- For the owner's console. No name and no id in it.
++	warn(string.format("[BouncerService] %s: %s", what, tostring(err)))
++end
++
++local function tell(player: Player, news: any)
++	if player.Parent then
++		Remotes.Event.BouncerNews:FireClient(player, news)
++	end
++end
++
++--[[ Why Roblox would not, as one of three things an owner can do something about. Its words are its own and may change,
++     so what is not understood is answered with both. ]]
++local function reasonOf(err: any): "Off" | "Busy" | "Refused"
++	local text = string.lower(tostring(err))
++	if string.find(text, "enabled") or string.find(text, "disabled") then
++		return "Off"
++	elseif
++		string.find(text, "429")
++		or string.find(text, "too many")
++		or string.find(text, "throttl")
++		or string.find(text, "limit")
++	then
++		return "Busy"
++	end
++	return "Refused"
++end
++
++-- ── the list of bans ────────────────────────────────────────────────────────
++
++local function readBan(raw: any): (number?, Ban?)
++	if typeof(raw) ~= "table" then
++		return nil, nil
++	end
++	local id, at, ends = tonumber(raw.i), tonumber(raw.a), tonumber(raw.e)
++	if not id or id ~= id or id <= 0 or id % 1 ~= 0 or not at or not ends then
++		return nil, nil
++	end
++	return id, { at = at, ends = ends }
++end
++
++local function isOver(ban: Ban): boolean
++	return ban.ends >= 0 and ban.ends <= os.time()
++end
++
++local function readList(raw: any): { [number]: Ban }
++	local bans = {}
++	for _, one in if typeof(raw) == "table" and typeof(raw.list) == "table" then raw.list else {} do
++		local id, ban = readBan(one)
++		if id and ban and not isOver(ban) then
++			bans[id] = ban
++		end
++	end
++	return bans
++end
++
++-- `changes` on top of `bans`, the newest first, no more than are kept: as it goes into the store.
++local function written(bans: { [number]: Ban }, changes: { [number]: Ban | false }): any
++	local all = table.clone(bans)
++	for id, change in changes do
++		all[id] = change or nil
++	end
++	local rows = {}
++	for id, ban in all do
++		if not isOver(ban) then
++			table.insert(rows, { i = id, a = ban.at, e = ban.ends })
++		end
++	end
++	table.sort(rows, function(a, b)
++		return if a.a ~= b.a then a.a > b.a else a.i > b.i
++	end)
++	for index = #rows, BouncerConfig.BansKept + 1, -1 do
++		rows[index] = nil
++	end
++	return { v = 1, list = rows }
++end
++
++-- What is known now, with what is not written yet. Does not yield.
++local function bansNow(): { [number]: Ban }
++	local bans = {}
++	for id, ban in list or {} do
++		if not isOver(ban) then
++			bans[id] = ban
++		end
++	end
++	for id, change in pending do
++		bans[id] = change or nil
++	end
++	return bans
++end
++
++-- Yields. False when the store did not answer; what was read before is still there then.
++local function learnList(): boolean
++	if inStudio then
++		return true
++	elseif not store then
++		return false
++	elseif list and os.clock() - listAt < LIST_LASTS then
++		return true
++	end
++	local ok, raw = pcall(store.GetAsync, store, KEY)
++	if not ok then
++		warnOnce("the list of bans could not be read", raw)
++		return false
++	end
++	list, listAt = readList(raw), os.clock()
++	return true
++end
++
++-- Yields. True when nothing is left to write.
++local function writeList(): boolean
++	if inStudio or not store or next(pending) == nil then
++		return true
++	elseif writing then
++		return false
++	end
++	writing = true
++	local batch = table.clone(pending)
++	local ok, value = pcall(store.UpdateAsync, store, KEY, function(raw: any)
++		return written(readList(raw), batch)
++	end)
++	writing = false
++	if not ok then
++		warnOnce("the list of bans could not be written, it is tried again", value)
++		return false
++	end
++	-- Only what has not changed once more meanwhile.
++	for id, change in batch do
++		if pending[id] == change then
++			pending[id] = nil
++		end
++	end
++	list, listAt = readList(value), os.clock()
++	return next(pending) == nil
++end
++
++local keeping = false
++local function keepList()
++	if keeping or inStudio then
++		return
++	end
++	keeping = true
++	serviceTrove:add(task.spawn(function()
++		while not writeList() do
++			task.wait(if writing then 1 else WRITE_AGAIN)
++		end
++		keeping = false
++	end))
++end
++
++-- ── names ───────────────────────────────────────────────────────────────────
++
++-- Yields while Roblox is asked for those that are not known.
++local function learnNames(ids: { number })
++	local missing: { number } = {}
++	for _, id in ids do
++		if not names[id] and id > 0 then
++			table.insert(missing, id)
++		end
++	end
++	for first = 1, #missing, NAMES_AT_ONCE do
++		local batch = table.move(missing, first, math.min(first + NAMES_AT_ONCE - 1, #missing), 1, {})
++		local ok, infos = pcall(UserService.GetUserInfosByUserIdsAsync, UserService, batch)
++		for _, info in if ok and typeof(infos) == "table" then infos else {} do
++			local id, name = tonumber(info.Id), info.Username
++			if id and typeof(name) == "string" and name ~= "" then
++				local display = info.DisplayName
++				names[id] = {
++					name = name,
++					display = if typeof(display) == "string" and display ~= "" then display else name,
++				}
++			end
++		end
++	end
++end
++
++-- ── what an owner is shown ──────────────────────────────────────────────────
++
++local function tellHere(owner: Player)
++	local here = {}
++	for _, other in Players:GetPlayers() do
++		local notes = notesOf(other)
++		if #notes > 0 and not GameConfig.isOwner(other) then
++			table.insert(here, { id = other.UserId, notes = notes })
++		end
++	end
++	tell(owner, { kind = "Here", list = here })
++end
++
++local telling = false
++local function tellSoon()
++	if telling or next(lookers) == nil then
++		return
++	end
++	telling = true
++	task.delay(NOTES_EVERY, function()
++		telling = false
++		for owner in lookers do
++			if owner.Parent then
++				tellHere(owner)
++			end
++		end
++	end)
++end
++
++local function tellPage(owner: Player, failed: boolean, read: boolean)
++	sweepLeft()
++	local bans = bansNow()
++	local gone, banned = {}, {}
++	for _, one in left do
++		-- Whoever is banned stands once on the page, where they can be let back in.
++		if not bans[one.id] and not Players:GetPlayerByUserId(one.id) then
++			table.insert(gone, {
++				id = one.id,
++				name = one.name,
++				display = one.display,
++				ago = math.floor(os.clock() - one.at),
++				out = BouncerService:isOut(one.id),
++				notes = one.notes,
++			})
++		end
++	end
++	for id, ban in bans do
++		local named = names[id]
++		table.insert(banned, {
++			id = id,
++			name = named and named.name,
++			display = named and named.display,
++			at = ban.at,
++			ends = ban.ends,
++		})
++	end
++	table.sort(banned, function(a, b)
++		return if a.at ~= b.at then a.at > b.at else a.id > b.id
++	end)
++	tell(owner, {
++		kind = "Page",
++		left = gone,
++		-- Absent while it is still being read.
++		bans = if read or failed or next(bans) ~= nil then banned else nil,
++		failed = failed,
++		studio = inStudio,
++	})
++end
++
++--[[ Yields. What is known goes out at once, and again when the list and the names have come: a page that waits for
++     Roblox before it shows who has just left is no use against somebody who has just left. ]]
++local function servePage(owner: Player)
++	local fresh = inStudio or (list ~= nil and os.clock() - listAt < LIST_LASTS)
++	tellPage(owner, false, fresh)
++	local ok = learnList()
++	local ids, unknown = {}, false
++	for id in bansNow() do
++		table.insert(ids, id)
++		unknown = unknown or names[id] == nil
++	end
++	if not fresh or not ok then
++		tellPage(owner, not ok, true)
++	end
++	if unknown then
++		learnNames(ids)
++		tellPage(owner, not ok, true)
++	end
++end
++
++-- ── the acts ────────────────────────────────────────────────────────────────
++
++local function putOut(id: number, ends: number, told: string): boolean
++	out[id] = ends
++	local player = Players:GetPlayerByUserId(id)
++	if player then
++		player:Kick(told)
++		return true
++	end
++	return false
++end
++
++--[[ What Roblox keeps beside the ban, for the owners' eyes: what was noticed and which version it was. Nothing about
++     the person. ]]
++local function privately(notes: { Note }): string
++	local words = BouncerConfig.words(notes)
++	return string.sub(
++		string.format(
++			"%s, place version %d. Noticed by the server: %s",
++			GameConfig.Version,
++			game.PlaceVersion,
++			if words ~= "" then words else "nothing"
++		),
++		1,
++		1000
++	)
++end
++
++-- Yields while Roblox is asked.
++local function ban(id: number, span: BouncerConfig.Span): (boolean, string)
++	local called = calledOf(id)
++	local here = Players:GetPlayerByUserId(id)
++	local gone = goneOf(id)
++	if inStudio then
++		putOut(id, math.huge, BouncerConfig.Told)
++		return false, SAYS.Studio
++	end
++	local reason = privately(if here then notesOf(here) elseif gone then gone.notes else {})
++	-- However long Roblox takes, they are not here for it.
++	local answered = false
++	task.delay(ROBLOX_KICKS, function()
++		if not answered then
++			putOut(id, math.huge, span.told)
++		end
++	end)
++	local ok, err = pcall(Players.BanAsync, Players, {
++		UserIds = { id },
++		ApplyToUniverse = true,
++		Duration = span.seconds,
++		DisplayReason = span.told,
++		PrivateReason = reason,
++		ExcludeAltAccounts = span.sparesOthers,
++	})
++	answered = true
++	if not ok then
++		warnOnce("Roblox took no ban", err)
++		putOut(id, math.huge, BouncerConfig.Told)
++		return false, SAYS[reasonOf(err)]
++	end
++	local now = os.time()
++	local ends = if span.seconds < 0 then -1 else now + span.seconds
++	pending[id] = { at = now, ends = ends }
++	keepList()
++	out[id] = if ends < 0 then math.huge else ends
++	task.delay(ROBLOX_KICKS, function()
++		local still = Players:GetPlayerByUserId(id)
++		if still and out[id] then
++			still:Kick(span.told)
++		end
++	end)
++	return true, string.format(SAYS.Banned, called, span.long)
++end
++
++-- Yields while Roblox is asked.
++local function letBack(id: number): (boolean, string)
++	local called = calledOf(id)
++	if inStudio then
++		out[id] = nil
++		return true, SAYS.StudioBack
++	end
++	learnList()
++	--[[ Somebody who was only removed has no ban to lift. Whose name was typed may have one that never got onto the
++	     list, so Roblox is asked for them in any case. ]]
++	if out[id] and not bansNow()[id] and not typed[id] and list then
++		out[id] = nil
++		return true, string.format(SAYS.Back, called)
++	end
++	local ok, err = pcall(Players.UnbanAsync, Players, { UserIds = { id }, ApplyToUniverse = true })
++	if not ok then
++		warnOnce("Roblox did not lift the ban", err)
++		if out[id] and not bansNow()[id] then
++			-- As far as anybody here knows there was none, and this server is ours to open.
++			out[id] = nil
++			return true, string.format(SAYS.Back, called)
++		end
++		return false, if reasonOf(err) == "Off" then SAYS.BackOff else SAYS.BackRefused
++	end
++	out[id] = nil
++	pending[id] = false
++	keepList()
++	return true, string.format(SAYS.Back, called)
++end
++
++-- Yields. Answers what the page is told.
++local function find(owner: Player, raw: string): any
++	local name = string.gsub(string.gsub(string.gsub(raw, "^%s+", ""), "%s+$", ""), "^@", "")
++	if #name < 3 or #name > 20 or string.find(name, "[^%w_]") then
++		return { kind = "Found", line = SAYS.NoName }
++	end
++	local ok, id = pcall(Players.GetUserIdFromNameAsync, Players, name)
++	if not ok or typeof(id) ~= "number" then
++		local nobody = string.find(string.lower(tostring(id)), "unknown user") ~= nil
++		return { kind = "Found", line = if nobody then SAYS.Nobody else SAYS.NoAnswer }
++	elseif id == owner.UserId then
++		return { kind = "Found", line = SAYS.You }
++	elseif isOwnerId(id) then
++		return { kind = "Found", line = SAYS.Owner }
++	end
++	learnNames({ id })
++	learnList()
++	typed[id] = true
++	names[id] = names[id] or { name = name, display = name }
++	local known = bansNow()[id]
++	return {
++		kind = "Found",
++		id = id,
++		name = names[id].name,
++		display = names[id].display,
++		here = Players:GetPlayerByUserId(id) ~= nil,
++		out = BouncerService:isOut(id),
++		ends = known and known.ends,
++	}
++end
++
++local function mayActOn(id: any): boolean
++	return typeof(id) == "number"
++		and id == id
++		and id % 1 == 0
++		and id ~= 0
++		and math.abs(id) < 2 ^ 53
++		and not isOwnerId(id)
++end
++
++local function onAct(owner: Player, payload: any)
++	if not GameConfig.isOwner(owner) or typeof(payload) ~= "table" then
++		return
++	end
++	local desk = desks[owner]
++	local now = os.clock()
++	if not desk or now - desk.since > ACTS_IN then
++		desk = { count = 0, since = now }
++		desks[owner] = desk
++	end
++	desk.count += 1
++	if desk.count > ACTS then
++		return
++	end
++
++	local what, id = payload.what, payload.id
++	if what == "Look" then
++		lookers[owner] = true
++		tellHere(owner)
++		return
++	elseif what == "Away" then
++		lookers[owner] = nil
++		return
++	elseif what == "Page" then
++		servePage(owner)
++		return
++	elseif what == "Find" then
++		if typeof(payload.name) == "string" and #payload.name <= 64 then
++			tell(owner, find(owner, payload.name))
++		end
++		return
++	end
++
++	local span = if what == "Ban" then BouncerConfig.span(payload.span) else nil
++	if not mayActOn(id) or (what ~= "Remove" and what ~= "Back" and not span) or busy[id] then
++		return
++	end
++	-- Only somebody this server has, whichever way: the header says why.
++	local here = Players:GetPlayerByUserId(id) ~= nil
++	if not (here or goneOf(id) or out[id] or typed[id] or bansNow()[id]) then
++		tell(owner, { kind = "Done", what = what, id = id, ok = false, line = SAYS.Gone })
++		return
++	end
++	busy[id] = true
++	local ran, ok, line = pcall(function(): (boolean, string)
++		if what == "Remove" then
++			local called = calledOf(id)
++			local was = putOut(id, math.huge, BouncerConfig.Told)
++			return true, string.format(if was then SAYS.Removed else SAYS.RemovedGone, called)
++		elseif what == "Back" then
++			return letBack(id)
++		end
++		return ban(id, span :: any)
++	end)
++	busy[id] = nil
++	if not ran then
++		warnOnce("an act threw", ok)
++		ok, line = false, SAYS.NoAnswer
++	end
++	tell(owner, { kind = "Done", what = what, id = id, ok = ok, line = line })
++end
++
++-- ── coming and going ────────────────────────────────────────────────────────
++
++local function onJoin(player: Player)
++	if GameConfig.isOwner(player) then
++		return
++	end
++	if BouncerService:isOut(player.UserId) then
++		player:Kick(BouncerConfig.ToldAgain)
++		return
++	end
++	names[player.UserId] = { name = player.Name, display = player.DisplayName }
++	local gone = goneOf(player.UserId)
++	if gone then
++		table.remove(left, table.find(left, gone))
++	end
++end
++
++local function onLeave(player: Player)
++	lookers[player], desks[player] = nil, nil
++	if GameConfig.isOwner(player) then
++		return
++	end
++	--[[ The page about them is torn out as they go, and which of the two services hears of it first is nobody's
++	     business: so what stood in it at the last note is kept until now. ]]
++	local notes = notesOf(player)
++	if #notes == 0 then
++		notes = copies[player] or {}
++	end
++	copies[player] = nil
++	local before = goneOf(player.UserId)
++	if before then
++		if BouncerService:isOut(player.UserId) then
++			-- Sent away at the door: they left when they were removed, not now.
++			return
++		end
++		table.remove(left, table.find(left, before))
++	end
++	table.insert(left, 1, {
++		id = player.UserId,
++		name = player.Name,
++		display = player.DisplayName,
++		at = os.clock(),
++		notes = notes,
++	})
++	sweepLeft()
++end
++
++-- ── the service ─────────────────────────────────────────────────────────────
++
++-- Whether this server is shut to somebody: removed from it, or banned while it ran.
++function BouncerService:isOut(userId: number): boolean
++	local ends = out[userId]
++	if ends and ends <= os.time() then
++		out[userId] = nil
++		return false
++	end
++	return ends ~= nil
++end
++
++--[[ FL_DebugTest "Bouncer" (Round/TestSwitches), in Studio only: three people who never were, on the page REMOVED AND
++     BANNED, one of them with all there is against them. Everything can be pressed. ]]
++function BouncerService:debug(): (boolean, string)
++	if not inStudio then
++		return false, "only in Studio"
++	elseif not BouncerConfig.Enabled then
++		return false, "BouncerConfig.Enabled is false"
++	end
++	for index, one in
++		{
++			{ "Marcus", "marcus_1", {} },
++			{ "NightOwl", "NightOwl_77", { { kind = "Fast", count = 3, worst = 3.1 } } },
++			{
++				"JumpingJack",
++				"xX_JumpingJack_Xx",
++				{
++					{ kind = "Air", count = 2, worst = 1 },
++					{ kind = "Far", count = 1, worst = 1 },
++					{ kind = "Fast", count = 12, worst = 2.4 },
++					{ kind = "Wall", count = 4, worst = 1 },
++				},
++			},
++		} :: { any }
++	do
++		local id = -100 - index
++		out[id] = nil
++		local before = goneOf(id)
++		if before then
++			table.remove(left, table.find(left, before))
++		end
++		table.insert(left, 1, {
++			id = id,
++			name = one[2],
++			display = one[1],
++			at = os.clock() - (4 - index) * 150,
++			notes = one[3],
++		})
++	end
++	return true, "three made-up people have left; WHO IS HERE (TAB), then REMOVED AND BANNED"
++end
++
++function BouncerService:init() end
++
++function BouncerService:start()
++	if not BouncerConfig.Enabled then
++		return
++	end
++	if not inStudio then
++		local ok, found = pcall(DataStoreService.GetDataStore, DataStoreService, BouncerConfig.Store)
++		if ok then
++			store = found
++		else
++			warnOnce("there is no store for the list of bans", found)
++		end
++	end
++
++	serviceTrove:connect(Remotes.Event.BouncerAct.OnServerEvent, onAct)
++	serviceTrove:connect(Players.PlayerAdded, onJoin)
++	serviceTrove:connect(Players.PlayerRemoving, onLeave)
++	serviceTrove:add(Watchbook.noted:connect(function(player: Player)
++		if not GameConfig.isOwner(player) then
++			copies[player] = notesOf(player)
++			tellSoon()
++		end
++	end))
++	for _, player in Players:GetPlayers() do
++		onJoin(player)
++	end
++
++	if not inStudio then
++		game:BindToClose(function()
++			local deadline = os.clock() + CLOSE_WAIT
++			while not writeList() and os.clock() < deadline do
++				task.wait(1)
++			end
++		end)
++	end
++end
++
++function BouncerService:destroy()
++	serviceTrove:destroy()
++end
++
++Registry.register("BouncerService", BouncerService)
++
++return BouncerService
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/init.server.lua /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/server/init.server.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/init.server.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/server/init.server.lua	2026-12-29 06:32:51.397874222 +0000
+@@ -304,6 +304,9 @@
+ 	--[[ Name cards, name colors and the badges on them: what is bought, what is worn, and the three attributes
+ 	     everybody else's screen reads. After ProfileService, whose loaded and changed it listens to. ]]
+ 	"Economy/LookService",
++	--[[ REMOVE and BAN for the owner of the game. A store of its own. It reads what the Watchbook says of somebody as
++	     they leave, and keeps a copy for the case that whoever fills the book has torn the page out by then. ]]
++	"Security/BouncerService",
+ 	--[[ The settings screen's choices, for the next visit. A store of its own, so
+ 	     it waits for nothing here and nothing waits for it. ]]
+ 	"Economy/SettingsStore",
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/shared/Config/BouncerConfig.lua /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/shared/Config/BouncerConfig.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/shared/Config/BouncerConfig.lua	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/shared/Config/BouncerConfig.lua	2026-12-29 06:32:51.383340408 +0000
+@@ -0,0 +1,144 @@
++--!strict
++--[[
++	BouncerConfig — REMOVE and BAN, for the owners of the game and for nobody else.
++
++	Security/BouncerService does it, UI/BouncerButtons are the two buttons on a name in WHO IS HERE, and UI/BouncerPage
++	is the page REMOVED AND BANNED. This file is on every machine, so there is nothing in it that would help a cheater:
++	how fast is too fast stands on the server.
++
++	── TWO DIFFERENT THINGS ────────────────────────────────────────────────────
++	REMOVE is for tonight: out of this server, and not back into it while it runs. Another server is open to them.
++	BAN is Roblox's own (Players:BanAsync): out of the whole game for a day, for a week or for good, and Roblox keeps
++	it. It works in the published game only, and only while Players.BanningEnabled is on, which is a tick in Studio.
++]]
++
++local BouncerConfig = {}
++
++-- False and there is none of it: no button, no page, and the server answers nobody.
++BouncerConfig.Enabled = true
++
++--[[ How long a question waits for its answer, in seconds, before the buttons are as they were. The second is longer:
++     there is something to choose in it. ]]
++BouncerConfig.SureFor = 6
++BouncerConfig.SpanFor = 12
++--[[ A button that has just changed takes no press for this long. A thumb that taps twice would say SURE to a question
++     nobody has read. ]]
++BouncerConfig.Settle = 0.6
++
++-- Whoever has left this server is on the page for this long, and so many of them at most.
++BouncerConfig.LeftFor = 1800
++BouncerConfig.LeftKept = 60
++
++-- The list of bans, so that somebody can be let back in: a UserId, when, until when. Nothing else is kept.
++BouncerConfig.Store = "FL_Bans_v1"
++BouncerConfig.BansKept = 200
++
++export type Span = {
++	id: string,
++	word: string,
++	-- What stands in the question: BAN MARCUS FOR 7 DAYS?
++	long: string,
++	-- -1 is for good, as Roblox has it.
++	seconds: number,
++	--[[ Whether the other accounts Roblox knows of the same person stay out of it. For a day and a week they do:
++	     brothers and sisters share an iPad. ]]
++	sparesOthers: boolean,
++	-- What Roblox shows to whoever is banned, at most 400 letters. It says how long and accuses them of nothing.
++	told: string,
++}
++
++BouncerConfig.Spans = table.freeze({
++	table.freeze({
++		id = "Day",
++		word = "1 DAY",
++		long = "FOR 1 DAY",
++		seconds = 86400,
++		sparesOthers = true,
++		told = "The owner of Fading Light has paused your visits for one day. You can play again after that.",
++	}),
++	table.freeze({
++		id = "Week",
++		word = "7 DAYS",
++		long = "FOR 7 DAYS",
++		seconds = 7 * 86400,
++		sparesOthers = true,
++		told = "The owner of Fading Light has paused your visits for seven days. You can play again after that.",
++	}),
++	table.freeze({
++		id = "Good",
++		word = "FOR GOOD",
++		long = "FOR GOOD",
++		seconds = -1,
++		sparesOthers = false,
++		told = "The owner of Fading Light has closed the game to this account.",
++	}),
++} :: { Span })
++
++function BouncerConfig.span(id: any): Span?
++	for _, span in BouncerConfig.Spans do
++		if span.id == id then
++			return span
++		end
++	end
++	return nil
++end
++
++-- What Roblox's window says to whoever is removed, and to whoever comes back to the server they were removed from.
++BouncerConfig.Told = "You were removed from this server. You can keep playing on another one."
++BouncerConfig.ToldAgain =
++	"You were removed from this server a while ago, so it is closed to you. You can play on another one."
++
++--[[
++	What the server has noticed (Security/Watchbook), in the owner's words. `times` says that its measure is how many
++	times over what is possible, which is only worth a word from a tenth on.
++]]
++local WORDS: { [string]: { text: string, times: boolean? } } = {
++	Fast = { text = "TOO FAST", times = true },
++	Far = { text = "JUMPED ACROSS THE MAP" },
++	Air = { text = "FLEW" },
++	Wall = { text = "THROUGH A WALL" },
++	Shots = { text = "SHOT TOO FAST", times = true },
++	Hits = { text = "HITS THAT CANNOT BE" },
++	Reach = { text = "USED THINGS FROM TOO FAR" },
++	Flood = { text = "FLOODED THE SERVER" },
++	Pass = { text = "A PASS THEY DID NOT BUY" },
++}
++-- In this order, so that two people with the same against them read the same.
++local ORDER = { "Air", "Far", "Fast", "Wall", "Shots", "Hits", "Reach", "Pass", "Flood" }
++
++export type Note = { kind: string, count: number, worst: number }
++
++--[[ "FLEW ×2  ·  TOO FAST ×3, UP TO 3.1 TIMES", or "" for somebody nothing is known of. A kind this file has no words
++     for is left out: it would be a word of the program's. ]]
++function BouncerConfig.words(notes: any): string
++	if typeof(notes) ~= "table" then
++		return ""
++	end
++	local by: { [string]: any } = {}
++	for _, note in notes do
++		if typeof(note) == "table" and typeof(note.kind) == "string" then
++			by[note.kind] = note
++		end
++	end
++	local said = {}
++	for _, kind in ORDER do
++		local note, word = by[kind], WORDS[kind]
++		local count = note and tonumber(note.count) or 0
++		if word and count > 0 then
++			local text = word.text
++			if count > 1 then
++				text ..= string.format(" ×%d", count)
++			end
++			local worst = tonumber(note.worst) or 1
++			if word.times and worst >= 1.1 then
++				text ..= if worst >= 10
++					then string.format(", UP TO %d TIMES", math.floor(worst))
++					else string.format(", UP TO %.1f TIMES", worst)
++			end
++			table.insert(said, text)
++		end
++	end
++	return table.concat(said, "  ·  ")
++end
++
++return table.freeze(BouncerConfig)
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/shared/Net/Remotes.lua /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/shared/Net/Remotes.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/shared/Net/Remotes.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/shared/Net/Remotes.lua	2026-12-29 06:32:51.396869578 +0000
+@@ -398,6 +398,13 @@
+ 	"SettingsLoaded", -- {[settingKey]: value}
+ 	"SaveSettings", -- C->S {[settingKey]: value}
+ 
++	-- ── REMOVE and BAN ──────────────────────────────────────────────────────
++	--[[ An owner of the game acts, and is answered (Security/BouncerService, Config/BouncerConfig). Whoever else sends
++	     one hears nothing, and no other client is ever sent one. `id` is a UserId. A `notes` is what the Watchbook says:
++	     {{kind: string, count: number, worst: number}}. `ends` is seconds of universal time, or -1 for good. ]]
++	"BouncerAct", -- C->S {what: "Look" | "Away" | "Page" | "Find" | "Remove" | "Ban" | "Back", id: number?, span: string?, name: string?}
++	"BouncerNews", -- S->C {kind: "Here", list: {{id, notes}}} | {kind: "Page", left: {{id, name, display, ago, out, notes}}, bans: {{id, name?, display?, at, ends}}?, failed, studio: boolean} | {kind: "Done", what, id, ok: boolean, line: string} | {kind: "Found", line: string?, id?, name?, display?, here?, ends?}
++
+ 	-- ── Abilities ───────────────────────────────────────────────────────────
+ 	--[[ Permanent unlocks, equipped before a match and activated during one.
+ 	     What is EQUIPPED and how long each slot has left ride Attributes.Player,
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/bouncer_ban.luau /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenarios/bouncer_ban.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/bouncer_ban.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenarios/bouncer_ban.luau	2026-12-29 06:36:32.002848345 +0000
+@@ -0,0 +1,301 @@
++--[[
++	bouncer_ban — REMOVE, BAN and LET BACK IN on the server (Security/BouncerService): who is out and for how long, what
++	Roblox is asked for, what is kept of it and what the page says; brothers and sisters after a day's ban and after one
++	for good; a ban that is over; Roblox refusing in every way it can; a store that is down and comes back; two servers.
++	Every person is somebody who comes, plays no round and is acted on.
++]]
++
++local STORE = "FL_Bans_v1"
++
++return {
++	seconds = 2500,
++	run = function(S)
++		local E, B = S.E, S.use("bouncer_lib")
++		local clock = S.G.core.S.os
++		local function lastCall()
++			return E.banCalls[#E.banCalls]
++		end
++		local function stored(): { any }
++			local page = E.peek(STORE, "bans")
++			return page and page.list or {}
++		end
++		local function kept(id)
++			for _, one in stored() do
++				if one.i == id then
++					return one
++				end
++			end
++			return nil
++		end
++
++		local owner = B.owner()
++		local ana, ben, cat, dan = S.join("Ana"), S.join("Ben"), S.join("Cat"), S.join("Dan")
++		S.wait(4)
++		local service = S.service("BouncerService")
++
++		-- ── what the owner reads beside a name ──
++		B.note(ben, "Fast", 3.14)
++		S.wait(3)
++		B.note(ben, "Fast", 2)
++		B.note(ben, "Air")
++		local here = B.act(owner, { what = "Look" }, "Here")
++		local row = here and B.row(here.list, ben.userId)
++		S.expect(here and #here.list == 1 and row, "only Ben is in the book")
++		local Config = S.lib("Config/BouncerConfig")
++		local words = row and Config.words(row.notes) or ""
++		S.expect(words == "FLEW  ·  TOO FAST ×2, UP TO 3.1 TIMES", "the words: '%s'", words)
++		local before = #owner.news
++		B.note(cat, "Wall")
++		S.wait(2.5)
++		S.expect(
++			#owner.news == before + 1 and B.row(owner.news[#owner.news].list, cat.userId),
++			"what is noticed while the owner looks comes by itself, once"
++		)
++		owner.fire("BouncerAct", { what = "Away" })
++		S.wait(0.5)
++		before = #owner.news
++		B.note(cat, "Reach")
++		S.wait(3)
++		S.expect(#owner.news == before, "and not after they have looked away")
++
++		-- ── REMOVE ──
++		local done = B.act(owner, { what = "Remove", id = ana.userId }, "Done")
++		S.wait(1)
++		S.expect(done and done.ok and done.line == "ANA IS OUT OF THIS SERVER.", "REMOVE says '%s'", done and done.line)
++		S.expect(ana.gone and ana.kicked == Config.Told, "Ana was sent away with '%s'", tostring(ana.kicked))
++		S.expect(service:isOut(ana.userId) and not service:isOut(ben.userId), "isOut")
++		S.expect(#E.banCalls == 0, "Roblox was asked for a ban")
++		local again = S.join("Ana")
++		S.wait(2)
++		S.expect(again.gone and again.kicked == Config.ToldAgain, "Ana came back into this server")
++		local page = B.page(owner)
++		row = B.row(page.left, ana.userId)
++		S.expect(row and row.out and row.name == "Ana", "Ana is on the page as removed")
++		S.expect(#page.left == 1 and page.bans and #page.bans == 0, "and nobody else is")
++		done = B.act(owner, { what = "Back", id = ana.userId }, "Done")
++		S.expect(done and done.ok and #E.banCalls == 0, "LET BACK IN after REMOVE asks Roblox for nothing")
++		again = S.join("Ana")
++		S.wait(2)
++		S.expect(not again.gone, "Ana may come back")
++		page = B.page(owner)
++		S.expect(#page.left == 0, "whoever is here is not among those who left")
++
++		-- ── BAN for a day, a week and for good ──
++		done = B.act(owner, { what = "Ban", id = ben.userId, span = "Day" }, "Done")
++		S.wait(1)
++		S.expect(done and done.ok and done.line == "BEN IS BANNED FOR 1 DAY.", "BAN says '%s'", done and done.line)
++		S.expect(ben.gone and ben.kicked == Config.span("Day").told, "Ben is out, with '%s'", tostring(ben.kicked))
++		local call = lastCall()
++		S.expect(call.how.duration == 86400 and call.how.universe and call.how.sparesOthers, "a day, everywhere")
++		S.expect(
++			string.find(call.how.private, "TOO FAST ×2, UP TO 3.1 TIMES", 1, true) ~= nil
++				and not string.find(call.how.private, "Ben", 1, true)
++				and not string.find(call.how.private, tostring(ben.userId), 1, true),
++			"the private reason: %s",
++			call.how.private
++		)
++		S.expect(not string.find(string.lower(call.how.told), "cheat"), "it accuses somebody")
++		S.till(function()
++			return kept(ben.userId) ~= nil
++		end, 5, "Ben is on the list")
++		local one = kept(ben.userId)
++		S.expect(one.e - one.a == 86400, "until when")
++		local keys = 0
++		for _ in one do
++			keys += 1
++		end
++		S.expect(keys == 3, "%d things are kept of a ban", keys)
++		S.expect(S.join("Ben").refused == Config.span("Day").told, "Roblox let Ben in")
++		local brother = S.join("LittleBen", { others = { ben.userId } })
++		S.wait(1)
++		S.expect(not brother.gone, "the brother on the same iPad cannot play for a day")
++
++		done = B.act(owner, { what = "Ban", id = cat.userId, span = "Week" }, "Done")
++		S.expect(done.ok and lastCall().how.duration == 7 * 86400 and lastCall().how.sparesOthers, "a week")
++		-- Dan left by himself a moment before.
++		B.note(dan, "Far")
++		S.leave(dan)
++		S.wait(1)
++		page = B.page(owner)
++		row = B.row(page.left, dan.userId)
++		S.expect(row and not row.out and Config.words(row.notes) == "JUMPED ACROSS THE MAP", "Dan has just left")
++		done = B.act(owner, { what = "Ban", id = dan.userId, span = "Good" }, "Done")
++		S.expect(done.ok and done.line == "DAN IS BANNED FOR GOOD.", "'%s'", done.line)
++		call = lastCall()
++		S.expect(call.id == dan.userId and call.how.duration == -1 and not call.how.sparesOthers, "for good")
++		S.expect(string.find(call.how.private, "JUMPED", 1, true) ~= nil, "what stood in the book is lost")
++		S.expect(S.join("Dan2", { others = { dan.userId } }).refused ~= nil, "a second account of Dan's got in")
++		S.wait(2)
++		page = B.page(owner)
++		S.expect(#page.left == 0 and #page.bans == 3, "%d left and %d banned", #page.left, #page.bans)
++		S.expect(page.bans[1].id == dan.userId and page.bans[1].ends == -1, "the newest is on top")
++		S.expect(page.bans[1].name == "Dan" and page.bans[3].name == "Ben", "with their names")
++
++		-- ── a name that is typed ──
++		local found = B.act(owner, { what = "Find", name = " @littleben " }, "Found")
++		S.expect(found.id == brother.userId and found.name == "LittleBen" and found.here, "a name is found")
++		found = B.act(owner, { what = "Find", name = "dan" }, "Found")
++		S.expect(found.id == dan.userId and found.ends == -1 and not found.here, "and that they are banned")
++		S.expect(B.act(owner, { what = "Find", name = "Nobody_9" }, "Found").line ~= nil, "nobody has it")
++		for _, bad in { "a", "", "two words", "über", string.rep("x", 21) } do
++			found = B.act(owner, { what = "Find", name = bad }, "Found")
++			S.expect(found.id == nil and string.find(found.line, "3 TO 20", 1, true), "'%s' is a name", bad)
++		end
++		S.wait(8)
++		S.expect(B.act(owner, { what = "Find", name = "spacecase201" }, "Found").line == "THAT IS YOU.", "that is you")
++		E.usersDown = true
++		found = B.act(owner, { what = "Find", name = "Ana" }, "Found")
++		S.expect(found.id == nil and string.find(found.line, "DID NOT ANSWER"), "'%s'", tostring(found.line))
++		E.usersDown = false
++		-- Somebody who has never been here: found by name, banned, and let back in.
++		E.names[777001] = "Stranger_1"
++		found = B.act(owner, { what = "Find", name = "stranger_1" }, "Found")
++		S.expect(found.id == 777001 and found.name == "Stranger_1" and not found.here, "a stranger by name")
++		S.expect(B.act(owner, { what = "Ban", id = 777001, span = "Good" }, "Done").ok, "and banned")
++		S.expect(S.join("Stranger_1", { userId = 777001 }).refused, "never here, and out")
++		-- One this server has never heard of is not acted on.
++		local calls = #E.banCalls
++		done = B.act(owner, { what = "Ban", id = 424242, span = "Good" }, "Done")
++		S.expect(not done.ok and #E.banCalls == calls, "an id out of nowhere was banned")
++
++		-- ── LET BACK IN, on another server ──
++		S.wait(2)
++		S.restart()
++		service = S.service("BouncerService")
++		owner = B.owner()
++		page = B.page(owner)
++		S.expect(#page.bans == 4 and #page.left == 0, "%d bans on the next server", #page.bans)
++		S.expect(B.row(page.bans, 777001).name == "Stranger_1", "their names are asked of Roblox")
++		done = B.act(owner, { what = "Back", id = dan.userId }, "Done")
++		S.expect(done.ok and lastCall().what == "Unban" and lastCall().id == dan.userId, "'%s'", done.line)
++		S.wait(1)
++		S.expect(kept(dan.userId) == nil and #stored() == 3, "Dan is off the list")
++		local danBack = S.join("Dan")
++		S.wait(1)
++		S.expect(not danBack.gone, "Dan plays again")
++
++		-- ── a day is over ──
++		-- (Written as an older server would have: its end is a minute away.)
++		local page_ = E.peek(STORE, "bans")
++		for _, each in page_.list do
++			if each.i == ben.userId then
++				each.e = clock.time() + 60
++			end
++		end
++		E.bans[ben.userId].ends = clock.time() + 60
++		E.poke(STORE, "bans", page_)
++		S.wait(65)
++		page = B.page(owner)
++		S.expect(B.row(page.bans, ben.userId) == nil and #page.bans == 2, "a ban that is over is not shown")
++		S.expect(not S.join("Ben").refused, "and Ben is back")
++
++		-- ── Roblox refuses ──
++		S.allow("took no ban")
++		S.allow("did not lift")
++		local eve = S.join("Eve")
++		S.wait(2)
++		E.banning = false
++		done = B.act(owner, { what = "Ban", id = eve.userId, span = "Day" }, "Done")
++		S.wait(1)
++		S.expect(not done.ok and string.find(done.line, "TICK BANNINGENABLED", 1, true), "'%s'", done.line)
++		S.expect(eve.gone and eve.kicked == Config.Told, "they are out of this server all the same")
++		S.expect(not S.join("Eve").refused, "Roblox knows of no ban")
++		S.wait(1)
++		S.expect(service:isOut(eve.userId) and kept(eve.userId) == nil, "and nothing is on the list")
++		page = B.page(owner)
++		S.expect(B.row(page.left, eve.userId).out, "the page says removed")
++		done = B.act(owner, { what = "Back", id = 777001 }, "Done")
++		S.expect(not done.ok and kept(777001), "a ban that was not lifted is still on the list")
++		E.banning = true
++		for _, how in { "HTTP 429 (Too Many Requests)", "something nobody has seen" } do
++			E.banDown = how
++			local flo = S.join("Flo")
++			S.wait(2)
++			done = B.act(owner, { what = "Ban", id = flo.userId, span = "Week" }, "Done")
++			S.wait(1)
++			S.expect(not done.ok and #done.line < 160 and flo.gone, "%s: '%s'", how, done.line)
++			S.expect(string.find(done.line, if string.find(how, "429") then "BUSY" else "TRY AGAIN"), "%s", done.line)
++			E.banDown = false
++			S.expect(B.act(owner, { what = "Back", id = flo.userId }, "Done").ok, "Flo may come back")
++			S.wait(5)
++		end
++		-- Roblox takes its time: they are out before it has answered, and a second press meanwhile does nothing.
++		E.banDelay = 9
++		local gil = S.join("Gil")
++		S.wait(2)
++		calls = #E.banCalls
++		owner.fire("BouncerAct", { what = "Ban", id = gil.userId, span = "Day" })
++		S.wait(1)
++		owner.fire("BouncerAct", { what = "Ban", id = gil.userId, span = "Good" })
++		S.wait(5)
++		S.expect(gil.gone, "somebody plays on while Roblox thinks")
++		S.wait(12)
++		S.expect(#E.banCalls == calls + 1 and lastCall().how.duration == 86400, "one ban, and the first")
++		E.banDelay = 0.3
++		-- And it takes the ban, but does not put them out.
++		E.banKicks = false
++		local hal = S.join("Hal")
++		S.wait(2)
++		done = B.act(owner, { what = "Ban", id = hal.userId, span = "Day" }, "Done")
++		S.wait(6)
++		S.expect(done.ok and hal.gone, "banned, and still here")
++		E.banKicks = true
++
++		-- ── the store is down ──
++		S.allow("list of bans could not be")
++		E.dataDown = function(store)
++			return store == STORE
++		end
++		local ida = S.join("Ida")
++		S.wait(25)
++		done = B.act(owner, { what = "Ban", id = ida.userId, span = "Good" }, "Done")
++		S.expect(done.ok, "a ban needs no list")
++		page = B.page(owner)
++		S.expect(page.failed and B.row(page.bans, ida.userId), "the page says that the list is not whole")
++		E.dataDown = false
++		S.till(function()
++			return kept(ida.userId) ~= nil
++		end, 60, "it is written when the store is back")
++		S.expect(#stored() == 5, "%d bans are kept", #stored())
++
++		-- ── more than are kept, and rubbish ──
++		local many = {}
++		for index = 1, 260 do
++			many[index] = { i = 900000 + index, a = clock.time() - index, e = -1 }
++		end
++		many[261], many[262], many[263] = "x", { i = "y" }, { i = 0 / 1, a = 1, e = 1 }
++		E.poke(STORE, "bans", { v = 1, list = many })
++		S.wait(25)
++		local jon = S.join("Jon")
++		S.wait(2)
++		B.act(owner, { what = "Ban", id = jon.userId, span = "Good" }, "Done")
++		S.wait(2)
++		S.expect(#stored() == Config.BansKept and stored()[1].i == jon.userId, "%d are kept", #stored())
++		page = B.page(owner)
++		S.expect(#page.bans == Config.BansKept, "%d are shown", #page.bans)
++		-- The server closes right after a ban.
++		local kim = S.join("Kim")
++		S.wait(2)
++		owner.fire("BouncerAct", { what = "Ban", id = kim.userId, span = "Good" })
++		S.wait(0.7)
++		S.restart()
++		S.expect(stored()[1].i == kim.userId, "a ban in the last second is on the list")
++		local owns = B.owner()
++		S.expect(not owns.gone, "the owner is still an owner")
++
++		-- ── half an hour ──
++		local lea = S.join("Lea")
++		S.wait(3)
++		S.leave(lea)
++		S.wait(29 * 60)
++		S.expect(#B.page(owns).left == 1, "29 minutes later Lea is on the page")
++		S.wait(2 * 60)
++		S.expect(#B.page(owns).left == 0, "and after half an hour not")
++		-- Nothing of any of this is in a profile or on a player.
++		for _, player in S.G.services.Players:GetPlayers() do
++			for name in player:GetAttributes() do
++				S.expect(not string.find(name, "Bounce") and not string.find(name, "Watch"), "attribute %s", name)
++			end
++		end
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/bouncer_lib.luau /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenarios/bouncer_lib.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/bouncer_lib.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenarios/bouncer_lib.luau	2026-12-29 06:35:48.575740730 +0000
+@@ -0,0 +1,66 @@
++--[[
++	bouncer_lib — no test itself: an owner of the game who presses the buttons, for the scenarios bouncer_*.
++]]
++
++return function(S)
++	local B = {}
++	local Watchbook
++
++	-- The owner comes in. Everything sent to them is kept in `news`.
++	function B.owner()
++		local id = S.lib("Config/GameConfig").Owners[1]
++		local owner = S.join("spacecase201", { userId = id })
++		owner.news = {}
++		owner.on("BouncerNews", function(news)
++			table.insert(owner.news, news)
++		end)
++		S.till(function()
++			return owner.loaded
++		end, 30, "the owner has loaded")
++		return owner
++	end
++
++	--[[ Sends an act and gives the answer: the first news of `kind` that comes after it, or nil after `seconds`. For a
++	     Page the last that comes, because it comes again when Roblox has said the names. ]]
++	function B.act(owner, payload, kind, seconds)
++		local before = #owner.news
++		owner.fire("BouncerAct", payload)
++		local waited, found = 0, nil
++		while waited < (seconds or 8) do
++			S.wait(0.1)
++			waited += 0.1
++			for index = before + 1, #owner.news do
++				if owner.news[index].kind == kind then
++					found = owner.news[index]
++				end
++			end
++			if found and kind ~= "Page" then
++				return found
++			elseif found and waited > 1.5 then
++				return found
++			end
++		end
++		return found
++	end
++
++	function B.page(owner)
++		return B.act(owner, { what = "Page" }, "Page", 5)
++	end
++
++	function B.row(list, id)
++		for _, one in list or {} do
++			if one.id == id then
++				return one
++			end
++		end
++		return nil
++	end
++
++	-- As whoever notices something writes it down.
++	function B.note(client, kind, how)
++		Watchbook = S.module("Security/Watchbook")
++		return Watchbook.note(client.player, kind, how)
++	end
++
++	return B
++end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/bouncer_round.luau /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenarios/bouncer_round.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/bouncer_round.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenarios/bouncer_round.luau	2026-12-29 06:37:07.331745412 +0000
+@@ -0,0 +1,150 @@
++--[[
++	bouncer_round — somebody is removed at the worst moment, and it is the same as if they had closed the game: in a
++	party, in the vote for the map, in the middle of a wave, with the golden gun in their hands, and as the last one of
++	the team who is alive. Everything is done twice, first by somebody who leaves and then by REMOVE, on a new server
++	each time, and what is left behind has to be the same.
++]]
++
++return {
++	seconds = 2500,
++	config = { studio = true },
++	run = function(S)
++		local function evening(how: string): { [string]: any }
++			local seen: { [string]: any } = {}
++			local checks, B = S.use("checks"), S.use("bouncer_lib")
++			local Attributes = S.lib("Net/Attributes")
++			local GA, PICKUP = Attributes.Game, Attributes.Pickup
++			local tags = S.G.services.CollectionService
++			local owner = B.owner()
++			local ana, ben, cat, dan = S.join("Ana"), S.join("Ben"), S.join("Cat"), S.join("Dan")
++			local eve = S.join("Eve")
++			S.wait(3)
++			local function goes(c)
++				if how == "leaves" then
++					S.leave(c)
++				else
++					local done = B.act(owner, { what = "Remove", id = c.userId }, "Done")
++					S.expect(done and done.ok, "%s was not removed", c.name)
++				end
++				S.wait(1)
++				S.expect(c.gone and c.player.Parent == nil, "%s is still here", c.name)
++			end
++
++			-- ── in a party ──
++			eve.fire("PartyInvite", ana.userId, "Classic")
++			S.wait(0.5)
++			ana.fire("PartyRespond", true)
++			S.wait(1)
++			S.expect(ana.last.PartyState and ana.last.PartyState[1].inParty, "Ana is in Eve's party")
++			goes(eve)
++			seen.party = ana.last.PartyState[1].inParty
++			seen.partyOf = #ana.last.PartyState[1].members
++
++			-- ── in the vote ──
++			local five = { owner, ana, ben, cat, dan }
++			for _, c in five do
++				c.fire("RequestMode", "Classic")
++			end
++			S.till(function()
++				return (owner.count.MapVoteStarted or 0) > 0 and (cat.count.MapVoteStarted or 0) > 0
++			end, 60, "the vote")
++			local id = owner.last.MapVoteStarted[1].options[1].id
++			local other = owner.last.MapVoteStarted[1].options[2].id
++			dan.fire("CastMapVote", other)
++			S.wait(0.5)
++			goes(dan)
++			owner.fire("CastMapVote", id)
++			S.wait(0.5)
++			local tally = owner.last.MapVoteUpdated[1]
++			seen.votes = string.format("%s for one, %s for the other, of %d", tostring(tally.tally[id]), tostring(tally.tally[other]), tally.voters)
++			local four = { owner, ana, ben, cat }
++			for _, c in { ana, ben, cat } do
++				c.fire("CastMapVote", id)
++			end
++			S.till(function()
++				return S.attr(GA.RoundState) ~= "Lobby"
++			end, 120, "the round")
++			S.till(function()
++				return owner.root() and ana.root() and ben.root() and cat.root()
++			end, 60, "their bodies")
++			seen.map = S.attr(GA.CurrentMap) == id
++			S.ready(four)
++			S.till(function()
++				return S.attr(GA.WavePhase) == "Active"
++			end, 120, "the first wave")
++
++			-- ── with the golden gun, in the middle of a wave ──
++			S.expect(checks.switch("God:on"))
++			S.expect(checks.switch("Gold:here"))
++			local function golden(text: any): boolean
++				return typeof(text) == "string" and string.find(text, "Paint=Gold", 1, true) ~= nil
++			end
++			local function lying()
++				for _, pickup in tags:GetTagged(Attributes.PickupTag) do
++					if pickup:IsDescendantOf(S.world()) and golden(pickup:GetAttribute(PICKUP.Build)) then
++						return pickup
++					end
++				end
++				return nil
++			end
++			local gun = lying()
++			ana.place(gun:GetPivot().Position + vector.create(2, 1, 0))
++			S.wait(0.3)
++			ana.fire("BeginInteract", gun)
++			S.wait(0.5)
++			S.expect(golden(ana.get("Loadout", "PrimaryBuild")), "Ana has the golden gun")
++			local at = ana.root().Position
++			goes(ana)
++			gun = lying()
++			seen.gold = gun ~= nil and vector.magnitude(gun:GetPivot().Position - at) < 8
++			seen.body = S.world():FindFirstChild("Ana") == nil
++			seen.running = S.attr(GA.RoundState)
++
++			-- ── the last one who is up ──
++			S.expect(checks.switch("God:off"))
++			S.expect(checks.switch("Calm:on"))
++			local survivors = S.service("SurvivorService")
++			for _, c in { owner, ben } do
++				for _ = 1, 4 do
++					survivors:damage(c.player, 1000, { damageType = "Test" })
++					S.wait(0.4)
++				end
++				if c.state() ~= "Dead" then
++					survivors:kill(c.player, { damageType = "Environment" })
++				end
++			end
++			S.wait(1)
++			seen.before = S.attr(GA.RoundState)
++			goes(cat)
++			local start = S.now()
++			S.till(function()
++				return S.attr(GA.RoundState) ~= "InProgress"
++			end, 60, "the round is over with nobody alive")
++			seen.ended = math.floor((S.now() - start) / 3)
++			S.till(function()
++				return S.attr(GA.RoundState) == "Lobby"
++			end, 90, "and the menu comes")
++			seen.here = #S.G.services.Players:GetPlayers()
++			-- Whoever left may come back, whoever was removed may not.
++			local back = S.join("Cat")
++			S.wait(2)
++			S.expect(back.gone == (how == "is removed"), "%s: Cat comes back: %s", how, tostring(not back.gone))
++			if how == "is removed" then
++				S.leave(ben)
++				S.leave(owner)
++				S.wait(1)
++				S.expect(#S.G.services.Players:GetPlayers() == 0, "nobody is left on the server")
++			end
++			return seen
++		end
++
++		local left = evening("leaves")
++		S.restart()
++		local removed = evening("is removed")
++		for name, value in left do
++			S.log("%-8s %s / %s", name, tostring(value), tostring(removed[name]))
++			S.expect(removed[name] == value, "%s: %s after leaving, %s after REMOVE", name, tostring(value), tostring(removed[name]))
++		end
++		S.expect(left.gold and left.body and left.running == "InProgress" and left.before == "InProgress", "the evening is not what it was meant to be")
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/bouncer_strangers.luau /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenarios/bouncer_strangers.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/bouncer_strangers.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenarios/bouncer_strangers.luau	2026-12-29 06:37:07.338742709 +0000
+@@ -0,0 +1,125 @@
++--[[
++	bouncer_strangers — whoever is no owner of the game, with a client of their own making, against REMOVE and BAN: every
++	act there is and nonsense, two hundred of them, and nothing is answered and nobody is out. Nothing of it reaches
++	anybody but the owner, whatever happens, in no message and no attribute. And the owner's own client gone mad: an
++	owner stays, whoever asks, numbers that are none do nothing, and a flood is cut short. `studio=true` is the same in
++	Studio, where Roblox bans nobody and nothing is written.
++]]
++
++return {
++	seconds = 600,
++	run = function(S)
++		local E, B = S.E, S.use("bouncer_lib")
++		local studio = S.opt("studio", false) == true
++		local owner = B.owner()
++		local ana, ben = S.join("Ana"), S.join("Ben")
++		local heard = 0
++		for _, c in { ana, ben } do
++			c.on("BouncerNews", function()
++				heard += 1
++			end)
++		end
++		S.wait(4)
++		local before = {}
++		for name in ben.player:GetAttributes() do
++			before[name] = true
++		end
++		for _, kind in { "Fast", "Far", "Air", "Wall", "Shots", "Hits", "Reach", "Flood", "Pass" } do
++			B.note(ben, kind, 9)
++		end
++		S.wait(1)
++		for name in ben.player:GetAttributes() do
++			S.expect(before[name], "a note made the attribute %s", name)
++		end
++
++		-- ── a stranger ──
++		local acts = {
++			{ what = "Look" },
++			{ what = "Page" },
++			{ what = "Find", name = "Ben" },
++			{ what = "Remove", id = ben.userId },
++			{ what = "Ban", id = ben.userId, span = "Good" },
++			{ what = "Back", id = ben.userId },
++			{ what = "Remove", id = owner.userId },
++		}
++		for _ = 1, 30 do
++			for _, act in acts do
++				ana.fire("BouncerAct", act)
++			end
++		end
++		ana.fire("BouncerAct")
++		ana.fire("BouncerAct", "Remove", ben.userId)
++		ana.fire("BouncerAct", owner.player, { what = "Remove", id = ben.userId })
++		S.wait(5)
++		S.expect(not ben.gone and not owner.gone and #E.banCalls == 0, "a stranger did something")
++		S.expect(heard == 0, "a stranger was answered %d times", heard)
++		S.expect(not S.service("BouncerService"):isOut(ben.userId), "Ben is out")
++
++		-- ── the owner against themselves, and nonsense ──
++		local count = #owner.news
++		for _, id in { owner.userId, 0, 0 / 0, math.huge, 1.5, "1001", {}, true } do
++			owner.fire("BouncerAct", { what = "Remove", id = id })
++			S.wait(0.8)
++			owner.fire("BouncerAct", { what = "Ban", id = id, span = "Good" })
++			S.wait(0.8)
++		end
++		S.wait(8)
++		for _, act in
++			{
++				{ what = "Ban", id = ben.userId },
++				{ what = "Ban", id = ben.userId, span = "Year" },
++				{ what = "Ban", id = ben.userId, span = -1 },
++				{ what = "Shoot", id = ben.userId },
++				{ id = ben.userId },
++				{ what = "Find", name = 5 },
++				{ what = "Find", name = string.rep("a", 5000) },
++			}
++		do
++			owner.fire("BouncerAct", act)
++		end
++		S.wait(3)
++		S.expect(#owner.news == count and not owner.gone and not ben.gone, "nonsense did something")
++		S.expect(#E.banCalls == 0, "Roblox was asked")
++		-- A negative number is nobody this server has.
++		S.wait(8)
++		local gone = B.act(owner, { what = "Remove", id = -5 }, "Done")
++		S.expect(gone and not gone.ok, "somebody who never was is out")
++		S.wait(10)
++		count = #owner.news
++		for _ = 1, 400 do
++			owner.fire("BouncerAct", { what = "Look" })
++		end
++		S.wait(3)
++		S.expect(#owner.news - count <= 15, "a flood was answered %d times", #owner.news - count)
++		S.wait(10)
++
++		-- ── and one real act, which nobody else hears of ──
++		local done = B.act(owner, { what = "Ban", id = ben.userId, span = "Day" }, "Done")
++		S.wait(6)
++		S.expect(ben.gone and heard == 0, "Ben is out and nobody was told")
++		if studio then
++			S.expect(not done.ok and string.find(done.line, "STUDIO", 1, true), "Studio says so: %s", done.line)
++			S.expect(#E.banCalls == 0 and next(E.data["FL_Bans_v1"] or {}) == nil, "Studio wrote something")
++			local page = B.page(owner)
++			S.expect(page.studio and #page.left == 1 and page.left[1].out, "the page in Studio")
++			S.expect(B.act(owner, { what = "Back", id = ben.userId }, "Done").ok, "and back")
++			S.attr("FL_DebugTest", "Bouncer")
++			S.wait(1)
++			page = B.page(owner)
++			S.expect(#page.left == 4, "the test switch: %d have left", #page.left)
++			local id = page.left[1].id
++			S.wait(6)
++			S.expect(B.act(owner, { what = "Remove", id = id }, "Done").ok, "one of them is removed")
++			S.expect(B.act(owner, { what = "Ban", id = id, span = "Good" }, "Done").ok == false, "and banned")
++		else
++			S.expect(done.ok, "'%s'", done.line)
++		end
++		-- An owner who has left is forgotten, and no longer sent anything.
++		owner.fire("BouncerAct", { what = "Look" })
++		S.wait(1)
++		S.leave(owner)
++		B.note(ana, "Fast", 2)
++		S.wait(4)
++		S.expect(heard == 0, "a note went to a stranger")
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/server/engine.luau /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/server/engine.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/server/engine.luau	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/server/engine.luau	2026-12-29 06:34:52.608642725 +0000
+@@ -231,6 +231,57 @@
+ 		end
+ 		return newBody("Player", T.CFrame.new(0, 3, 0), copyDescription(from))
+ 	end
++	-- ── bans: what stays at Roblox from one server to the next ──
++	X.bans = {} :: { [number]: any } -- userId -> { ends, duration, told, private, universe, sparesOthers }
++	X.banCalls = {} :: { any }
++	X.banning = true -- Players.BanningEnabled
++	X.banDown = false :: any -- true, or the words Roblox throws
++	X.banDelay = 0.3
++	X.banKicks = true -- false: Roblox takes the ban and is slow to put them out
++	local BAN_KEYS = {
++		UserIds = true,
++		ApplyToUniverse = true,
++		Duration = true,
++		DisplayReason = true,
++		PrivateReason = true,
++		ExcludeAltAccounts = true,
++	}
++	local function banApi(name: string)
++		if V.isStudio then
++			error("Players:" .. name .. "() is not supported in Studio", 0)
++		elseif not X.banning then
++			error("Players:" .. name .. "() failed: Players.BanningEnabled is not enabled for this place", 0)
++		elseif X.banDown then
++			S.sleep(X.banDelay)
++			error(if type(X.banDown) == "string" then X.banDown else "HTTP 500 (Internal Server Error)", 0)
++		end
++	end
++	local function banIds(name: string, how: any): { number }
++		local ids = type(how) == "table" and how.UserIds
++		if type(ids) ~= "table" or #ids == 0 or #ids > 50 then
++			error("Players:" .. name .. "(): UserIds must be an array of 1 to 50 ids", 0)
++		end
++		for _, id in ids do
++			if type(id) ~= "number" or id % 1 ~= 0 or id <= 0 then
++				error("Players:" .. name .. "(): invalid UserId", 0)
++			end
++		end
++		return ids
++	end
++	-- What keeps somebody out: a ban of their own, or one of an account Roblox knows to be theirs as well.
++	local function banOf(id: number, others: { number }?): any
++		local own = X.bans[id]
++		if own and own.ends > S.os.time() then
++			return own
++		end
++		for _, other in others or {} do
++			local ban = X.bans[other]
++			if ban and not ban.sparesOthers and ban.ends > S.os.time() then
++				return ban
++			end
++		end
++		return nil
++	end
+ 	A.define("Players", {
+ 		GetPlayers = function()
+ 			return playersOf()
+@@ -262,13 +313,66 @@
+ 		end,
+ 		GetUserIdFromNameAsync = function(_, name)
+ 			S.sleep(0.1)
++			if X.usersDown == true then
++				error("HTTP 500 (Internal Server Error)", 0)
++			end
++			-- Capital letters make no difference to Roblox.
+ 			for id, known in X.names do
+-				if known == name then
++				if string.lower(known) == string.lower(name) then
+ 					return id
+ 				end
+ 			end
+ 			error("Players:GetUserIdFromNameAsync() failed: Unknown user", 0)
+ 		end,
++		--[[ The ban API. It throws for everything it will not have, and in Studio in any case. Whether it is on is a
++		     property a script can neither read nor write (`BanningEnabled`): here it is X.banning. ]]
++		BanAsync = function(_, how)
++			banApi("BanAsync")
++			local ids = banIds("BanAsync", how)
++			local duration, told, private = how.Duration, how.DisplayReason, how.PrivateReason
++			if type(duration) ~= "number" or duration % 1 ~= 0 or (duration <= 0 and duration ~= -1) then
++				error("Duration must be a positive integer or -1", 0)
++			elseif type(told) ~= "string" or #told > 400 then
++				error("DisplayReason must be a string of at most 400 characters", 0)
++			elseif type(private) ~= "string" or #private > 1000 then
++				error("PrivateReason must be a string of at most 1000 characters", 0)
++			end
++			for key in how do
++				if not BAN_KEYS[key] then
++					error("Unexpected key in the ban configuration: " .. tostring(key), 0)
++				end
++			end
++			S.sleep(X.banDelay)
++			for _, id in ids do
++				X.bans[id] = {
++					ends = if duration < 0 then math.huge else S.os.time() + duration,
++					duration = duration,
++					told = told,
++					private = private,
++					universe = how.ApplyToUniverse ~= false,
++					sparesOthers = how.ExcludeAltAccounts == true,
++				}
++				table.insert(X.banCalls, { what = "Ban", id = id, how = X.bans[id], at = S.now })
++				-- Roblox puts them out by itself, from every server.
++				for _, client in table.clone(G.clients) do
++					if client.userId == id and X.banKicks then
++						client.kicked = told
++						S.task.defer(function()
++							G.leave(client)
++						end)
++					end
++				end
++			end
++		end,
++		UnbanAsync = function(_, how)
++			banApi("UnbanAsync")
++			local ids = banIds("UnbanAsync", how)
++			S.sleep(X.banDelay)
++			for _, id in ids do
++				X.bans[id] = nil
++				table.insert(X.banCalls, { what = "Unban", id = id, at = S.now })
++			end
++		end,
+ 		GetUserThumbnailAsync = function(_, id)
+ 			S.sleep(0.1)
+ 			return "rbxthumb://type=AvatarHeadShot&id=" .. id .. "&w=150&h=150", true
+@@ -529,7 +633,9 @@
+ 	local nextId = 1000
+ 	--[[
+ 		A player joins. `options`: userId, displayName, joinData (TeleportData, SourcePlaceId ...), quiet = true for
+-		a client that never finishes loading, load = seconds until it has, friends = { [userId] = true }.
++		a client that never finishes loading, load = seconds until it has, friends = { [userId] = true }, others =
++		{ userId } the accounts Roblox knows to be the same person's. Whoever is banned does not get in: no Player is
++		made, and what comes back is a client that is gone, with `refused` the words Roblox shows.
+ 	]]
+ 	function G.join(name: string, options: any?): any
+ 		options = options or {}
+@@ -538,6 +644,10 @@
+ 		X.idOf = X.idOf or {}
+ 		X.idOf[name] = id
+ 		X.names[id] = name
++		local banned = banOf(id, options.others)
++		if banned then
++			return { gone = true, refused = banned.told, name = name, userId = id, last = {}, count = {}, at = {} }
++		end
+ 		local player = I.make("Player", nil, name)
+ 		I.put(player, "UserId", id)
+ 		I.put(player, "DisplayName", options.displayName or name)
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/server/main.luau /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/server/main.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/server/main.luau	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/server/main.luau	2026-12-29 06:34:52.608994562 +0000
+@@ -283,6 +283,9 @@
+ end
+ function X.join(name: string, options: any?): any
+ 	local client = G.join(name, options)
++	if client.refused then -- banned: Roblox lets them no further than this
++		return client
++	end
+ 	K.equip(client)
+ 	K.boot(client, options)
+ 	return client

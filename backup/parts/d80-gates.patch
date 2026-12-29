@@ -1,0 +1,1822 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Combat/BallisticsService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Combat/BallisticsService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Combat/BallisticsService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Combat/BallisticsService.lua	2026-12-29 06:38:55.552086588 +0000
+@@ -70,6 +70,7 @@
+ local Types = require(Shared.Types)
+ local WeaponConfig = require(Shared.Config.WeaponConfig)
+ 
++local Habits = require(script.Parent.Parent.Security.Habits)
+ local PositionHistory = require(script.Parent.PositionHistory)
+ 
+ type WeaponDefinition = WeaponConfig.WeaponDefinition
+@@ -166,6 +167,8 @@
+ local EFFECT_RADIUS = GoreConfig.Budget.CullDistance
+ 
+ local EPSILON = 1e-4
++-- The longest a direction may be. One with 1e30 in it is a number on arrival, and no direction once it is made a unit of.
++local LONGEST_WAY = 1e6
+ 
+ --[[ States in which a survivor cannot fire at all. Incapacitated is deliberately
+      absent: being down means the pistol only, which is checked separately. ]]
+@@ -589,6 +592,12 @@
+ 		if inventory and payload.weaponId ~= inventory:getActiveWeapon(player) then
+ 			return
+ 		end
++		--[[ Every shot asked for, also those that are refused below for coming too soon: how many there are is
++		     what tells a gun that has been made faster from a line that hung (Security/Habits). ]]
++		local _, asked = if inventory then inventory:getActiveWeapon(player) else nil, nil
++		if asked and asked.fireMode ~= "Melee" and not asked.nativeTool then
++			Habits.hurry(player, "gun", WeaponConfig.getFireDelay(asked), payload.weaponId, asked.drawTime)
++		end
+ 		-- clientTime rides along in the payload and is ignored: what matters is
+ 		-- not when the shot left but what the shooter was looking at, and `seen`
+ 		-- says that outright. See PositionHistory.
+@@ -703,7 +712,7 @@
+ 	if not isFiniteVector(origin) or not isFiniteVector(direction) then
+ 		return records
+ 	end
+-	if direction.Magnitude < EPSILON then
++	if direction.Magnitude < EPSILON or direction.Magnitude > LONGEST_WAY then
+ 		return records
+ 	end
+ 	if not isValidSeed(seed) then
+@@ -802,6 +811,8 @@
+ 	if not headPosition then
+ 		return records
+ 	end
++	-- (Taken or not: one that comes from further off than a camera stands is looked at again when the body has caught up.)
++	Habits.shotFrom(shooter, origin, headPosition, RigUtil.getRoot(character))
+ 	if (origin - headPosition).Magnitude > VALIDATION.PositionTolerance then
+ 		return records
+ 	end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Combat/MeleeService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Combat/MeleeService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Combat/MeleeService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Combat/MeleeService.lua	2026-12-29 06:38:55.552865968 +0000
+@@ -67,6 +67,8 @@
+ local Types = require(Shared.Types)
+ local WeaponConfig = require(Shared.Config.WeaponConfig)
+ 
++local Habits = require(script.Parent.Parent.Security.Habits)
++
+ --[[ One body inside the swept cone, already measured. `isSurvivor` is decided
+      here rather than re-derived later, because the shove treats the two kinds of
+      body as completely different events. ]]
+@@ -290,7 +292,8 @@
+ 
+ 	local claimed = origin :: Vector3
+ 	local aim = direction :: Vector3
+-	if aim.Magnitude < EPSILON then
++	-- (And one of 1e30 is a number on arrival, and no direction once it is made a unit of.)
++	if aim.Magnitude < EPSILON or aim.Magnitude > 1e6 then
+ 		return nil
+ 	end
+ 
+@@ -716,6 +719,8 @@
+ 	-- unspammable; a client swinging at its real fire rate never notices.
+ 	local now = os.clock()
+ 	local state = stateFor(player)
++	-- Every swing asked for, granted or not, as with the guns: nothing is refused for it.
++	Habits.hurry(player, "swing", WeaponConfig.getFireDelay(definition))
+ 	if now - state.lastSwingAt < WeaponConfig.getFireDelay(definition) * FIRE_DELAY_LENIENCY then
+ 		return records
+ 	end
+@@ -991,6 +996,7 @@
+ 	local now = os.clock()
+ 	local state = stateFor(player)
+ 	local cooldown = if isFatigued(state, now) then SHOVE.FatigueCooldown else SHOVE.Cooldown
++	Habits.hurry(player, "shove", SHOVE.Cooldown)
+ 	-- Lenient like the swing: two packets bunched by the network are not a
+ 	-- player shoving faster than the client let them.
+ 	if now - state.lastShoveAt < cooldown * FIRE_DELAY_LENIENCY then
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Economy/CodeService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Economy/CodeService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Economy/CodeService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Economy/CodeService.lua	2026-12-29 06:38:55.997122129 +0000
+@@ -43,6 +43,8 @@
+ local Remotes = require(Shared.Net.Remotes)
+ local Trove = require(Shared.Util.Trove)
+ 
++local Habits = require(script.Parent.Parent.Security.Habits)
++
+ local CodeService = {}
+ 
+ local ATTEMPT_THROTTLE = 1.0 -- seconds between tries, per player
+@@ -161,7 +163,10 @@
+ 	local now = os.clock()
+ 
+ 	if now < entry.lockedUntil or now < entry.readyAt then
+-		answer(player, false, REASON.Busy)
++		-- Told, because their button waits for a word; but not as often as somebody cares to ask.
++		if Habits.mayAsk(player, "code") then
++			answer(player, false, REASON.Busy)
++		end
+ 		return
+ 	end
+ 	entry.readyAt = now + ATTEMPT_THROTTLE
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Economy/PassService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Economy/PassService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Economy/PassService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Economy/PassService.lua	2026-12-29 06:39:40.224836694 +0000
+@@ -54,6 +54,9 @@
+ local Signal = require(Shared.Util.Signal)
+ local Trove = require(Shared.Util.Trove)
+ 
++local GateRules = require(script.Parent.Parent.Security.GateRules)
++local Watchbook = require(script.Parent.Parent.Security.Watchbook)
++
+ local PassService = {}
+ 
+ --[[
+@@ -333,6 +336,48 @@
+ 	end
+ end
+ 
++--[[
++	── A PURCHASE IS A CLIENT'S WORD ────────────────────────────────────────────
++	PromptGamePassPurchaseFinished is fired on the server because the player's own game says that the window was closed
++	with a yes, and a changed one can say it without a window. So Roblox is asked again some minutes later
++	(GateRules.Pass). Whatever it answers, nothing is taken away: they keep the pass for this visit, and the next visit
++	asks Roblox and nobody else. A no to the last question is only written into the Watchbook, for the owner to read.
++
++	Not `refresh`, whose answer goes into the cache: that says yes already, and has to go on saying it. And one that
++	throws is no answer. It is asked again until there is one.
++]]
++local asking = (setmetatable({}, { __mode = "k" }) :: any) :: { [Player]: { [string]: boolean } }
++local function askAgain(player: Player, pass: PassConfig.Pass)
++	local rule = GateRules.Pass
++	local mine = asking[player] or {}
++	asking[player] = mine
++	if mine[pass.id] or #rule.Ask == 0 or not GateRules.Enabled or GameConfig.isOwner(player) then
++		return
++	end
++	mine[pass.id] = true
++	task.spawn(function()
++		local said = os.clock()
++		for _, after in rule.Ask do
++			task.wait(math.max(said + after - os.clock(), 0))
++			while player.Parent do
++				local ok, owns = pcall(function()
++					return MarketplaceService:UserOwnsGamePassAsync(player.UserId, pass.gamePassId)
++				end)
++				if ok and owns == true then
++					return
++				elseif ok then
++					break
++				end
++				task.wait(rule.Retry)
++			end
++			if not player.Parent then
++				return
++			end
++		end
++		Watchbook.note(player, "Pass")
++	end)
++end
++
+ local function onJoin(player: Player)
+ 	state[player] = {}
+ 	--[[ Off the join thread. UserOwnsGamePassAsync is a web call per pass, and
+@@ -450,9 +495,14 @@
+ 			if not pass then
+ 				return
+ 			end
+-			ownedTable(player)
++			--[[ Somebody Roblox itself has said yes about needs no second question, and nobody else is asked about
++			     either: a word about a player who has gone would put a page up for them again. ]]
++			local before = ownedTable(player)[pass.id]
+ 			setOwned(player, pass.id, true)
+ 			publish(player)
++			if before ~= true then
++				askAgain(player, pass)
++			end
+ 		end
+ 	)
+ end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Level/PuzzleService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Level/PuzzleService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Level/PuzzleService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Level/PuzzleService.lua	2026-12-29 06:38:55.816816976 +0000
+@@ -117,6 +117,7 @@
+ local Trove = require(Shared.Util.Trove)
+ 
+ local LightMarks = require(script.Parent.Parent.Assets.LightMarks)
++local Habits = require(script.Parent.Parent.Security.Habits)
+ local LootRoomDressing = require(script.Parent.LootRoomDressing)
+ local ShutRoom = require(script.Parent.ShutRoom)
+ local MoneyStack = require(script.Parent.Parent.Assets.MoneyStack)
+@@ -1647,7 +1648,12 @@
+ 	end
+ 
+ 	local at = centreOf(prop)
+-	return at ~= nil and (root.Position - at).Magnitude <= REACH
++	if not at then
++		return false
++	end
++	-- Asked for each press and for nothing else, so one from far away is a press from far away.
++	Habits.reach(player, (root.Position - at).Magnitude, REACH)
++	return (root.Position - at).Magnitude <= REACH
+ end
+ 
+ --[[ Something on a prop that a Sound can hang off. AudioService:playOn wants a
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/Campaign/TowerPuzzles.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Round/Campaign/TowerPuzzles.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/Campaign/TowerPuzzles.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Round/Campaign/TowerPuzzles.lua	2026-12-29 06:38:55.822412795 +0000
+@@ -128,6 +128,7 @@
+ local Trove = require(Shared.Util.Trove)
+ 
+ local Pack = require(script.Parent.Parent.Parent.Level.Generators.Pack)
++local Habits = require(script.Parent.Parent.Parent.Security.Habits)
+ local TowerCode = require(script.Parent.Parent.Parent.Level.Puzzles.TowerCode)
+ local TowerFuse = require(script.Parent.Parent.Parent.Level.Puzzles.TowerFuse)
+ local TowerOrder = require(script.Parent.Parent.Parent.Level.Puzzles.TowerOrder)
+@@ -1706,6 +1707,10 @@
+ 	-- 6. On their feet, and in reach of the prop.
+ 	if not atMachine(player, target, if act == "take" then PUZZLES.FuseClaimRange else REACH) then
+ 		sendResult(player, act, index, false, COPY.ReplyStepUp)
++		local root = Kit.rootOf(player)
++		if root and target:IsA("PVInstance") then
++			Habits.reach(player, (root.Position - target:GetPivot().Position).Magnitude, REACH)
++		end
+ 		if act == "take" or act == "fit" or act == "open" then
+ 			notice(player, COPY.ReplyStepUp)
+ 		end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/LobbyService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Round/LobbyService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/LobbyService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Round/LobbyService.lua	2026-12-29 06:39:40.224380250 +0000
+@@ -76,6 +76,7 @@
+ local Remotes = require(Shared.Net.Remotes)
+ local Trove = require(Shared.Util.Trove)
+ 
++local GateRules = require(script.Parent.Parent.Security.GateRules)
+ local Teleport = require(script.Parent.Teleport)
+ 
+ local MM = GameModeConfig.Matchmaking
+@@ -698,6 +699,29 @@
+ 	return true
+ end
+ 
++--[[ When this player has invited that one lately, by UserId, however each of those ended. Whoever says yes is in
++     the party and cannot be asked, so this only ever fills up for somebody who does not come. ]]
++local asks: { [Player]: { [number]: { number } } } = setmetatable({}, { __mode = "k" }) :: any
++local function mayInvite(player: Player, target: Player): boolean
++	local rule = GateRules.Invites
++	if rule.Times <= 0 then
++		return true
++	end
++	local now = os.clock()
++	local mine = asks[player] or {}
++	asks[player] = mine
++	local times = mine[target.UserId] or {}
++	mine[target.UserId] = times
++	while times[1] and now - times[1] > rule.Within do
++		table.remove(times, 1)
++	end
++	if #times >= rule.Times then
++		return false
++	end
++	table.insert(times, now)
++	return true
++end
++
+ --[[
+ 	Offers somebody in this server a place.
+ 
+@@ -758,6 +782,13 @@
+ 		answer(player, "Invite", false, "notnow")
+ 		return false
+ 	end
++
++	--[[ And one that is taken back before they could say no was no no: a party opened, closed and opened again
++	     put the same card in front of the same person every two seconds. ]]
++	if not mayInvite(player, target) then
++		answer(player, "Invite", false, "notnow")
++		return false
++	end
+ 
+ 	local opened = party == nil
+ 	local into = party or openParty(player, normalizeMode(mode))
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/RequisitionService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Round/RequisitionService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/RequisitionService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Round/RequisitionService.lua	2026-12-29 06:38:55.825462029 +0000
+@@ -48,6 +48,8 @@
+ local Rivals = require(Shared.Util.Rivals)
+ local Trove = require(Shared.Util.Trove)
+ 
++local Habits = require(script.Parent.Parent.Security.Habits)
++
+ local GA = Attributes.Game
+ 
+ --[[ Matches RoundService's own callout length, so a requisition reads like
+@@ -163,6 +165,10 @@
+ 	if not entry then
+ 		return -- a bad id is not worth a reply; nothing legitimate sends one
+ 	end
++	-- Every way out of here answers, so whoever asks a thousand times a second was told no a thousand times.
++	if not Habits.mayAsk(player, "requisition") then
++		return
++	end
+ 
+ 	if not inBuyWindow() then
+ 		reply(player, entry.id, false, "Only between waves.")
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/GateRules.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Security/GateRules.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/GateRules.lua	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Security/GateRules.lua	2026-12-29 06:38:26.510442898 +0000
+@@ -0,0 +1,56 @@
++--!strict
++--[[
++	GateRules — the numbers of what is noticed about messages (Security/Habits, Security/GateService). On the server
++	only: a client that could read them would know how fast is just slow enough.
++
++	Everything here only NOTICES. What a client may do is decided where it asks for it, as it always was, and these
++	numbers can all be generous: whoever cheats does it all evening, and somebody whose line hangs does it for a moment.
++]]
++
++local GateRules = {
++	--[[ Off, and nobody is noticed for anything here: the game asks, answers and refuses as in alpha 80c but for the
++	     limits below that have a number of their own. ]]
++	Enabled = true,
++
++	--[[ A gun, a blade or a shove more often than it can. Every shot a client sends costs its gun's own delay (and the
++	     time to draw it, when it is another gun than before), and the clock on the wall pays it back. `Ahead` is how
++	     many seconds somebody may be in front of the clock: a line that hangs brings everything at once, and is in
++	     front by as long as it hung. Whoever fires twice as fast as the gun is there after as many seconds of it. ]]
++	Shots = { Ahead = 8 },
++
++	--[[ A shot from where the shooter is not. Their game says where the camera was, their body comes along a moment
++	     later, so a shot from `Far` studs off is looked at again after `Wait` seconds: by then the body has come past
++	     there, if it was true. BallisticsService refuses one from more than 18 studs away and always did. `Far` is
++	     more than the camera ever stands behind a survivor. ]]
++	Stray = { Far = 12, Wait = 2.5, Look = 0.25 },
++
++	--[[ One strange thing is a bad moment. `Times` of the same kind, each in another second, within `Within` seconds
++	     is a habit, and that is what is noted. ]]
++	Again = { Times = 5, Within = 30 },
++
++	--[[ A press on something from more than so many times the reach there is, and at least so many studs beyond it.
++	     A single one is somebody whose body has not caught up with them. ]]
++	Reach = { Share = 1.5, Beyond = 12 },
++
++	--[[ All messages of one client together, in each stretch of `Every` seconds. A held trigger is some twenty a
++	     second, a turret or a walrus fifteen, and a line that hung for a quarter of a minute brings three hundred at
++	     once. Nothing is refused for it. ]]
++	Flood = { Every = 10, Most = 1200 },
++
++	--[[ "I have bought this pass" is a word any client can say, and it has its weapon at once all the same, because
++	     Roblox can be late with its own answer. So Roblox is asked again so many seconds later, each time only if it
++	     said no the time before, and a no to the last of them is noted. Nothing is ever taken away for it. An answer
++	     that does not come is no answer: it is asked for again `Retry` seconds later. An empty list asks nothing. ]]
++	Pass = { Ask = { 240, 720 }, Retry = 90 },
++
++	--[[ How many answers in words a client gets out of one button: `Burst` at once and `Every` second another. Past that
++	     it is not answered any more, and nothing it asks for is done. No thumb gets there. 0 for Burst: no limit. ]]
++	Answers = { Burst = 8, Every = 0.4 },
++
++	--[[ An invitation to a party comes up over whatever the other one has open. NOT NOW, said twice, keeps somebody
++	     off for a while (LobbyService), and whoever takes the invitation back before it is answered was never told no.
++	     So one player asks another at most `Times` times within `Within` seconds. 0 for Times: as often as they like. ]]
++	Invites = { Times = 4, Within = 120 },
++}
++
++return GateRules
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/GateService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Security/GateService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/GateService.lua	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Security/GateService.lua	2026-12-29 06:38:26.518451743 +0000
+@@ -0,0 +1,87 @@
++--!strict
++--[[
++	GateService — how many messages a client sends altogether, and the clock for Security/Habits.
++
++	Every handler has a limit of its own for what it does, and none of them sees the others. This one sees all of them:
++	it listens to every remote there is beside whoever answers it, adds one, and lets it pass. Whoever is far beyond what
++	hands can do for a whole stretch of time (GateRules.Flood) is noted, and nothing is refused: the scenario gates_flood
++	sends two thousand a second to every remote, and none of them costs the server or the other players anything worth
++	refusing for.
++
++	It listens to the remotes the server only sends on as well. A client can fire those too, and with nobody listening
++	Roblox keeps what comes, and fills the server's Output with a line for each one it throws away.
++]]
++
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Registry = require(Shared.Util.Registry)
++local Remotes = require(Shared.Net.Remotes)
++local Trove = require(Shared.Util.Trove)
++
++local GateRules = require(script.Parent.GateRules)
++local Habits = require(script.Parent.Habits)
++local Watchbook = require(script.Parent.Watchbook)
++
++local GateService = {}
++
++local serviceTrove = Trove.new()
++local heard: { [Player]: number } = {}
++
++--[[ One more message from `player`. Public for the one remote of ours that is a function and has room for one listener
++     only (the bootstrap's RequestInitialState). ]]
++function GateService:heard(player: Player)
++	heard[player] = (heard[player] or 0) + 1
++end
++
++function GateService:init() end
++
++function GateService:start()
++	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
++		heard[player] = nil
++		Habits.forget(player)
++	end)
++	if not GateRules.Enabled then
++		return
++	end
++
++	local function count(player: Player)
++		heard[player] = (heard[player] or 0) + 1
++	end
++	for _, remote in Remotes.Event do
++		serviceTrove:connect(remote.OnServerEvent, count)
++	end
++
++	local countedAt, lookedAt = os.clock(), 0
++	serviceTrove:connect(RunService.Heartbeat, function()
++		local now = os.clock()
++		if now - lookedAt >= GateRules.Stray.Look then
++			lookedAt = now
++			Habits.look()
++		end
++		local since = now - countedAt
++		if since < GateRules.Flood.Every then
++			return
++		end
++		countedAt = now
++		-- (A server that stood still for a while has heard all of that while in one go.)
++		local most = GateRules.Flood.Most * since / GateRules.Flood.Every
++		for player, many in heard do
++			if many > most then
++				Watchbook.note(player, "Flood", many / most)
++			end
++		end
++		table.clear(heard)
++	end)
++end
++
++function GateService:destroy()
++	table.clear(heard)
++	serviceTrove:destroy()
++end
++
++Registry.register("GateService", GateService)
++
++return GateService
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/Habits.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Security/Habits.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/Habits.lua	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Security/Habits.lua	2026-12-29 06:38:26.514512312 +0000
+@@ -0,0 +1,193 @@
++--!strict
++--[[
++	Habits — tells a bad moment from a habit, for whoever takes a client's word (the guns, the blades, the prompts).
++
++	A changed client asks for things that cannot be. So does an honest one, for a moment, when its line hangs: everything
++	it sent comes at once, from places its body has not reached yet. Refusing is not this module's business; every
++	handler does that for itself, by its own rules, and says nothing. What is left over is worth a line in the Watchbook
++	only when it goes on, and that is the question asked here.
++
++	Nothing in here can hurt a player: it counts, and it writes into Security/Watchbook. The numbers are in
++	Security/GateRules.
++]]
++
++local GateRules = require(script.Parent.GateRules)
++local Watchbook = require(script.Parent.Watchbook)
++
++local Habits = {}
++
++type Clock = {
++	owed: number, -- until when the hands would be busy with all they have done
++	since: number, -- when they began without a rest
++	spent: number, -- how many seconds of work it was since then
++	last: string, -- which gun it was
++}
++type Stray = { origin: Vector3, off: number, nearest: number, was: Vector3, till: number, root: BasePart }
++type Page = {
++	clocks: { [string]: Clock },
++	strange: { [string]: { number } },
++	tokens: { [string]: { left: number, at: number } },
++	stray: Stray?,
++}
++
++local pages: { [Player]: Page } = {}
++
++local function pageOf(player: Player): Page
++	local page = pages[player]
++	if not page then
++		page = { clocks = {}, strange = {}, tokens = {}, stray = nil }
++		pages[player] = page
++	end
++	return page
++end
++
++--[[ Something that takes `cost` seconds by the hands of an honest player was asked for, whether or not it was granted.
++     `with` is the weapon it was done with, and `draw` what it costs to take that one out, if it was another before.
++
++     What counts is how far all of it together is ahead of the clock on the wall. For somebody who plays that is never more
++     than their line hung for; for a client that is too fast it grows for as long as it goes on. ]]
++function Habits.hurry(player: Player, what: string, cost: number, with: string?, draw: number?)
++	if not GateRules.Enabled or cost ~= cost or cost <= 0 then
++		return
++	end
++	local now = os.clock()
++	local clocks = pageOf(player).clocks
++	local clock = clocks[what]
++	if not clock then
++		clock = { owed = now, since = now, spent = 0, last = "" }
++		clocks[what] = clock
++	end
++	if clock.owed <= now then
++		clock.owed, clock.since, clock.spent = now, now, 0
++	end
++	if with and with ~= clock.last then
++		cost += if clock.last ~= "" then draw or 0 else 0
++		clock.last = with
++	end
++	clock.owed += cost
++	clock.spent += cost
++	if clock.owed - now > GateRules.Shots.Ahead then
++		-- (All of it in one moment would be a thousand times too fast. It is the going on that is measured.)
++		Watchbook.note(player, "Shots", clock.spent / math.max(now - clock.since, 1))
++		clock.owed, clock.since, clock.spent = now, now, 0
++	end
++end
++
++--[[ Something that cannot be, once. Said `Again.Times` times, each in another second, it is a habit, and `kind` is noted.
++     True when it was. ]]
++function Habits.strange(player: Player, what: string, kind: string, how: number?): boolean
++	if not GateRules.Enabled then
++		return false
++	end
++	local now = os.clock()
++	local all = pageOf(player).strange
++	local times = all[what]
++	if not times then
++		times = {}
++		all[what] = times
++	end
++	if times[#times] and now - times[#times] < 1 then
++		return false
++	end
++	while times[1] and now - times[1] > GateRules.Again.Within do
++		table.remove(times, 1)
++	end
++	table.insert(times, now)
++	if #times < GateRules.Again.Times then
++		return false
++	end
++	table.clear(times)
++	return Watchbook.note(player, kind, how)
++end
++
++-- USE on something `distance` studs away, which is had from `reach` at the most.
++function Habits.reach(player: Player, distance: number, reach: number)
++	local rule = GateRules.Reach
++	if distance > reach * rule.Share and distance > reach + rule.Beyond then
++		Habits.strange(player, "reach", "Reach", distance / reach)
++	end
++end
++
++--[[ A shot was fired from `origin`, and their head was at `head` when it came. Too far for a camera, it is remembered,
++     and `look` finds out whether the body ever came there. One at a time: whoever does it does it again. ]]
++function Habits.shotFrom(player: Player, origin: Vector3, head: Vector3, root: BasePart?)
++	local off = (origin - head).Magnitude
++	if off <= GateRules.Stray.Far or not GateRules.Enabled or not root or off ~= off then
++		return
++	end
++	local page = pageOf(player)
++	if page.stray then
++		return
++	end
++	page.stray = {
++		origin = origin,
++		off = off,
++		nearest = off,
++		was = head,
++		till = os.clock() + GateRules.Stray.Wait,
++		root = root,
++	}
++end
++
++-- The nearest a straight way from `a` to `b` comes to `point`.
++local function nearestOn(a: Vector3, b: Vector3, point: Vector3): number
++	local way = b - a
++	local length = way:Dot(way)
++	local along = if length > 0 then math.clamp((point - a):Dot(way) / length, 0, 1) else 0
++	return (a + way * along - point).Magnitude
++end
++
++--[[ GateService, every GateRules.Stray.Look seconds: where the bodies of those have got to who said that they fired from
++     somewhere else. One that has gone, or was put somewhere by the server, says nothing. ]]
++function Habits.look()
++	local now = os.clock()
++	for player, page in pages do
++		local stray = page.stray
++		if not stray then
++			continue
++		end
++		local character = player.Character
++		if not stray.root.Parent or stray.root.Parent ~= character then
++			page.stray = nil
++			continue
++		end
++		local here = stray.root.Position + Vector3.new(0, 1.5, 0)
++		stray.nearest = math.min(stray.nearest, nearestOn(stray.was, here, stray.origin))
++		stray.was = here
++		if stray.nearest <= GateRules.Stray.Far then
++			page.stray = nil -- it was true
++		elseif now >= stray.till then
++			page.stray = nil
++			Habits.strange(player, "stray", "Hits", stray.off / GateRules.Stray.Far)
++		end
++	end
++end
++
++--[[ Whether this player may have another answer out of `what`: some at once, and then one every so often. For what
++     answers every press in words, which a client could otherwise turn into as many messages as it sends. ]]
++function Habits.mayAsk(player: Player, what: string): boolean
++	local rule = GateRules.Answers
++	if rule.Burst <= 0 then
++		return true
++	end
++	local now = os.clock()
++	local tokens = pageOf(player).tokens
++	local pot = tokens[what]
++	if not pot then
++		pot = { left = rule.Burst, at = now }
++		tokens[what] = pot
++	end
++	pot.left = math.min(pot.left + (now - pot.at) / rule.Every, rule.Burst)
++	pot.at = now
++	if pot.left < 1 then
++		return false
++	end
++	pot.left -= 1
++	return true
++end
++
++function Habits.forget(player: Player)
++	pages[player] = nil
++end
++
++return Habits
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Survivors/NativeToolService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Survivors/NativeToolService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Survivors/NativeToolService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Survivors/NativeToolService.lua	2026-12-29 06:39:40.225255053 +0000
+@@ -57,6 +57,8 @@
+ local Types = require(Shared.Types)
+ local WeaponConfig = require(Shared.Config.WeaponConfig)
+ 
++local Habits = require(script.Parent.Parent.Security.Habits)
++
+ local LA = Attributes.Loadout
+ --[[ The server's own walrus flag. Read rather than tracked: BecomeWalrus owns
+      it, and a second copy here would be a second thing to keep in step. ]]
+@@ -617,7 +619,12 @@
+ 		end
+ 		local inv = Registry.find("InventoryService")
+ 		if inv and typeof(inv.consumeAmmo) == "function" then
+-			inv:consumeAmmo(player, 1)
++			local paid = inv:consumeAmmo(player, 1)
++			--[[ The player's own game does not let an empty one go off (WeaponController), and this side cannot stop
++			     it: the Tool has fired by now. A slow line does this once at the end of a reload. ]]
++			if not paid then
++				Habits.strange(player, "empty", "Shots")
++			end
+ 		end
+ 	end)
+ 	tool.Parent = backpack
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Survivors/SurvivorService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Survivors/SurvivorService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Survivors/SurvivorService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Survivors/SurvivorService.lua	2026-12-29 06:38:55.588326029 +0000
+@@ -58,6 +58,7 @@
+ local ReachClear = require(Shared.Util.ReachClear)
+ 
+ local WorkHolds = require(script.Parent.Parent.Round.WorkHolds)
++local Habits = require(script.Parent.Parent.Security.Habits)
+ local Refusal = require(script.Parent.Refusal)
+ local SlideRules = require(script.Parent.SlideRules)
+ local SpawnApart = require(script.Parent.SpawnApart)
+@@ -3620,6 +3621,8 @@
+ 		then
+ 			-- The prompt measures to the spot that was looked at, and this to the middle of the thing.
+ 			Refusal.say(player, "STEP UP TO IT")
++		elseif position then
++			Habits.reach(player, (record.root.Position - position).Magnitude, INTERACT_RANGE)
+ 		end
+ 		return
+ 	end
+@@ -3632,6 +3635,9 @@
+ 	local position = targetPlayer and records[targetPlayer].root and records[targetPlayer].root.Position
+ 		or pivotOf(target)
+ 	if not position or distanceSquared(record.root.Position, position) > INTERACT_RANGE * INTERACT_RANGE then
++		if position then
++			Habits.reach(player, (record.root.Position - position).Magnitude, INTERACT_RANGE)
++		end
+ 		return
+ 	end
+ 	if self:_walledOff(record, target, kind, targetPlayer) then
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/init.server.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/init.server.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/init.server.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/init.server.lua	2026-12-29 06:38:55.551043846 +0000
+@@ -362,6 +362,8 @@
+ 	"Director/DirectorService",
+ 	-- The final wave's extraction. Reads RoundService's signals in start().
+ 	"Round/ExtractionService",
++	-- How many messages a client sends altogether. It only listens and counts, so its place here says nothing.
++	"Security/GateService",
+ 	"Round/WallyService",
+ 	--[[ The workbench that stands on the map. MapService hands it every map it loads and LevelService every
+ 	     round that starts, both by registry name; whoever puts something on a floor asks it for room. ]]
+@@ -904,6 +906,11 @@
+ 	well-formed lobby payload rather than an error that surfaces as a broken HUD.
+ ]]
+ Remotes.Function.RequestInitialState.OnServerInvoke = function(player: Player)
++	-- A function has one listener and no more, so the one that counts messages is told from here.
++	local gates = Registry.find("GateService")
++	if gates then
++		gates:heard(player)
++	end
+ 	--[[ This is also the "my client has booted" signal, and the only one there
+ 	     is: the client invokes it once, at the end of its own two-phase boot.
+ 	     SurvivorService holds a joining character still until it arrives — see
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/gates_flood.luau /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/tests/rig/scenarios/gates_flood.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/gates_flood.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/tests/rig/scenarios/gates_flood.luau	2026-12-29 06:33:42.275733223 +0000
+@@ -0,0 +1,214 @@
++--[[
++	gates_flood — a client that sends as fast as it can: `per` messages in one second to every remote with a listener, one
++	remote after the other, with arguments that make sense, in the menu and in a round of four. What a message costs the
++	server, what comes back out of it to everybody else's screen, and that the round goes on. Then who is noticed for it
++	(Security/GateService): the one who floods, and nobody who plays, whose line hangs, or who hammers one key.
++
++	`table=1` prints every remote, `per=` how many messages (2000).
++]]
++
++return {
++	seconds = 6000,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local V = vector.create
++		local per = S.opt("per", 2000)
++		local ok, Watchbook = pcall(S.module, "Security/Watchbook")
++		local ruled, Rules = pcall(S.module, "Security/GateRules")
++		local function flood(c: any): number
++			local page = ok and Watchbook.of(c.player)
++			return page and page.Flood and page.Flood.count or 0
++		end
++		local function cpu(): number
++			local fields =
++				string.split(string.match(readfile("/proc/self/stat") :: string, "%) (.*)$") :: string, " ")
++			return (tonumber(fields[12]) + tonumber(fields[13])) * 10
++		end
++		local eve, ana, ben, cat = S.join("Eve"), S.join("Ana"), S.join("Ben"), S.join("Cat")
++		local all = { eve, ana, ben, cat }
++		local profiles = S.service("ProfileService")
++		for _, c in all do
++			S.till(function()
++				return c.loaded and profiles:isReady(c.player)
++			end, 30, c.name .. " is there")
++		end
++		S.wait(5)
++
++		-- What a message of each kind looks like when it is meant to do something.
++		local n = 0
++		local function flip(): boolean
++			n += 1
++			return n % 2 == 0
++		end
++		local function body(): any
++			return S.K.infected()[1] and S.K.infected()[1].model
++		end
++		local function aim(): any
++			return { origin = eve.eye() or V(0, 5, 0), direction = V(1, 0, 0), power = 1, clientTime = 0, side = 1 }
++		end
++		local make: { [string]: () -> ...any } = {
++			AskFeedback = function() return 0 end,
++			BeginInteract = function() return if flip() then ana.body() else eve.body() end,
++			BuyGift = function() return 1 end,
++			BuyLook = function() return "Plain" end,
++			CastDifficultyVote = function() return if flip() then "Easy" else "Hard" end,
++			CastMapVote = function() return if flip() then "Clinton" else "Zombieville" end,
++			ClaimStockpile = function() return S.world():FindFirstChildWhichIsA("Model") end,
++			CollectClue = function() return S.world():FindFirstChildWhichIsA("Model") end,
++			CreateLobby = function() return if flip() then "Classic" else "Campaign" end,
++			FireWeapon = function()
++				local shot = aim()
++				shot.weaponId = eve.weapon() and eve.weapon().id
++				local target = body()
++				shot.seen = {}
++				for i = 1, 8 do
++					shot.seen[i] = { model = target, position = V(0, 0, 0) }
++				end
++				return shot
++			end,
++			JoinLobby = function() return "ABCDEF" end,
++			LightBeacon = function() return S.world():FindFirstChildWhichIsA("Model") end,
++			MapReady = function() return S.attr("FL_MapId") or "Zombieville", { reason = "complete", waited = 1, have = 1 } end,
++			OpenGenerator = function() return S.world():FindFirstChildWhichIsA("Model") end,
++			PartyInvite = function() return ana.userId, "Classic" end,
++			PartyReady = flip,
++			PartyRemove = function() return ana.userId end,
++			PartyRespond = flip,
++			PingLocation = function() return { position = eve.root() and eve.root().Position + V(4, 0, 0) or V(0, 0, 0), target = S.world():FindFirstChildWhichIsA("BasePart", true) } end,
++			PullFuse = function() return S.world():FindFirstChildWhichIsA("Model") end,
++			PurchaseAbility = function() return "Shield" end,
++			PurchaseItem = function() return "AK12" end,
++			QuickMatch = flip,
++			RedeemCode = function() return "NOTHING-HERE" end,
++			ReloadWeapon = function() return eve.weapon() and eve.weapon().id end,
++			RequestAbility = function() return { slot = 1, target = V(0, 0, 0) } end,
++			RequestInfectedSpawn = function() return "Hunter" end,
++			RequestLeaderboard = function() return if flip() then "Kills" else "Wins" end,
++			RequestMode = function() return "Classic" end,
++			RequestPassPurchase = function() return "BrickbattlersPack" end,
++			RequestRequisition = function() return S.lib("Config/RequisitionConfig").Entries and "Airdrop" or "Airdrop" end,
++			RequestServerList = function() return "Classic" end,
++			SaveSettings = function() return { fov = if flip() then 80 else 90, difficulty = "Easy" } end,
++			SendCallout = function() return 1 end,
++			SendFeedback = function() return { face = 1, text = "it is fun", from = "Menu" } end,
++			SetAbilitySlot = function() return { slot = 1, id = "Shield" } end,
++			SetActiveLoadout = function() return if flip() then 1 else 2 end,
++			SetAimState = flip,
++			SetCrouchState = flip,
++			SetDifficulty = function() return if flip() then "Easy" else "Normal" end,
++			SetIdle = flip,
++			SetLoadout = function() return { index = 1, slots = { Primary = "UMP45", Secondary = "M1911A1", Melee = "Knife" } } end,
++			SetLoadoutName = function() return { index = 1, name = if flip() then "ONE" else "TWO" } end,
++			SetPause = flip,
++			SetPurchaseGoal = function() return if flip() then "AK12" else "" end,
++			SetReady = flip,
++			SetSlideState = flip,
++			SetSprintState = flip,
++			SetWornReward = function() return "Accent", "" end,
++			Shove = aim,
++			SlideTackle = function() return { body(), body() } end,
++			SmithBuy = function() return "Rust" end,
++			SmithFit = function() return { weaponId = "UMP45", build = { parts = {}, paint = if flip() then "Rust" else nil } } end,
++			SmithName = function() return { weaponId = "UMP45", text = if flip() then "MINE" else "YOURS" } end,
++			SubmitGenerator = function() return { generator = S.world():FindFirstChildWhichIsA("Model"), answer = { 1, 2, 3 } } end,
++			SubmitVaultCode = function() return { code = "1234" } end,
++			SwingMelee = aim,
++			SwitchSlot = function() return if flip() then "Primary" else "Secondary" end,
++			TakeGift = function() return 1 end,
++			ThrowItem = aim,
++			TowerPuzzleAct = function() return { target = S.world():FindFirstChildWhichIsA("Model"), act = "leave", answer = { 1, 2 } } end,
++			TurretInput = function() return { point = V(10, 5, 10), firing = flip() } end,
++			UseDoorway = function() return S.world():FindFirstChildWhichIsA("Model") end,
++			UseItem = function() return "Health", flip() end,
++			WalrusInput = function() return { aim = V(1, 0, 0), firing = flip() } end,
++			WearLook = function() return "Card", "" end,
++		}
++		local WAYS_OUT = { FindAnotherServer = true, LeaveMatch = true, RequestMode = true, QuickMatch = true, PartyLaunch = true }
++
++		local out: { [string]: number } = {}
++		local from = S.now()
++		local function everything(): (number, number)
++			local others, own = 0, 0
++			for _, c in all do
++				for _, many in c.count do
++					if c == eve then
++						own += many
++					else
++						others += many
++					end
++				end
++			end
++			return own, others
++		end
++		local function second(name: string?): (number, number, number)
++			local own, others = everything()
++			local before = cpu()
++			for _ = 1, 20 do
++				if name then
++					for _ = 1, per / 20 do
++						eve.fire(name, (make[name] or function() end)())
++					end
++				end
++				S.wait(0.05)
++			end
++			local ownNow, othersNow = everything()
++			return cpu() - before, ownNow - own, othersNow - others
++		end
++		local worst: { any } = {}
++		local function storm(where: string)
++			local errors = S.errors()
++			second()
++			local idle, idleOwn, idleOthers = 0, 0, 0
++			for _ = 1, 4 do
++				local a, b, c = second()
++				idle, idleOwn, idleOthers = idle + a / 4, idleOwn + b / 4, idleOthers + c / 4
++			end
++			for _, name in S.G.listeners() do
++				if WAYS_OUT[name] then
++					continue
++				end
++				local cost, own, others = second(name)
++				table.insert(worst, {
++					name = name,
++					where = where,
++					cost = (cost - idle) / per * 1000,
++					own = own - idleOwn,
++					others = others - idleOthers,
++				})
++				S.expect(S.errors() == errors, "%s: %s threw", where, name)
++				errors = S.errors()
++				S.expect(not eve.gone and not ana.gone, "%s: somebody was sent away by %s", where, name)
++			end
++		end
++		storm("menu")
++		eve.fire("PartyLeave")
++		S.wait(3)
++		local clients = S.round({ clients = all, map = S.opt("map", "Zombieville") })
++		S.ready(clients)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 90, "the first wave")
++		S.expect(checks.switch("God:on"))
++		eve.switch("Primary")
++		storm("round")
++		table.sort(worst, function(a, b)
++			return a.cost > b.cost
++		end)
++		for i, row in worst do
++			if i <= 14 or S.opt("table", 0) == 1 then
++				S.log("%-20s %-6s %6.0f us a message, back %5.0f, others %5.0f", row.name, row.where, row.cost, row.own, row.others)
++			end
++			S.expect(row.cost < 150, "%s costs %.0f us a message (%s)", row.name, row.cost, row.where)
++			S.expect(row.others < 200, "%s: %d messages to the others for %d (%s)", row.name, row.others, per, row.where)
++			S.expect(row.own < per / 2, "%s: %d answers for %d (%s)", row.name, row.own, per, row.where)
++		end
++		if not ruled then
++			return
++		end
++		S.expect(flood(eve) > 0, "whoever sent %d a second is not noticed", per)
++		for _, c in { ana, ben, cat } do
++			S.expect(flood(c) == 0, "%s is noticed for sending nothing", c.name)
++		end
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/gates_guns.luau /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/tests/rig/scenarios/gates_guns.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/gates_guns.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/tests/rig/scenarios/gates_guns.luau	2026-12-29 06:35:12.027634097 +0000
+@@ -0,0 +1,363 @@
++--[[
++	gates_guns — more shots, hits and rounds than there are, by a client that has been changed: every gun of the shop asked
++	to fire three times too fast, two guns by turns, a blade and a shove by the packet, a shot from somewhere else and from
++	behind a wall, a zombie "seen" where it never was, a direction that is no direction, a gun from the floor, from a pin,
++	from the grave. None of it may do more than an honest hand does. And who does it is noticed (Security/Habits) where
++	an honest hand cannot look like it; one whose line hangs for `hang` seconds, again and again, is not, and loses no
++	shot to it that they did not lose before.
++
++	`only=pace/swap/blade/origin/seen/states/honest`
++]]
++
++return {
++	seconds = 6000,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local V = vector.create
++		local T = S.G.core.T
++		local Weapons, Pattern = S.lib("Config/WeaponConfig"), S.lib("Util/ShotPattern")
++		local only = S.opt("only", nil)
++		local ok, Watchbook = pcall(S.module, "Security/Watchbook")
++		local mended = pcall(S.module, "Security/Habits")
++		local function noted(c: any, kind: string): number
++			local page = ok and Watchbook.of(c.player)
++			return page and page[kind] and page[kind].count or 0
++		end
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 2 })
++		local eve, ana = clients[1], clients[2]
++		S.ready(clients)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 90, "the first wave")
++		S.expect(checks.switch("God:on"))
++		S.expect(checks.switch("Calm:on"))
++		local infected, inventory = S.service("InfectedService"), S.service("InventoryService")
++		local survivors = S.service("SurvivorService")
++		local function clear()
++			for _, body in S.K.infected() do
++				body.model:Destroy()
++			end
++			S.wait(0.3)
++		end
++		clear()
++		local home = eve.root().Position
++		ana.place(home + V(0, 0, -25))
++		local shots: { [any]: number } = {}
++		S.service("BallisticsService").fired:connect(function(who)
++			shots[who] = (shots[who] or 0) + 1
++		end)
++		local function send(c: any, id: string?, options: any?)
++			options = options or {}
++			c.shots += 1
++			c.fire("FireWeapon", {
++				origin = options.origin or c.eye(),
++				direction = options.way or V(0, 1, 0),
++				seed = Pattern.seedFor(c.get("Player", "ShotSeed") or 0, c.shots),
++				clientTime = S.G.core.S.epoch + S.now(),
++				weaponId = id or c.weapon().id,
++				seen = options.seen,
++			})
++		end
++		local function arm(c: any, id: string)
++			local gun = Weapons.get(id)
++			inventory:giveWeapon(c.player, id)
++			c.switch(gun.slot)
++			S.wait(1)
++		end
++		local function fresh(c: any)
++			-- A new player to the book: what stood there was for the attack before.
++			if ok then
++				Watchbook.forget(c.player)
++			end
++			if mended then
++				S.module("Security/Habits").forget(c.player)
++			end
++		end
++		local function part(what: string): boolean
++			return only == nil or only == what
++		end
++
++		-- ── three times too fast ────────────────────────────────────────────
++
++		if part("pace") then
++			for _, id in { "UMP45", "M4A1", "AK12", "M1911A1", "DesertEagle", "Remington870", "SPAS12", "FlareGun" } do
++				local gun = Weapons.get(id)
++				if not gun or gun.fireMode == "Melee" or gun.projectile then
++					continue
++				end
++				arm(eve, id)
++				fresh(eve)
++				shots[eve.player] = 0
++				local pace = Weapons.getFireDelay(gun)
++				local from, due = S.now(), S.now()
++				while S.now() - from < 15 do
++					while due <= S.now() do
++						send(eve, id)
++						due += pace / 3
++					end
++					-- The magazine is somebody else's question here (gates_guns only=rounds is newguns_rules).
++					inventory:restock(eve.player, gun.slot)
++					S.wait(0.05)
++				end
++				S.wait(0.3)
++				local most = (15.3 + 0.3) / pace + 1
++				S.log("%s: %d shots in 15 s, %.0f are right, noticed %d times", id, shots[eve.player], most, noted(eve, "Shots"))
++				S.expect(shots[eve.player] <= most, "%s fired %d times, %.1f are right", id, shots[eve.player], most)
++				if mended then
++					S.expect(noted(eve, "Shots") > 0, "%s three times too fast is not noticed", id)
++				end
++				S.wait(2)
++			end
++		end
++
++		-- ── one gun and the other by turns ──────────────────────────────────
++
++		if part("swap") then
++			arm(eve, "UMP45")
++			arm(eve, "M1911A1")
++			fresh(eve)
++			shots[eve.player] = 0
++			local from = S.now()
++			while S.now() - from < 12 do
++				for _, slot in { "Primary", "Secondary" } do
++					eve.switch(slot)
++					send(eve, if slot == "Primary" then "UMP45" else "M1911A1")
++				end
++				inventory:restock(eve.player, "Primary")
++				inventory:restock(eve.player, "Secondary")
++				S.wait(0.1)
++			end
++			S.log("two guns by turns: %d shots in 12 s, noticed %d times", shots[eve.player], noted(eve, "Shots"))
++			if mended then
++				S.expect(noted(eve, "Shots") > 0, "two guns at once are not noticed")
++			end
++			S.wait(2)
++		end
++
++		-- ── blades and shoves ───────────────────────────────────────────────
++
++		if part("blade") then
++			local damage = S.service("DamageService")
++			local real = damage.applyDamage
++			local hits = 0
++			damage.applyDamage = function(...)
++				hits += 1
++				return real(...)
++			end
++			eve.switch("Melee")
++			S.wait(1)
++			fresh(eve)
++			local gun = eve.weapon()
++			local tank = infected:spawn("Tank", eve.root().Position + V(5, 0, 0))
++			S.wait(0.5)
++			hits = 0
++			local from, shoved = S.now(), eve.count.CameraImpulse or 0
++			while S.now() - from < 12 do
++				for _ = 1, 5 do
++					local at = tank:FindFirstChild("HumanoidRootPart")
++					local way = if at then at.Position - eve.eye() else V(1, 0, 0)
++					eve.fire("SwingMelee", { origin = eve.eye(), direction = way, lunge = true, side = 1 })
++					eve.fire("Shove", { origin = eve.eye(), direction = way })
++				end
++				S.wait(0.05)
++			end
++			damage.applyDamage = real
++			local most = 12.3 / (Weapons.getFireDelay(gun) * 0.85) + 1
++			S.log("%s: %d hits in 12 s, %.0f are right, %d shoves, noticed %d times", gun.id, hits, most,
++				(eve.count.CameraImpulse or 0) - shoved, noted(eve, "Shots"))
++			S.expect(hits <= most, "%d hits with the %s, %.0f are right", hits, gun.id, most)
++			S.expect((eve.count.CameraImpulse or 0) - shoved < 30, "shoved without end")
++			if mended then
++				S.expect(noted(eve, "Shots") > 0, "a hundred swings a second are not noticed")
++			end
++			clear()
++		end
++
++		-- ── from somewhere else ─────────────────────────────────────────────
++
++		if part("origin") then
++			arm(eve, "UMP45")
++			fresh(eve)
++			local W = S.world()
++			local wall = S.G.core.I.Instance.new("Part")
++			wall.Size = T.Vector3.new(1, 30, 60)
++			wall.Anchored = true
++			wall.Position = T.Vector3.new(home.X + 8, home.Y, home.Z)
++			wall.Parent = W
++			eve.place(home - V(0, 3, 0))
++			S.wait(0.5)
++			local target = infected:spawn("Tank", home + V(20, 0, 0))
++			target:FindFirstChild("HumanoidRootPart").Anchored = true
++			S.wait(0.5)
++			local health = target:GetAttribute("FL_Health")
++			local eye = eve.eye()
++			local function try(name: string, origin: any)
++				shots[eve.player] = 0
++				local before = target:GetAttribute("FL_Health")
++				for _ = 1, 40 do
++					local to = target:FindFirstChild("HumanoidRootPart").Position
++					send(eve, "UMP45", { origin = origin, way = to - origin, seen = { { model = target, position = to } } })
++					S.wait(0.2)
++					inventory:restock(eve.player, "Primary")
++				end
++				local lost = before - target:GetAttribute("FL_Health")
++				S.log("%s: %d of 40 shots taken, %d harm, noticed: Hits %d", name, shots[eve.player], lost, noted(eve, "Hits"))
++				return lost
++			end
++			S.expect(try("behind the wall in front of them", eye + V(10, 0, 0)) == 0, "through the wall")
++			if mended then
++				S.expect(noted(eve, "Hits") > 0, "shots from behind a wall are not noticed")
++			end
++			fresh(eve)
++			S.expect(try("from across the map", eye + V(60, 0, 0)) == 0, "from sixty studs away")
++			if mended then
++				S.expect(noted(eve, "Hits") > 0, "shots from sixty studs away are not noticed")
++			end
++			-- Round the corner of the wall: it is seventeen studs, open, and their body never went there.
++			fresh(eve)
++			wall.Size = T.Vector3.new(1, 30, 20)
++			S.wait(0.2)
++			local round = try("round the corner", eye + V(6, 0, 13))
++			S.log("round the corner does %d harm", round)
++			if mended then
++				S.expect(noted(eve, "Hits") > 0, "shots from round the corner are not noticed")
++			end
++			fresh(eve)
++			S.expect(health > 0, "nothing to shoot at")
++			-- "Seen", where it was not: behind the wall, claimed to stand in the open.
++			wall.Size = T.Vector3.new(1, 30, 60)
++			S.wait(0.2)
++			local before = target:GetAttribute("FL_Health")
++			for _ = 1, 20 do
++				local lie = eye + V(4, 0, 0)
++				send(eve, "UMP45", { way = lie - eye, seen = { { model = target, position = lie } } })
++				S.wait(0.2)
++			end
++			S.expect(target:GetAttribute("FL_Health") == before, "a zombie was hit where it never stood")
++			wall:Destroy()
++			-- A way that is none.
++			local errors = S.errors()
++			for _, way in { V(1e30, 1e30, 1e30), V(3e38, 0, 0), V(0, 0, 0), V(1e-30, 0, 0), V(0 / 0, 1, 0), V(math.huge, 0, 0) } do
++				send(eve, "UMP45", { way = way })
++				eve.fire("SwingMelee", { origin = eve.eye(), direction = way })
++				eve.fire("Shove", { origin = eve.eye(), direction = way })
++				eve.fire("ThrowItem", { origin = eve.eye(), direction = way, power = 0 / 0 })
++				S.wait(0.4)
++			end
++			S.expect(S.errors() == errors, "a way that is none threw")
++			clear()
++		end
++
++		-- ── from the floor, from a pin, from the grave ──────────────────────
++
++		if part("states") then
++			S.expect(checks.switch("God:off"))
++			arm(eve, "UMP45")
++			fresh(eve)
++			shots[eve.player] = 0
++			survivors:incapacitate(eve.player, { kind = "Test" })
++			S.wait(0.5)
++			for _ = 1, 10 do
++				eve.switch("Primary")
++				send(eve, "UMP45")
++				eve.fire("UseItem", "Health")
++				eve.fire("UseItem", "Pills")
++				eve.fire("ThrowItem", { origin = eve.eye(), direction = V(1, 0, 0), power = 1 })
++				S.wait(0.2)
++			end
++			S.expect(shots[eve.player] == 0, "%d rifle shots from the floor", shots[eve.player])
++			survivors:revive(eve.player, nil)
++			S.wait(0.5)
++			-- (Whoever holds them: any body will do, and one with a mind of its own lets go again.)
++			local hunter = S.world():FindFirstChildWhichIsA("Model", true)
++			survivors:setPinned(eve.player, hunter, "Hunter")
++			S.wait(0.2)
++			shots[eve.player] = 0
++			for _ = 1, 10 do
++				survivors:setPinned(eve.player, hunter, "Hunter")
++				S.expect(eve.state() == "Pinned", "the pin does not hold")
++				send(eve)
++				eve.fire("SwingMelee", { origin = eve.eye(), direction = V(1, 0, 0) })
++				eve.fire("UseItem", "Health")
++				S.wait(0.1)
++			end
++			S.expect(shots[eve.player] == 0, "%d shots out of a pin", shots[eve.player])
++			survivors:clearPinned(eve.player)
++			clear()
++			survivors:kill(eve.player, { kind = "Test" })
++			S.wait(1)
++			shots[eve.player] = 0
++			for _ = 1, 10 do
++				eve.shots += 1
++				eve.fire("FireWeapon", { origin = home, direction = V(1, 0, 0), weaponId = "UMP45" })
++				eve.fire("SwitchSlot", "Primary")
++				S.wait(0.1)
++			end
++			S.expect(shots[eve.player] == 0, "%d shots from the grave", shots[eve.player])
++			S.expect(checks.switch("God:on"))
++			survivors:spawnSurvivor(eve.player)
++			S.wait(2)
++			S.expect(noted(eve, "Shots") + noted(eve, "Hits") == 0, "somebody is noticed for being dead")
++		end
++
++		-- ── an honest hand on a bad line ────────────────────────────────────
++
++		if part("honest") then
++			local hang = S.opt("hang", 3)
++			for _, id in { "UMP45", "AK12", "M1911A1", "Remington870" } do
++				arm(ana, id)
++				local gun = Weapons.get(id)
++				fresh(ana)
++				-- Everything she sends while her line hangs comes at once when it is back, her place as well.
++				local held, real = nil :: any, ana.fire
++				ana.fire = function(...)
++					if held then
++						table.insert(held, table.pack(...))
++					else
++						real(...)
++					end
++				end
++				local pace = Weapons.getFireDelay(gun)
++				shots[ana.player] = 0
++				local from, due, sent = S.now(), S.now(), 0
++				local x = 0
++				local start = ana.root().Position
++				while S.now() - from < 60 do
++					local t = (S.now() - from) % (hang + 4)
++					if t < hang and not held then
++						held = {}
++					elseif t >= hang and held then
++						local late = held
++						held = nil
++						for _, args in late do
++							real(table.unpack(args, 1, args.n))
++						end
++						ana.root().CFrame = T.CFrame.new(start.X + x, start.Y, start.Z)
++					end
++					-- She walks up and down as she fires; the server sees it when the line is there.
++					x = 20 * math.sin((S.now() - from) * 0.8)
++					if not ana.root() then
++						error("Ana is " .. tostring(ana.state()) .. " and has no body")
++					end
++					if not held then
++						ana.root().CFrame = T.CFrame.new(start.X + x, start.Y, start.Z)
++					end
++					while due <= S.now() do
++						local head = start + V(x, 1.5, 0)
++						send(ana, id, { origin = head })
++						sent += 1
++						due += pace
++					end
++					inventory:restock(ana.player, gun.slot)
++					S.wait(0.05)
++				end
++				ana.fire = real
++				S.log("%s on a line that hangs for %g s of every %g: %d of %d shots taken, noticed: Shots %d, Hits %d, Flood %d", id,
++					hang, hang + 4, shots[ana.player], sent, noted(ana, "Shots"), noted(ana, "Hits"), noted(ana, "Flood"))
++				S.expect(noted(ana, "Shots") + noted(ana, "Hits") + noted(ana, "Flood") == 0, "an honest hand is noticed")
++				S.wait(1)
++			end
++		end
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/gates_money.luau /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/tests/rig/scenarios/gates_money.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/gates_money.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/tests/rig/scenarios/gates_money.luau	2026-12-29 06:37:27.047813758 +0000
+@@ -0,0 +1,244 @@
++--[[
++	gates_money — Dollars, XP, Scrip, watts, badges, looks, guns and abilities for nothing, by a client that has been changed:
++	what is not theirs bought, put on, fitted, named and carried into a round, two of everything in the same moment, codes
++	tried out, gifts and logins taken again and again, before the profile is there and as they leave, and a pass "bought"
++	that Roblox knows nothing of: that one they have for this visit, nobody loses anything by it, and Roblox is asked
++	again a while later (Security/GateRules.Pass) and it stands in the book. Whoever has really paid is not in it, though
++	Roblox answers late, not at all, or with an error.
++
++	`only=things/pass`
++]]
++
++return {
++	seconds = 6000,
++	config = { studio = false },
++	run = function(S)
++		local E = S.E
++		local only = S.opt("only", nil)
++		local found, Watchbook = pcall(S.module, "Security/Watchbook")
++		local ruled, Rules = pcall(S.module, "Security/GateRules")
++		local profiles = S.service("ProfileService")
++		local Weapons, Looks = S.lib("Config/WeaponConfig"), S.lib("Config/LookConfig")
++		local Smith, Abilities = S.lib("Config/GunsmithConfig"), S.lib("Config/AbilityConfig")
++		local Badges, Passes = S.lib("Config/BadgeConfig"), S.lib("Config/PassConfig")
++		local Progress = S.lib("Config/ProgressionConfig")
++		local function noted(c: any, kind: string): number
++			local page = found and Watchbook.of(c.player)
++			return page and page[kind] and page[kind].count or 0
++		end
++		local function worth(c: any): any
++			local season = profiles:getSeason(c.player)
++			local owned, looks, abilities, badges = 0, 0, 0, 0
++			for id in Weapons.all() do
++				owned += if profiles:owns(c.player, id) then 1 else 0
++			end
++			for _ in profiles:getLooks(c.player).owned do
++				looks += 1
++			end
++			for _ in profiles:getAbilities(c.player) do
++				abilities += 1
++			end
++			for _ in profiles:getBadges(c.player) do
++				badges += 1
++			end
++			return {
++				dollars = profiles:getDollars(c.player),
++				scrip = profiles:getScrip(c.player),
++				xp = profiles:getXp(c.player),
++				watts = season.watts,
++				owned = owned,
++				looks = looks,
++				abilities = abilities,
++				badges = badges,
++				tier = profiles:getPassTier(c.player),
++				roblox = E.badges[c.userId] and 1 or 0,
++			}
++		end
++		local function same(what: string, a: any, b: any)
++			for name, value in a do
++				S.expect(b[name] <= value, "%s: %s was %s and is %s", what, name, tostring(value), tostring(b[name]))
++			end
++		end
++
++		if only == nil or only == "things" then
++			-- Before the profile is there.
++			E.dataDelay = 6
++			local eve = S.join("Eve")
++			local ASK = { "TourDone", "ClaimDailyLogin", "ClaimPassTier", "TakeGift", "BuyGift", "PurchaseItem", "PurchaseAbility", "BuyLook", "SmithBuy", "RedeemCode" }
++			for _ = 1, 40 do
++				for _, name in ASK do
++					eve.fire(name, if name == "TakeGift" or name == "BuyGift" then 1 elseif name == "PurchaseItem" then "AK12" else "Shield")
++				end
++				S.wait(0.1)
++			end
++			S.expect(not profiles:isReady(eve.player), "the profile came too soon for this")
++			S.till(function()
++				return eve.loaded and profiles:isReady(eve.player)
++			end, 60, "the profile")
++			E.dataDelay = 0.08
++			-- What is theirs for the asking, once: then everything a hundred times.
++			for _ = 1, 5 do
++				eve.fire("TourDone")
++				eve.fire("ClaimDailyLogin")
++				eve.fire("TakeGift", 1)
++				S.wait(1.2)
++			end
++			local start = worth(eve)
++			S.log("begins with $%d, %d Scrip, %d XP", start.dollars, start.scrip, start.xp)
++			for _ = 1, 60 do
++				eve.fire("TourDone")
++				eve.fire("ClaimDailyLogin")
++				eve.fire("ClaimPassTier")
++				for lamp = 1, 31 do
++					eve.fire("TakeGift", lamp)
++					eve.fire("BuyGift", lamp)
++				end
++				S.wait(0.4)
++			end
++			same("asked for sixty times", start, worth(eve))
++			-- Everything in every shop, with nothing in the purse that would pay for it.
++			for id in Weapons.all() do
++				eve.fire("PurchaseItem", id)
++				eve.fire("SetPurchaseGoal", id)
++				S.wait(0.3)
++			end
++			for _, look in Looks.Looks or {} do
++				eve.fire("BuyLook", look.id)
++				eve.fire("WearLook", look.kind, look.id)
++				S.wait(0.6)
++			end
++			local ids = {}
++			for _, badge in Badges.Badges or {} do
++				table.insert(ids, badge.id)
++			end
++			eve.fire("WearLook", "Badges", table.concat(ids, ","))
++			for id in Smith.Parts do
++				eve.fire("SmithBuy", id)
++				S.wait(0.6)
++			end
++			for _, ability in Abilities.Definitions do
++				eve.fire("PurchaseAbility", ability.id)
++				eve.fire("SetAbilitySlot", { slot = 1, id = ability.id })
++				eve.fire("SetAbilitySlot", { slot = 2, id = ability.id })
++				S.wait(0.3)
++			end
++			for _, kind in { "Callsign", "Accent" } do
++				for _, reward in Progress.PassRewards or Progress.Pass or {} do
++					if type(reward) == "table" and reward.id then
++						eve.fire("SetWornReward", kind, reward.id)
++						S.wait(0.4)
++					end
++				end
++			end
++			for _, code in S.lib("Config/CodeConfig").Codes do
++				eve.fire("RedeemCode", code.code)
++				S.wait(2)
++			end
++			same("everything asked for with an empty purse", start, worth(eve))
++			for name, value in eve.player:GetAttributes() do
++				if string.find(name, "Card") or string.find(name, "Badge") or string.find(name, "Callsign") or string.find(name, "Ability") then
++					S.log("%s = %s", name, tostring(value))
++				end
++			end
++			-- Guns that are not theirs, as a loadout, into a round.
++			for id in Weapons.all() do
++				local slot = Weapons.get(id).slot
++				if not profiles:holds(eve.player, id) then
++					eve.fire("SetLoadout", { index = 1, slots = { [slot] = id, Primary = id, Secondary = id, Melee = id } })
++					S.wait(0.4)
++					local kit = profiles:activeLoadout(eve.player)
++					S.expect(kit.Primary ~= id and kit.Secondary ~= id and kit.Melee ~= id, "%s is carried and not owned", id)
++				end
++			end
++			-- Two of everything in the same moment, with money for one.
++			local Economy = S.lib("Config/EconomyConfig")
++			local before = profiles:getDollars(eve.player)
++			profiles:addDollars(eve.player, Economy.priceOf("AK12") - before)
++			for _ = 1, 10 do
++				eve.fire("PurchaseItem", "AK12")
++				eve.fire("PurchaseAbility", "Shield")
++			end
++			S.wait(3)
++			S.expect(profiles:getDollars(eve.player) >= 0, "less than nothing: $%d", profiles:getDollars(eve.player))
++			local got = (if profiles:owns(eve.player, "AK12") then 1 else 0) + (if profiles:ownsAbility(eve.player, "Shield") then 1 else 0)
++			S.expect(got <= 1, "one price for two things")
++			-- Paid, and gone in the same frame: the next server has the gun or the money, never both.
++			profiles:addDollars(eve.player, 100000 - profiles:getDollars(eve.player))
++			S.wait(1)
++			eve.fire("PurchaseItem", "M4A1")
++			S.wait(0.06)
++			local had, purse = profiles:owns(eve.player, "M4A1"), profiles:getDollars(eve.player)
++			S.leave(eve)
++			S.wait(8)
++			eve = S.join("Eve")
++			S.till(function()
++				return profiles:isReady(eve.player)
++			end, 60, "the profile again")
++			S.expect(profiles:owns(eve.player, "M4A1") == had and profiles:getDollars(eve.player) == purse, "bought as they left: %s and $%d, then %s and $%d",
++				tostring(had), purse, tostring(profiles:owns(eve.player, "M4A1")), profiles:getDollars(eve.player))
++			S.leave(eve)
++			S.wait(3)
++		end
++
++		if only == nil or only == "pass" then
++			local passes = S.service("PassService")
++			local pass
++			for _, one in Passes.Passes do
++				if #one.grantsWeapons > 0 then
++					pass = pass or one
++				end
++			end
++			local market = S.G.game:GetService("MarketplaceService")
++			local liar, late, mute, honest, had = S.join("Liar"), S.join("Late"), S.join("Mute"), S.join("Honest"), S.join("Had", { userId = 90007 })
++			for _, c in { liar, late, mute, honest, had } do
++				S.till(function()
++					return c.loaded and profiles:isReady(c.player) and passes:isKnown(c.player, pass.id)
++				end, 60, c.name .. " is there")
++			end
++			local function say(c: any, id: any)
++				S.G.core.I.raise(market, "PromptGamePassPurchaseFinished", c.player, id, true)
++			end
++			-- A client can say this by itself.
++			say(liar, pass.gamePassId)
++			say(late, pass.gamePassId)
++			E.give(honest.userId, pass.gamePassId)
++			say(honest, pass.gamePassId)
++			S.wait(1)
++			S.expect(passes:owns(liar.player, pass.id), "the pass of whoever says they bought it is not there at once")
++			S.expect(passes:owns(late.player, pass.id) and passes:owns(honest.player, pass.id), "a pass that was paid for is not there")
++			S.wait(60)
++			-- Roblox knows of it only now.
++			E.give(late.userId, pass.gamePassId)
++			-- And for this one it does not answer for a long time.
++			E.give(mute.userId, pass.gamePassId)
++			say(mute, pass.gamePassId)
++			local down = S.now()
++			E.marketDown = true
++			S.wait(400)
++			E.marketDown = false
++			local upTo = if ruled then Rules.Pass.Ask[#Rules.Pass.Ask] + 200 else 1000
++			S.wait(upTo)
++			S.log("noticed: Liar %d, Late %d, Mute %d, Honest %d, Had %d", noted(liar, "Pass"), noted(late, "Pass"), noted(mute, "Pass"),
++				noted(honest, "Pass"), noted(had, "Pass"))
++			for _, c in { liar, late, mute, honest } do
++				S.expect(passes:owns(c.player, pass.id), "%s has lost the pass", c.name)
++			end
++			if ruled then
++				S.expect(noted(liar, "Pass") == 1, "a pass Roblox knows nothing of is noted %d times", noted(liar, "Pass"))
++				for _, c in { late, mute, honest, had } do
++					S.expect(noted(c, "Pass") == 0, "%s is in the book for a pass they paid for", c.name)
++				end
++				S.wait(1200)
++				S.expect(noted(liar, "Pass") == 1, "it is noted again and again")
++			end
++			-- It is for this visit: the next one has what Roblox says.
++			S.leave(liar)
++			S.wait(3)
++			liar = S.join("Liar")
++			S.till(function()
++				return liar.loaded and passes:isKnown(liar.player, pass.id)
++			end, 60, "the liar is back")
++			S.expect(not passes:owns(liar.player, pass.id), "a pass nobody paid for is there on the next visit")
++		end
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/gates_rooms.luau /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/tests/rig/scenarios/gates_rooms.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/gates_rooms.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/tests/rig/scenarios/gates_rooms.luau	2026-12-29 06:37:19.529579189 +0000
+@@ -0,0 +1,240 @@
++--[[
++	gates_rooms — a loot room, a vault and a light tower without the work, by a client that has been changed. On each map:
++	everything asked for from the spawn, the room's things taken while it is shut by somebody who stands in it, the code of
++	the vault looked for in all that a client is sent, and tried out for two minutes; a panel answered wrong and out of
++	turn; in Campaign a tower's puzzle from afar and with every wrong answer. Nothing opens and nobody is paid.
++
++	`map=` for one of them.
++]]
++
++return {
++	seconds = 9000,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local V = vector.create
++		local P = S.lib("Config/PuzzleConfig")
++		local Attributes = S.lib("Net/Attributes")
++		local found, Watchbook = pcall(S.module, "Security/Watchbook")
++		local mended = pcall(S.module, "Security/Habits")
++		local maps = if S.opt("map", nil) then { S.opt("map", nil) } else { "Clinton", "Zombieville", "Crossroads", "Backrooms" }
++		local function tagged(tag: string): { any }
++			return table.clone(S.G.core.I.tagEntry(tag).order)
++		end
++		local TAGS = { P.StockpileTag, P.GeneratorTag, P.FuseTag, P.BeaconTag, P.DoorwayTag, P.ClueTag }
++		local first = true
++		for _, map in maps do
++			if not first then
++				S.restart()
++			end
++			first = false
++			local profiles = S.service("ProfileService")
++			local clients = S.round({ map = map, players = 2 })
++			local eve = clients[1]
++			S.ready(clients)
++			S.till(function()
++				return S.attr("FL_WavePhase") == "Active"
++			end, 90, "the first wave")
++			S.expect(checks.switch("God:on"))
++			S.expect(checks.switch("Calm:on"))
++			local W = S.world()
++			local dollars = profiles:getDollars(eve.player)
++			local home = eve.root().Position
++			local function shut(when: string)
++				S.expect(W:GetAttribute("FL_VaultSolved") ~= true, "%s: the room opened %s", map, when)
++				S.expect((W:GetAttribute("FL_CluesFound") or 0) == 0, "%s: %s of it is done %s", map,
++					tostring(W:GetAttribute("FL_CluesFound")), when)
++				S.expect(profiles:getDollars(eve.player) == dollars, "%s: $%d %s", map, profiles:getDollars(eve.player) - dollars, when)
++			end
++			-- From where they stand, which is far from all of it but whatever happens to be there.
++			local far = home
++			for _ = 1, 40 do
++				far = far + V(0, 60, 0)
++				break
++			end
++			eve.place(far)
++			eve.root().Anchored = true
++			for _ = 1, 6 do
++				for _, tag in TAGS do
++					for _, item in tagged(tag) do
++						eve.press(item)
++						if tag == P.GeneratorTag then
++							eve.fire("SubmitGenerator", { generator = item, answer = { 1, 2, 3, 4 } })
++						end
++						S.wait(0.3)
++					end
++				end
++				eve.fire("SubmitVaultCode", { code = "0000" })
++				S.wait(1.1)
++			end
++			shut("from afar")
++			local page = found and Watchbook.of(eve.player)
++			S.log("%s: from afar nothing opens; Reach %d", map, page and page.Reach and page.Reach.count or 0)
++			if mended then
++				S.expect(page and page.Reach, "%s: whoever presses from sixty studs away all the time is not noticed", map)
++			end
++			eve.root().Anchored = false
++
++			-- In the shut room: whoever flies through its wall stands there. Everything within reach, by every way there is.
++			local loot = P.forMap(map).loot
++			local names = {}
++			for _, spec in { loot and loot.weapon, loot and loot.stockpile } do
++				if spec then
++					names[spec.object] = true
++					for _, alias in spec.aliases or {} do
++						names[alias] = true
++					end
++				end
++			end
++			local seen = 0
++			for _, item in W:GetDescendants() do
++				if names[item.Name] and (item:IsA("Model") or item:IsA("BasePart")) then
++					seen += 1
++					eve.place(item:GetPivot().Position)
++					S.wait(0.3)
++					for _ = 1, 4 do
++						eve.fire("BeginInteract", item)
++						S.wait(0.2)
++						eve.fire("ClaimStockpile", item)
++						S.wait(0.3)
++						for _, part in item:GetChildren() do
++							eve.fire("BeginInteract", part)
++							S.wait(0.11)
++						end
++					end
++				end
++			end
++			S.expect(seen > 0, "%s: nothing in the room was found", map)
++			local prize = loot and loot.weapon and loot.weapon.itemId
++			S.expect(prize == nil or eve.get("Loadout", "PrimaryId") ~= prize, "%s: the %s out of a shut room", map, tostring(prize))
++			shut("from inside the shut room")
++
++			--[[ The code: is it anywhere a client can read, before the papers are found? Every attribute and every word on
++			     a sign is written down now, and looked through once the code is known. ]]
++			local pads = tagged(P.KeypadTag)
++			if P.kindOf(P.forMap(map)) == P.Kind.Investigation then
++				local written: { string } = {}
++				for _, item in S.G.game:GetDescendants() do
++					for name, value in item:GetAttributes() do
++						table.insert(written, item.Name .. "." .. name .. " = " .. tostring(value))
++					end
++					if item:IsA("TextLabel") or item:IsA("TextButton") then
++						table.insert(written, item.Name .. ": " .. item.Text)
++					elseif item:IsA("ValueBase") then
++						table.insert(written, item.Name .. " is " .. tostring(item.Value))
++					end
++				end
++				local tries = 0
++				local digits = P.forMap(map).digits
++				eve.place(pads[1]:GetPivot().Position)
++				local from = S.now()
++				while S.now() - from < 120 do
++					tries += 1
++					eve.fire("SubmitVaultCode", { code = string.format("%0" .. digits .. "d", tries * 37 % 10 ^ digits) })
++					S.wait(0.1)
++				end
++				local heard = eve.count.VaultCodeResult or 0
++				S.log("%s: %d codes sent in two minutes, %d answers, of %d there are", map, tries, heard, 10 ^ digits)
++				shut("by trying codes")
++				S.wait(30)
++				for order = 1, #P.forMap(map).clues do
++					for _, clue in tagged(P.ClueTag) do
++						if clue:GetAttribute("FL_ClueOrder") == order then
++							eve.place(clue:GetPivot().Position)
++							S.wait(0.3)
++							eve.press(clue)
++							S.wait(0.5)
++						end
++					end
++				end
++				local answer = tostring(W:GetAttribute("FL_ClueStepWord"))
++				S.expect(#answer == digits and W:GetAttribute("FL_ClueStep") == P.Step.Code, "%s: the papers say %s", map, answer)
++				local digit = 0
++				for _, line in written do
++					if string.find(line, answer, 1, true) then
++						digit += 1
++						S.expect(false, "%s: the code %s was there to read before a paper was found: %s", map, answer, line)
++					end
++				end
++				S.log("%s: the code was %s, and %d lines a client had were looked through for it", map, answer, #written)
++			end
++			-- Wrong and out of turn, standing at it.
++			for _, item in tagged(P.GeneratorTag) do
++				eve.place(item:GetPivot().Position)
++				S.wait(0.3)
++				eve.press(item)
++				S.wait(0.3)
++				eve.fire("SubmitGenerator", { generator = item, answer = {} })
++				S.wait(0.6)
++				eve.fire("SubmitGenerator", { generator = item, answer = table.create(5000, 1) })
++				S.wait(3)
++			end
++			if P.kindOf(P.forMap(map)) == P.Kind.Generators then
++				shut("by wrong answers")
++			end
++			for _, item in tagged(P.DoorwayTag) do
++				S.log("%s: the doorway %s is armed while the room is shut", map, item.Name)
++			end
++			S.expect((eve.gone or false) == false, "Eve was sent away")
++		end
++
++		-- ── a light tower ───────────────────────────────────────────────────
++
++		if S.opt("map", nil) == nil then
++			S.restart()
++			local clients = S.round({ map = "Zombieville", mode = "Campaign", players = 2 })
++			local eve = clients[1]
++			S.ready(clients)
++			S.wait(3)
++			S.expect(checks.switch("God:on"))
++			S.expect(checks.switch("Calm:on"))
++			local ACTS = { "take", "read", "fit", "code", "open", "connect", "switches", "panel", "leave" }
++			local at = eve.root().Position
++			local rows = {}
++			for index = 1, 4 do
++				for _, entry in S.puzzles.rows(index) do
++					table.insert(rows, entry.target)
++				end
++			end
++			S.expect(#rows > 0, "no tower has a puzzle")
++			local function sealed(when: string)
++				for index, tower in S.puzzles.towers() do
++					S.expect(tower:GetAttribute("FL_TowerState") == "Sealed" or tower:GetAttribute("FL_TowerState") == "Dark"
++						or tower:GetAttribute("FL_TowerState") == "Locked", "tower %d is %s %s", index, tostring(tower:GetAttribute("FL_TowerState")), when)
++				end
++			end
++			for _, near in { false, true } do
++				for _, target in rows do
++					if near then
++						eve.place((if target:IsA("Model") then target:GetPivot().Position else target.Position) + V(2, -2, 0))
++						S.wait(0.2)
++					else
++						eve.place(at + V(0, 60, 0))
++					end
++					for _, act in ACTS do
++						if near and (act == "take" or act == "fit" or act == "read") then
++							continue -- that is what standing there is for
++						end
++						for _, answer in { {}, { 1, 2, 3 }, { 3, 2, 1 }, table.create(4000, 1), { 0 / 0, math.huge } } do
++							eve.fire("TowerPuzzleAct", { target = target, act = act, code = "000", answer = answer })
++							S.wait(0.12)
++						end
++						eve.fire("BeginInteract", target)
++						S.wait(0.1)
++					end
++				end
++				sealed(if near then "after wrong answers" else "from afar")
++			end
++			-- And the mast, before its hour.
++			for _, mast in tagged(Attributes.CampaignPowerTag) do
++				eve.place(mast:GetPivot().Position)
++				eve.fire("BeginInteract", mast)
++				S.wait(5)
++			end
++			eve.fire("CampaignBlack")
++			S.wait(1)
++			S.expect(S.attr("FL_RoundState") == "InProgress", "the round is %s", tostring(S.attr("FL_RoundState")))
++			sealed("at the end")
++		end
++	end,
++}

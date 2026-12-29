@@ -1,0 +1,1142 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/docs/CONTENT_QUESTIONS.md /tmp/claude-0/s/685061719814/scratchpad/d80/sheet//tree/docs/CONTENT_QUESTIONS.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/docs/CONTENT_QUESTIONS.md	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/sheet//tree/docs/CONTENT_QUESTIONS.md	2026-12-29 06:39:54.037518794 +0000
+@@ -0,0 +1,385 @@
++# The questions about what is in the game
++
++Roblox asks what a game shows: violence, blood, fear, chat, shop. The answers decide **who may play it**. This sheet has the honest answer for FADING LIGHT as it is in alpha 80d, one after another.
++
++**Never click a milder answer than the game is.** Roblox looks at games itself. If the answers do not fit, it can change the rating, take it away, or punish the account. A game without a rating cannot be played by anybody. ([Roblox: Content ratings](https://create.roblox.com/docs/production/promotion/content-ratings))
++
++What Roblox says here was read on December 28, 2026. The page explains each group of questions. It does not print every question word for word. So the words on your screen may be a little different. If a question is not on this sheet, **do not guess**: take a picture and ask.
++
++---
++
++## Where it is
++
++Creator Hub, your game, **Publish settings**, **Content ratings**.
++
++- It says **Get a rating** or **Get a new rating**: press it and go through the questions with this sheet. It takes 15 minutes to an hour.
++- It shows ratings that Roblox has **already filled in**: read them beside this sheet. If they fit, press **Accept ratings**. If one is wrong, correct it.
++
++You can press **Back** at any time. At the end comes a page called **Preview**. **Read it before you press Send.**
++
++- [ ] The Preview says **Moderate**, or something lower: press Send.
++- [ ] The Preview says **Restricted**: do **not** press Send. Take a picture. Restricted means only grown-ups of 18 and over. We have read somewhere that this cannot be taken back. That is **not certain**, and one more reason to wait.
++- [ ] The Preview names countries where the game would be gone: take a picture first, then we talk.
++
++## Who may play with which rating
++
++| Rating | Who |
++|---|---|
++| Minimal or Mild | from 5 |
++| **Moderate** | **from 9** |
++| Content May Vary | 16 and over |
++| Restricted | 18 and over |
++
++**Our guess is Moderate.** It is a guess. Roblox and the offices of each country decide. In some countries the age can be higher.
++
++The rating alone does not let players under 16 in. Roblox checks the game for that as well: `docs/CREATOR_HUB.md`, number 1.
++
++Under 9 is out of reach for this game, whatever we do about the blood: guns and fear are too much for it.
++
++---
++
++## First: five things only you can see
++
++The zombies and the maps are your own models. They are in your place and not in the code, so we cannot see them. Look at them **before** you begin.
++
++- [ ] **Your zombies and bosses**, one after another. Is there blood painted on one? An open wound? A mouth that is torn, a face without skin, bones, insides? ______
++- [ ] **Your four maps.** Is there a pool or a stain of blood on a wall or a floor? ______
++- [ ] **Beer, wine, a bar, a liquor store, cigarettes** on a sign, a shelf or a poster? ______
++- [ ] **A casino, a slot machine, a card table** anywhere? ______
++- [ ] **A symbol or a flag** on a wall that means something in the real world? ______
++
++If all five are NO, the answers below are right as they stand. A YES changes an answer, and each one says which.
++
++---
++
++# The answers at a glance
++
++| | Answer |
++|---|---|
++| Kind of app | Game |
++| Restricted (18+) content | No |
++| Violence | Yes, often and close up |
++| Against whom | Humans and non-humans |
++| World | Realistic |
++| Style | Animated |
++| How they react | Realistic |
++| Blood | Yes, from violence |
++| How they bleed | Realistic |
++| How much blood | A medium amount |
++| Gore | No |
++| Scary | Yes, very often |
++| Horrifying | Yes, often |
++| Sexuality, dating | No |
++| Gambling | No |
++| Bad language | No |
++| Alcohol, tobacco, drugs | No |
++| Crude humor | Yes, vomiting |
++| Things for Robux | Yes |
++| Random things for Robux | No |
++| Players can talk to each other | Yes |
++| Block, report, moderated chat | Yes, three times |
++| Only invited friends possible | Yes, once private servers are on |
++| Shares where a player really is | No |
++| Banned symbols, terror, crimes | No |
++| Social hangout | No |
++| Free drawing | No |
++| Sensitive issue | No |
++| Content of other games | No |
++| Talking to an AI | No |
++| Sharing clips or pictures in the game | No |
++| Endless feed | No |
++
++Now each one, with the reason.
++
++---
++
++# Part 1: the first two
++
++### What kind of app is it?
++
++**Game.**
++
++### Does it have restricted content?
++
++**No.** This is the question that comes first when you publish.
++
++Roblox means things for 18 and over: strong violence, a lot of real-looking blood, romance, alcohol, strong language. In the published game no body comes apart, whatever hits it, and there is little blood.
++
++*It can be read two ways.* Roblox does not say on its page where violence begins to be "strong". We shoot people-like zombies from close up, all evening. **We take no**, because Roblox gives moderate violence to 9 and over, and because the bodies stay whole. This is one more reason to read the Preview.
++
++*Where in the game:* `GoreConfig.Ceiling` is `"Teen"`. A check stops every version in which somebody changes it.
++
++If you say Yes here by mistake, the game can end up as 18+.
++
++---
++
++# Part 2: violence
++
++### Is there violence?
++
++**Yes.** The whole game is shooting zombies. There are guns, blades, bats, fire, bombs.
++
++### Against whom?
++
++**Humans, and non-humans too.** Tick both.
++
++- **Humans:** in VERSUS and in EVERY MAN FOR THEMSELVES players fight players. And most zombies look like people. Roblox counts everything that looks like a human.
++- **Non-humans:** the Metallic is a machine, and the Bacteria Monster is no person.
++
++### Realistic world or fantastical world?
++
++**Realistic.**
++
++*It can be read two ways.* Zombies do not exist, so one could say fantastical. But Roblox says: take the world where most of the game happens, and calls a real-looking town with one fairy in it realistic. We have towns, a restaurant, real guns. **We take realistic.**
++
++### What style?
++
++**Animated.** That is Roblox's word for cartoon-like 3D.
++
++*It can be read two ways.* People and maps are blocky, like Roblox. The guns are more detailed. **We take animated.** If one of your zombies looks like a photo of a person, take realistic.
++
++### How do they react?
++
++**Realistic.**
++
++- Players grunt when they are hit and scream when they go down.
++- A body falls limp and stays on the ground, for half a minute up to a minute.
++- A burned zombie turns black and smokes.
++
++*It can be read two ways.* A shotgun throws a zombie head over heels, and bodies sink into the floor in the end. That is like a cartoon. But bodies that lie there and people who cry out are not. **We take realistic.**
++
++### How is it shown?
++
++**Often and close up.** You look through the eyes of your player the whole time. Roblox names exactly this answer for a game like that.
++
++### How do players know there is violence?
++
++**Direct violence.** You see it.
++
++If you can tick more than one, tick all three. The radio talks about what happened, and in the film before Campaign a reporter is attacked: she cries out and the picture breaks off.
++
++---
++
++# Part 3: blood. The one that matters most
++
++What the published game shows, exactly:
++
++| When | What |
++|---|---|
++| A hit | a small red puff, gone in a third of a second |
++| A kill | one splat close behind it, about one stud wide, gone after 25 seconds |
++| A body on the ground | one dark red stain beside it, less than two studs wide, gone with the body |
++| A bad hit on you | two or three small red drops at the edge of the screen, gone in a second and a half |
++| Everything at once, on a computer | 6 splats and 12 stains at most. On a phone 3 and 6 |
++
++There are no open wounds, no bones, no parts of bodies. Players bleed the same way as zombies.
++
++A player can turn it off: SETTINGS, BLOOD, OFF. **That does not change the answer.** Roblox wants the most that anybody can see, and it is on for everybody at first.
++
++*Where in the game:* `GoreConfig.Little`, `GoreConfig.WholeSlots`, `GoreConfig.ScreenBlood.Whole`.
++
++### Is there blood?
++
++**Yes, from violence.**
++
++There is also a question about blood that is **not** from violence, on clothes or on a wall. Say yes to that too if you found some in your five things. In the code there is only one thing: the book LEECH, which a boss may drop, has a drop of blood and two leeches painted on its cover. That is a drawing on a book, and we do not count it.
++
++### How do they bleed?
++
++**Realistic.**
++
++*It can be read two ways.* Roblox calls blood unrealistic when it has a strange color, glows, is made of pixels, or is only a simple red puff. It calls it realistic when it is **red**, splashes, or lies on the ground. Ours is a simple puff, but it is red and it leaves a stain. **We take realistic.** The other answer would be milder than the game is.
++
++### How much?
++
++**A medium amount.**
++
++- *A little* is, in Roblox's words, pixel blood that is gone quickly. Ours lies there for 25 seconds and longer. So that would be too mild.
++- *A medium amount* is blood you see in the fight but that does not take over. That is us.
++- *A lot* is pools of blood, or blood that covers people or the place. We have none of that.
++
++**This is the answer that can cost the most.** Roblox says: a lot of realistic blood is for 18 and over only. So **never click A LOT**, it is not true. And look at the Preview.
++
++### If you want to be on the safe side
++
++One word in the code turns all zombie blood dark green (`GoreConfig.BloodStyle = "Green"`). Roblox counts green blood as unrealistic. Then the answer is **unrealistic, a medium amount**, and most of the danger is gone. The game would look less serious.
++
++It is your decision. We change nothing without your word. Our tip: leave it red, look at the Preview, and only change it if it says Restricted. The small drops at the edge of the screen when you are hit stay red either way.
++
++### Is there gore?
++
++**No.** Roblox means torn-off arms, bones, insides, wounds you can look into. In the published game a body always stays in one piece.
++
++The old code for all that is still in the game, switched off. That is no lie: nobody can turn it on, not even in the settings.
++
++*It becomes YES* if one of your zombies has open wounds, bones or insides.
++
++---
++
++# Part 4: fear
++
++### Are there scary things?
++
++**Yes, very often.** A round begins in the evening and ends in the night. Zombies come all the time. There is dark music.
++
++### Are there horrifying things?
++
++**Yes, often.**
++
++Roblox names jump scares, tension that does not stop, and eerie sounds as examples. We have all three:
++
++- **A jump scare:** in the Backrooms, when you turn a corner and the Bacteria Monster stands there, a loud sound comes and your view jerks. (`src/client/Effects/BossScare.lua`)
++- **Tension:** a Classic round is 15 minutes, and it gets darker and harder. Lamps go out one by one toward you. Something knocks.
++- **Eerie sounds:** the Witch cries like a woman, somewhere in the dark. A voice on the radio says how many of you there are.
++
++*It can be read two ways.* Our figures are blocky, and most of this is a little thrill. One could say not often. **We take often**, because the crying and the dark are in nearly every round.
++
++*What it costs:* children under 9. As we read Roblox's own table, fear at this level goes with Moderate. Nothing in it says that fear alone makes a game 18+.
++
++---
++
++# Part 5: the ones that are mostly no
++
++### Sexuality, hints at it, dating
++
++**No.** There is nothing of it. In the film friends sit on a couch and watch TV, no more.
++
++### Gambling
++
++**No.** Nobody can bet or play for anything.
++
++*Two small things you may be asked about:* a charm for guns is a pair of **dice**, and the first gift of each day is drawn by chance. Neither is gambling: the dice only hang there, and the gift costs nothing. Roblox's examples are betting chips, slot machines, casinos and card tables.
++
++If a map of yours has one of those, the answer is **Yes, not playable**. Then the game is for 13 and over.
++
++### Bad language
++
++**No.** We searched every text in the code for swear words and found none, not even a "damn". (A sign on one of your maps we cannot read. Look there too.)
++
++### Alcohol, tobacco, drugs
++
++**No.**
++
++*It can be read two ways, so know this:*
++
++- The game has **PAIN PILLS** and an **ADRENALINE** shot with a needle. They are medicine: they give health back, and adrenaline makes you faster for 15 seconds. Roblox says that potions for health or strength are fine, but that nothing may look and work like a real **drug**. Pills and a needle are closer to real life than a potion. **We take no**, because it is medicine from a first-aid kit and nobody takes it for fun.
++- The **MOLOTOV** is a brown glass bottle with a rag in it. It could once have been a beer bottle. Nothing on it says so, and nobody drinks from it. **We do not count it.**
++
++If Roblox ever complains about the pills, we give them another name and another look. That is a small job.
++
++**If you found beer, a bar or a liquor store on a map: take it out first.** Roblox allows alcohol only in games for 18 and over. This is the easiest way to lose everybody under 18 by accident.
++
++### Crude humor
++
++**Yes: vomiting.** Nothing else.
++
++*It can be read two ways.* The **Boomer** throws up green slime over you, and it covers your screen for some seconds. It is an attack and not a joke. But one sees somebody throw up, and that is in Roblox's list. **We take yes.** With Moderate it should cost nothing more.
++
++---
++
++# Part 6: the shop
++
++### Can one buy things with Robux?
++
++**Yes.** Three passes: BRICKBATTLER'S PACK, LAMPLIGHTER and FOURTH OF JULY. Each says what is in it. (`src/shared/Config/PassConfig.lua`)
++
++### Are there random things for Robux?
++
++**No.** Nobody can pay Robux for something they do not know. Robux buy no Dollars, no luck and no chances either.
++
++What **is** by chance is free: the gift of the day, what lies on a map, the golden gun, the books of the bosses.
++
++### Money back, or NFTs
++
++**No.**
++
++---
++
++# Part 7: other players
++
++### Can players talk to each other or share things?
++
++**Yes.** Roblox's chat, the word wheel, marks on the map, invitations, and the names people give their guns.
++
++### Can one block somebody? Report somebody? Is the chat moderated?
++
++**Yes, yes, yes.** Roblox does all three for every game, and says to answer yes.
++
++### Can one play with invited friends only?
++
++**Yes, once private servers are on.** Switch them on first (`docs/CREATOR_HUB.md`, number 4). If you leave them off, take a picture of the question and ask.
++
++### Does the game share where a player really is?
++
++**No.**
++
++### Symbols that are banned in Germany? Against Korea? Terror? Real crimes, or how to do them?
++
++**No, to all of them.** Nothing of that is in the code or in the texts. Players throw bombs and fire bottles they find. Nowhere does it say how one is made. The code doors are puzzles.
++
++The symbols are one of your five things: look at the walls of your maps.
++
++---
++
++# Part 8: Roblox's own questions
++
++### Is it a social hangout?
++
++**No.** It is a shooter. Do not write "hangout" or "vibe" into the description: Roblox takes that as a yes, and then it is for 16 and over.
++
++### Can players draw or make things freely that others see?
++
++**No.** The paints, charms and parts for a gun come from our list. Nobody draws anything.
++
++*It can be read two ways.* A player can type a **name for a gun**, 14 letters, and others can read it. Roblox counts free **writing** on things as making. But it means a spray can or a pen, and our names go through Roblox's own text filter first, one a minute. **We take no.**
++
++*What a yes costs:* everybody under 16.
++
++### Is it about something people fight over in the news?
++
++**No.** Roblox says itself that guns in a shooter do not count.
++
++### Does it show content of other games?
++
++**No.**
++
++### Can players talk to an AI?
++
++**No.** Wally, the radio and the people on TV only say what is written for them. What helped to make the game does not count, Roblox says.
++
++### Can players share clips or pictures inside the game?
++
++**No.** There is no such button. Screenshots that players take with their phone do not count.
++
++### Is there an endless feed, or videos that start by themselves?
++
++**No.** That means a page like a video app, where the next one always loads. The film before Campaign is part of the game.
++
++---
++
++# What would change an answer
++
++**Whenever a new version changes one of these answers, the questions must be answered again.** That is a rule of Roblox, not a tip. So ask before we build one of these:
++
++| If the game gets… | then |
++|---|---|
++| **Sprays**, ready-made pictures to pick from | nothing changes |
++| **Sprays or signs players draw themselves** | free drawing: yes. **Under 16 is gone** |
++| **A wall of players' screenshots, clips to share in the game** | sharing: yes. **Under 16 is gone** |
++| **A box, a wheel or a key for Robux** where one does not know what comes out | random things for Robux: yes. Roblox has more rules for it that we have not read yet |
++| **Dollars or luck for Robux** | may count as the same, because some things in the game are by chance. Ask first |
++| **Bodies that come apart** (`Ceiling` over `"Teen"`) | gore: yes. **Only 18 and over** |
++| **More blood, pools, longer stains** | how much: a lot. **Only 18 and over** |
++| **Green blood** | unrealistic. Milder than today |
++| **Zombies with open wounds, bones, faces without skin** | horrifying, and perhaps gore |
++| **A bar, beer, wine** on a map | alcohol. **Only 18 and over** |
++| **A casino or a slot machine** as scenery | gambling, not playable: 13 and over |
++| **A slot machine one can use** | not allowed at all |
++| **Swear words** in a text or a voice | mild ones: say so. Strong ones: only 18 and over |
++| **A character one can chat with** through an AI | talking to an AI: yes. If it remembers people: only 18 and over |
++| **Clips of other games** | 13 and over |
++| **A room only for sitting and talking** as the main thing | social hangout: 16 and over |
++
++---
++
++*Read for this sheet: Roblox's whole page [Content ratings](https://create.roblox.com/docs/production/promotion/content-ratings), and the page [Kids and Select](https://create.roblox.com/docs/production/publishing/kids-and-select) for the ages. In the code: GoreConfig, GoreService and what draws the blood, the settings, the shop and its passes, the texts, the names of guns, the sounds, the events of a round, the film.*
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/docs/CREATOR_HUB.md /tmp/claude-0/s/685061719814/scratchpad/d80/sheet//tree/docs/CREATOR_HUB.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/docs/CREATOR_HUB.md	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/sheet//tree/docs/CREATOR_HUB.md	2026-12-29 06:39:54.032612936 +0000
+@@ -0,0 +1,197 @@
++# Where to press
++
++Alpha 80d needs some presses from you that no code can do. This is the list: what, where, why, and what it says when it is done.
++
++Creator Hub is [create.roblox.com/dashboard/creations](https://create.roblox.com/dashboard/creations). Click the picture of your game first. All words in **bold** are in the row at the left or on the page. On a computer it is easier than on a phone.
++
++Roblox moves and renames these pages now and then. What is here was read on December 28, 2026. **Not certain** stands wherever we could not read it from Roblox itself.
++
++| When | Numbers |
++|---|---|
++| **Today** | 1, 2, 3, 4, 5 |
++| **Before Beta day** | 6, 7, 8 |
++| **A week after you publish** | 9 |
++| **Every time you publish** | 10 |
++
++---
++
++## 1. Who may play? Look here first
++
++**Press:** Publish settings, **Manage Audience**. (It may be called Audience.)
++
++**Why:** Since this year players under 16 see a game only after Roblox has checked it. Until then no ad and no Beta day brings them in.
++
++- [ ] Take a picture of the page and send it.
++
++It says one of two things:
++
++**It is open for all ages, or for Kids and Select.** Good. Nothing to do.
++
++**It is for 16 and over.** Then Roblox wants all of this:
++
++- [ ] Your account is checked: under 18 with your **face**, from 18 on with an **ID**. If you are under 18, do it with a parent.
++- [ ] **2-Step Verification** is on in your Roblox account.
++- [ ] The questions about what is in the game are answered: number 2.
++- [ ] **1,000 Robux** once. They come back after some months, unless Roblox takes the game down for good. **Or** Roblox Plus or Premium for two months in a row. The button to pay is under **Audience**, **Reach**.
++- [ ] **100 good players** have played it within 60 days. Good means: 16 or older and checked by Roblox, some time in your game, and something bought anywhere on Roblox lately. (Not in your game.) The page counts them for you.
++
++That last one can take weeks. Ads can help: there is a goal of its own for it, **Roblox Kids and Select**. It stops by itself when the number is reached.
++
++Do **not** pay the 50,000 Robux for a quick look. It is not worth it.
++
++Roblox: [Kids and Select](https://create.roblox.com/docs/production/publishing/kids-and-select), [Publish games](https://create.roblox.com/docs/production/publishing/publish-games-and-places), [Ads Manager](https://create.roblox.com/docs/production/promotion/ads-manager)
++
++## 2. The questions about violence and blood
++
++**Press:** Publish settings, **Content ratings**, then **Get a rating** or **Get a new rating**.
++
++**Why:** Without them there is no rating, and players under 16 cannot come in.
++
++- [ ] Open `docs/CONTENT_QUESTIONS.md` beside it. Every answer is there.
++- [ ] Read the page **Preview** at the end. If it says **Restricted**, do not press Send.
++- [ ] If the page shows ratings that Roblox filled in, look through them and press **Accept ratings**.
++
++If you are not checked as 18 or older, the rating can take a few days.
++
++Roblox names one date: a Kids and Select game without these ratings by **February 2, 2027** may be taken out of that list in Australia.
++
++Roblox: [Content ratings](https://create.roblox.com/docs/production/promotion/content-ratings)
++
++## 3. The switch for BAN
++
++**This one is in Studio**, not on Creator Hub.
++
++**Press:** in the **Explorer** click **Players**. In **Properties** find **BanningEnabled** and tick it. Then **File**, **Publish to Roblox**.
++
++**Why:** Without it the new button BAN in WHO IS HERE is refused by Roblox. REMOVE works without it.
++
++- [ ] It is ticked, and the game is published.
++
++You can try BAN only in the published game, never in Studio.
++
++**Not certain:** we know this switch from the search and not from a page of Roblox we could open. If it is not there, send a picture of the Properties.
++
++## 4. Private servers, for nothing
++
++**Press:** Audience, **Advanced Settings**. Under **Private Servers** switch on **Allow private servers**. Leave **Requires Robux** off. Press **Save Changes**.
++
++**Why:** Friends and cousins can play without strangers. And Roblox likes it when friends come back together.
++
++- [ ] It is on, and Requires Robux is off.
++- [ ] On the game's page open one yourself, and let a friend in.
++
++Decide now that it stays free. A price that changes later ends everybody's private server. Players under 13 may not be able to come in; that depends on their parents.
++
++Roblox: [Private servers](https://create.roblox.com/docs/production/monetization/private-servers)
++
++## 5. Two switches that must be off
++
++- [ ] Audience, **Advanced Settings**, **Recommendations**: **Exclude from recommendations** is **off**. If it is on, Roblox shows your game to nobody on Home.
++- [ ] Audience, **Communication Settings**: **Allow Strong Language** is **off**.
++
++Roblox: [Publish games](https://create.roblox.com/docs/production/publishing/publish-games-and-places), [Configure games](https://create.roblox.com/docs/projects/configure-games)
++
++---
++
++## 6. Quick Words in the chat
++
++**Press:** Configure, **Chat**, **Quick Words**.
++
++**Why:** Many players cannot type in the chat. With these they can still tell the team what is going on.
++
++- [ ] The list is in `docs/QUICK_WORDS.md`, ready to copy: a group's name, then its words.
++- [ ] Press publish. Roblox looks at them first. A word it does not like says **Not approved** and why: change it or delete it, and publish again.
++
++Your groups take the place of Roblox's own groups. **General** stays.
++
++Roblox: [Quick Words](https://create.roblox.com/docs/chat/quick-words)
++
++## 7. The Beta as an event, with NOTIFY ME
++
++**Only when the day is certain.** Whoever pressed NOTIFY ME gets a message on that day, right or wrong.
++
++**Press:** Engagement, **Events & Updates**, **Create Event or Update**.
++
++- [ ] A picture, another one than those on the game's page. What is allowed on it: `docs/STORE_PAGE.md`.
++- [ ] The category that fits best.
++- [ ] Title, subtitle, text. Ours, if you like them:
++
++  > **Title:** FADING LIGHT: BETA
++  >
++  > **Subtitle:** The first Beta. Be there when the lights go on.
++  >
++  > **Text:** FADING LIGHT leaves alpha. Come with your friends, light the towers and make it to the helicopter.
++
++- [ ] Start and end: day and hour. Look which time zone it shows.
++- [ ] The place is your start place.
++- [ ] First **private**. Look at it. Then **public**.
++
++On the game's page players press **Notify Me**. When it starts they get a message from Roblox.
++
++There is a switch **Submit for Featuring**: Roblox may then show it outside, in the app stores. It wants at least **7 days** before the start, and you must be 13 or older. After that change nothing on it. Try it, it costs nothing. Do not count on it.
++
++**A message without an event:** the same button, then the link to the old updates page at the top of the form. 60 letters at most, once in three days. Only players who switched on messages for your game get it. The words for Beta day are in `docs/STORE_PAGE.md`.
++
++Roblox: [Events](https://create.roblox.com/docs/production/promotion/experience-events)
++
++## 8. The pictures on Home
++
++**Press:** Configurations, **Places**, your place, **Thumbnails**, the tab **Home Page**, **Edit active thumbnails**.
++
++- [ ] Go through your pictures with `docs/STORE_PAGE.md` first. Three have to be taken again.
++- [ ] Upload them a week early. Roblox looks at every one.
++- [ ] Switch on **2 to 5** of them, press **Save changes**, then **Start**.
++- [ ] Then leave them alone. After some hours a table there shows which one works best.
++
++Roblox: [Thumbnails](https://create.roblox.com/docs/production/publishing/thumbnails)
++
++---
++
++## 9. Where new players stop
++
++**Press:** **Analytics**, and there the page **Funnel**. (Where exactly it stands in the row is not certain. Look for the word.)
++
++**Why:** Alpha 80d counts how far somebody gets who has never finished a round. Nine steps:
++
++1. Came in
++2. Sees the menu
++3. Pressed PLAY
++4. In the round
++5. First wave
++6. First kill
++7. First round over
++8. Pressed PLAY again
++9. Second round over
++
++**When it fills:** the page is only there once the published game has sent the first step. Studio sends nothing. How long Roblox takes to show it is **not certain**. Look the day after you publish, and then after a week.
++
++- [ ] After a week: a picture of this page. Choose dates **after** the day you published.
++- [ ] A second picture: Analytics, **Acquisition**, the tab **Home Recommendations**. It shows how many leave in the first one and three minutes.
++
++With few players the numbers jump. Under about 50 new players do not conclude anything.
++
++Roblox: [Funnel events](https://create.roblox.com/docs/production/analytics/funnel-events), [Discovery](https://create.roblox.com/docs/discovery)
++
++## 10. New servers after you publish
++
++Whoever is playing stays in the **old** version until their server is new. So after every publish:
++
++**Press:** Configurations, **Server management**. Tick your place. **Restart Servers**.
++
++- [ ] **Restart only servers with outdated versions**: on.
++- [ ] **Delay server restart**: on, **20 minutes**. (1 to 60 are possible.) A Classic round takes 15.
++- [ ] Press **Restart**.
++
++New players then go to new servers. Whoever still plays has 20 minutes, and is then taken to a new server together with the others from their server.
++
++If nobody is playing, leave the delay off: then it is done at once.
++
++**Not certain:** some creators wrote that Roblox restarted all servers although only the old ones were ticked. So look at how many are playing before you press it, and not on a Saturday evening.
++
++Roblox: [Updating a game](https://create.roblox.com/docs/projects/update-games)
++
++---
++
++## If something looks different
++
++Do not guess. Take a picture of the page and send it.
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/docs/STORE_PAGE.md /tmp/claude-0/s/685061719814/scratchpad/d80/sheet//tree/docs/STORE_PAGE.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/docs/STORE_PAGE.md	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/sheet//tree/docs/STORE_PAGE.md	2026-12-29 06:38:45.332091102 +0000
+@@ -1,17 +1,19 @@
+ # The Roblox page and the ads
+ 
+-What to put on the game's page on Roblox, ready to paste, and what goes with the six
+-pictures. The words for the modes are the owner's own, and the menu's cards say the same
+-(`MODE_ENTRIES` in `src/client/UI/MainMenuController.lua`). Everything here is in the game
++What to put on the game's page on Roblox, ready to paste, and what goes with the
++pictures. The words for the modes are the owner's own. Everything here is in the game
+ today. When the game changes, change this with it.
+ 
++Looked through again for alpha 80d: the text is newer, and what Roblox allows on a picture is in it now.
++**Three of the six pictures have to be taken again.** See *The six pictures*.
++
+ ## The description
+ 
+-Creator Dashboard, this experience, **Configure → Basic Settings → Description**. Roblox
+-takes 1,000 characters, line breaks counted. This is 961.
++Creator Dashboard, the game, **Publish settings → Game details → Description**. Roblox
++takes 1,000 characters, line breaks counted. This is 964.
+ 
+ ```text
+-The light is fading and the zombies are coming. Stay together, and stay in the light.
++A co-op zombie shooter for up to 8 players. Hold out together through one long night, and stay in the light.
+ 
+ CAMPAIGN
+ Work together to light the towers and escape in a helicopter.
+@@ -26,48 +28,164 @@
+ Half of you are the infected. Then you swap sides.
+ 
+ - 4 maps: Zombieville, Clinton, Crossroads and the Backrooms
+-- The Backrooms has a Campaign of its own: find the way out
+ - 15 waves of zombies, special infected and bosses
+-- More than 30 guns, bought with the money you earn by playing
++- Four levels of difficulty, from EASY to DEVIL. Your team votes
++- 41 weapons in the shop, for the money you earn by playing
+ - A gunsmith's workbench for parts, paint and charms
+-- Wally, a walrus night-light. Find him and get him through the round
++- Wally, a walrus night-light. Get him through the round
+ 
+-Up to 8 players. Campaign and Classic work alone, Every Man needs 2 and Versus needs 4.
++Campaign and Classic work alone, Every Man needs 2 players and Versus needs 4.
+ Play on a computer, a tablet or a phone. Controllers work too.
+ 
+ This game is in alpha, so it still changes. Tell us what you find!
+ ```
+ 
++What is new in it, and why:
++
++- **The first sentence says what the game is.** Roblox asks for that: it is what people read first. ("The light is
++  fading and the zombies are coming" was a mood.) *Zombie*, *shooter* and *co-op* are the words people search for.
++- **41 weapons**, not "more than 30 guns". The shop has 36 guns and 5 blades and bats. Three of the 41 are yours from the
++  start. If `Guns-6` is not in the published game, it is 36: then write that.
++- **The four levels of difficulty** are there since alpha 80a.
++- The line about the Backrooms' own Campaign had to go, for room.
++
++## The text for Beta day
++
++**Not before that day.** Until then the text above is the right one. The whole day, in order, is in `docs/BETA_DAY.md`. Here are the
++words for it, three pastes:
++
++- [ ] **The description.** The same text with another last line. This is 965 letters:
++
++```text
++A co-op zombie shooter for up to 8 players. Hold out together through one long night, and stay in the light.
++
++CAMPAIGN
++Work together to light the towers and escape in a helicopter.
++
++CLASSIC
++Survive to the last wave and loot the loot rooms.
++
++EVERY MAN FOR THEMSELVES
++Classic, but you also have to survive the other players. Last one standing wins.
++
++VERSUS
++Half of you are the infected. Then you swap sides.
++
++- 4 maps: Zombieville, Clinton, Crossroads and the Backrooms
++- 15 waves of zombies, special infected and bosses
++- Four levels of difficulty, from EASY to DEVIL. Your team votes
++- 41 weapons in the shop, for the money you earn by playing
++- A gunsmith's workbench for parts, paint and charms
++- Wally, a walrus night-light. Get him through the round
++
++Campaign and Classic work alone, Every Man needs 2 players and Versus needs 4.
++Play on a computer, a tablet or a phone. Controllers work too.
++
++The Beta is here. We add to it all the time. Tell us what you find!
++```
++
++- [ ] **Promotional Text**, a small extra line beside the name (Studio, **File → Publish**, in the window *Game details*). Roblox
++  is still trying this out, and how long it may be is not certain:
++
++  ```text
++  Beta is here
++  ```
++
++- [ ] **The message to everybody who follows the game** (60 letters at most, one in three days; where to press is in
++  `docs/CREATOR_HUB.md`, number 7). This is 47:
++
++  ```text
++  BETA IS HERE. Come back, and stay in the light.
++  ```
++
++**The name of the game stays exactly as it is.** Roblox says that a game that changes its name often is harder to find.
++
+ ## The line under the name
+ 
+ For an ad, a group post or wherever there is room for one line:
+ 
+ > A zombie shooter for you and your friends. Stay in the light.
+ 
++## What Roblox allows on a picture
++
++**Everybody sees these pictures, small children too.** So they have to be tamer than the game itself. This is for the
++icon, for the pictures on the page, for the ones on Home and for ads.
++
++What must **not** be on one:
++
++- a gun that points at whoever looks at the picture
++- a gun that points at a person or a zombie
++- a crosshair
++- a hit: a shot, a blow or a bite that lands
++- much blood
++- a face that is torn or twisted
++- a gun near a school or a hospital
++
++These seven are from Roblox's content guidelines for pictures. We read them on December 28 but have them only as a
++summary, not word for word. **Before you upload, read them once yourself**: [Thumbnails, Content guidelines](https://create.roblox.com/docs/production/publishing/thumbnails#content-guidelines).
++
++What else counts, from [Thumbnails](https://create.roblox.com/docs/production/publishing/thumbnails), [Icons](https://create.roblox.com/docs/production/publishing/experience-icons) and [Discovery](https://create.roblox.com/docs/discovery):
++
++- **Without a picture of your own the game gets no place in the recommendations on Home.** The one Roblox makes by itself does not count.
++- A picture is **1920 × 1080**, and for Home under **3 MB**. Any other shape is stretched.
++- The page takes up to **10** pictures and videos. On Home **2 to 5** can be on at once. Roblox shows different ones to
++  different people and then uses the best more often. **Leave them all on**, and change nothing until the next big version.
++- **No words at the bottom.** Roblox lays the number of players over it.
++- The picture shows the game as it is. Nothing that is not in it, and nothing that is not clear.
++- No free Robux, no gifts, no "best game". That costs places in the search.
++- **The icon** is a square, **512 × 512**. Look at it at 150 × 150 as well: it is shown that small.
++- **A video** shows real play and nothing else: no voice, no song with words, no filmed people. Three uploads a month.
++
+ ## The six pictures
+ 
+-One to four words on each, in capitals, off the edges and off the faces.
++One to four words on each, in capitals, at the top or in the middle, off the edges and off the faces.
+ 
+-| Picture | Words |
+-|---|---|
+-| Classic, the loot room | LOOT THE ROOM |
+-| Classic, the last wave | THE LAST WAVE |
+-| Versus | HALF ARE INFECTED |
+-| Campaign | LIGHT. HOLD. ESCAPE. |
+-| Every Man for Themselves | LAST ONE STANDING |
+-| The mode menu | FOUR WAYS TO PLAY |
+-
+-- **Take the mode menu again before it goes on an ad.** The one there is was taken before
+-  the cards had these words, and the picture of Zombieville beside them had a red cross on
+-  a roof.
+-- **Campaign**: look at the helicopter from close up. The red cross has to be gone from it.
+-- The first picture is the one most people see. Campaign or the last wave: people, light
+-  and danger in one look.
+-- Three of them can be the cards' own pictures in the menu as well: see *Mode card
+-  pictures* in `docs/ASSET_WISHLIST.md`. Those are the pictures **without** words on them.
++We cannot open your pictures. So this is about what each one shows by its name. Look at yours with the list above.
++
++| Picture | Words | |
++|---|---|---|
++| Campaign | LIGHT. HOLD. ESCAPE. | **good** |
++| Classic, the loot room | LOOT THE ROOM | **good**, if nobody aims |
++| Classic, the last wave | THE LAST WAVE | **take it again** |
++| Versus | HALF ARE INFECTED | **take it again** |
++| Every Man for Themselves | LAST ONE STANDING | **take it again** |
++| The mode menu | FOUR WAYS TO PLAY | **not for Home** |
++
++**Campaign: good.** The helicopter over a lit tower, small people under it. Look at the helicopter from close up: the red
++cross has to be gone from it. This is the first picture, the one most people see.
++
++**The loot room: good, if nobody aims.** The door is just open, light falls out, the guns lie or hang there. The people
++hold theirs down.
++
++**The last wave: breaks a rule as a fight.** Players who shoot at zombies point guns at somebody, and somebody is hit. Take
++this instead: the team **from behind**, guns down, a flare in the sky, and far off in its light the shapes of the crowd.
++
++**Versus: breaks a rule if the Tank strikes, or if his face fills the picture.** Take this instead: left the survivors with
++their flashlights, right the infected as dark shapes, and a clear gap between them.
++
++**Every Man: breaks a rule for sure if players aim at each other.** Take this instead: one player alone in a pool of light,
++from behind, the gun down. Round him in the dark three or four small lights: the others.
++
++**The mode menu: not for Home.** Nobody can read a menu on a small tile, and Roblox warns of pictures that are not clear.
++Its cards for Versus and Every Man also show the two pictures above. On the game's own page it may stay as the last one,
++taken again: the old one was made before the cards had these words, and Zombieville beside them had a red cross on a roof.
++
++**Five that are allowed and look like the game**, if you want new ones: the team from behind in the light of their
++flashlights. The helicopter over a lit tower. A loot room door as it opens. Wally alone, glowing in a dark room. Main Street of Clinton in the
++fog with one lamp on (turn away from the restaurant's sign).
++
++How to take them: in Studio **Left Shift + P** lets the camera fly. No ammo, no clock and no crosshair in the picture.
++
++Three of them can be the cards' own pictures in the menu as well: see *Mode card pictures* in `docs/ASSET_WISHLIST.md`.
++Those are the pictures **without** words on them, and nobody outside the game sees them.
++
++**The icon** planned there, a bare bulb with infected hands that reach into its light: **good**, as long as the hands have
++no blood and no wounds.
+ 
+ ## What must never be on an ad
+ 
++The seven of Roblox above, and these:
++
+ - **A red cross on white or on anything light.** It belongs to the Red Cross, and the law
+   protects it. The red crescent, the red crystal and a white cross on red are no better. A
+   white cross on **green** is the sign for first aid, and free.
+@@ -81,8 +199,8 @@
+   number of players it does not take.
+ - Prices, "free", "best", or another game's name.
+ 
+-Roblox has rules of its own for ads and looks at each one before it runs. Read them on the
+-day you book: they change.
++Roblox has [rules of its own for ads](https://en.help.roblox.com/hc/en-us/articles/13722260778260-Advertising-Standards) and looks at each one
++before it runs. Read them on the day you book: they change.
+ 
+ ## While the ads run
+ 
+@@ -96,11 +214,11 @@
+ **If something is badly wrong:**
+ 
+ 1. **Pause the ad** in Ads Manager first. It costs nothing to wait an hour.
+-2. **Go back to the version before**: Creator Hub, this game, **Configure → Places**, the place, **Version History**, *Restore*
++2. **Go back to the version before**: Creator Hub, this game, **Configurations → Places**, the place, **Version History**, *Restore*
+    beside the last good one. That alone gives it to nobody: open the place in Studio and **publish** it.
+-3. **Restart the servers**: Creator Hub, this game, **Configure → Server Management**, choose the place, **Restart Servers**. Without that,
++3. **Restart the servers**: Creator Hub, this game, **Configurations → Server management**, choose the place, **Restart Servers**. Without that,
+    whoever is in a server of the bad version stays in it.
+-4. Send Claude the line out of the Error Report, or a picture, and what the players were doing.
++4. Send the line out of the Error Report, or a picture, and what the players were doing.
+ 
+ **A new version** while people play: publish, then **Restart Servers** with *only servers with outdated versions* left on
+ and **Delay server restart** at 20 minutes or more. New players go to new servers meanwhile, and a round of Classic is
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/docs/TEST_EVENING.md /tmp/claude-0/s/685061719814/scratchpad/d80/sheet//tree/docs/TEST_EVENING.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/docs/TEST_EVENING.md	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/sheet//tree/docs/TEST_EVENING.md	2026-12-29 06:39:18.314008796 +0000
+@@ -0,0 +1,306 @@
++# The test evening
++
++Fifteen checks. About an hour. Two or three people, on an **iPad**, an **iPhone** and a **computer**. If you have an old iPad, take that one.
++
++They come out of the test lists of the last six versions. These are the ones that would drive a stranger away, or cost somebody their things.
++
++**How it works**
++
++- Play the game from the **Roblox app**. Not in Studio.
++- Go from 1 to 15. They are in the order of the evening.
++- Tick **YES** when all of it happened. Tick **NO** when one part did not.
++- With a NO, write one line: which device, what you saw. A picture is best.
++- **STOP** beside a number means: if this one is a NO, run no ads until it is mended.
++
++---
++
++## The day before
++
++- [ ] The new version is published.
++- [ ] The old servers are restarted. (`docs/CREATOR_HUB.md`, number 10.)
++- [ ] Everybody has opened the game once on their device and seen the main menu.
++- [ ] Everybody is a Roblox friend of yours.
++- [ ] One account has **never played** this game. It is for number 14. Try it as well: a new account may be too young for the game or need Roblox's age check.
++- [ ] iPad and iPhone are charged and on Wi-Fi.
++
++You join each other like this: you open the game first. Your friends open **your profile** and press **Join**.
++
++Your own account has every gun already. So **a friend** does number 5.
++
++---
++
++# Part 1: the menu (about 12 minutes)
++
++Everybody on their own device.
++
++## 1. Does it open? (STOP)
++
++**Do:** Open the game. Count the seconds until you see **PLAY**.
++
++**Must happen:**
++- The loading picture comes, with a tip and a bar.
++- Then the main menu. Nobody is thrown back to Roblox.
++
++- [ ] YES
++- [ ] NO
++
++Seconds: iPad ____ iPhone ____ computer ____
++
++## 2. Is everything there? (STOP)
++
++**Do:** Everybody who has played before looks at their Dollars, their level and their guns. **Write Dollars and level down.** You need them in number 15.
++
++**Must happen:**
++- They are what they were last time.
++- Nowhere does it say OFFLINE.
++
++- [ ] YES
++- [ ] NO
++
++Dollars and level: ________________
++
++## 3. Does every page open and close?
++
++**Do:** On the iPhone and the iPad, open each word at the bottom of the menu: SHOP, INVENTORY, GUNSMITH, ABILITIES, CAREER, RANKS, THE STREET, SETTINGS. (After the season it says CODES where THE STREET is.) Scroll down. Close it.
++
++**Must happen:**
++- Every page comes up and is whole. No word is cut off.
++- Every button takes the first tap.
++- Nothing lies under the camera notch or under Roblox's own round buttons.
++
++- [ ] YES
++- [ ] NO
++
++Which page: ________________
++
++## 4. Can you name a gun on the iPhone?
++
++**Do:** On the iPhone: GUNSMITH, a gun, **NAME**, **TYPE A NAME**. Type a word and press done.
++
++**Must happen:**
++- The page opens. (On one iPhone it once did not.)
++- The keyboard comes up at the first tap.
++- The name stands on the gun.
++
++If a line at the top says that the GUNSMITH did not open, write that line down.
++
++- [ ] YES
++- [ ] NO
++
++Note: ________________
++
++## 5. Does the shop work? (STOP)
++
++**Do, a friend and not you:**
++1. SHOP. Pick something you can pay. Press **BUY**, then **CARRY THIS**.
++2. PASSES. Pick one. Press **BUY**. When Roblox's window comes, **close it**.
++
++**Must happen:**
++- The Dollars go down by the price, once. The thing is in INVENTORY.
++- Roblox's window shows the same price as the shop.
++- After closing it nothing was bought.
++
++- [ ] YES
++- [ ] NO
++
++Note: ________________
++
++---
++
++# Part 2: one round of CLASSIC together (about 25 minutes)
++
++## 6. Do you all land in the same round? (STOP)
++
++**Do:**
++1. You press **INVITE** beside the faces in the menu. A friend presses **JOIN** on the card. Then the next friend.
++2. You press **PLAY**, then **CLASSIC**. Your friends press nothing.
++3. Everybody votes for **ZOMBIEVILLE**, then for **EASY**.
++
++**Must happen:**
++- All faces stand together in everybody's menu.
++- Every card of both votes can be hit with a thumb.
++- All of you stand in the same street when it starts.
++
++- [ ] YES
++- [ ] NO
++
++Note: ________________
++
++## 7. Do the thumbs work? (STOP)
++
++**Do:** iPhone and iPad, before the first wave: walk, look around, **JUMP**, **CROUCH**, **AIM**, **FIRE**, **RELOAD**, **SHOVE**. Then walk and jump at the same time. Then fire and turn at the same time.
++
++**Must happen:**
++- Every button does what it says, at the first tap.
++- JUMP jumps. (A player on an iPad once said it did not. Look at this one above all.)
++- No button is pressed by accident.
++
++- [ ] YES
++- [ ] NO
++
++Which button, which device: ________________
++
++## 8. Do you see the same fight? (STOP)
++
++**Do:** Two of you stand side by side and shoot at the same zombie. Then swap: one shoots, the other only watches.
++
++**Must happen:**
++- Both see the zombie in the same place, and both see it fall.
++- A shot that lands counts, on the iPad and the iPhone too.
++- You cannot hurt each other.
++
++- [ ] YES
++- [ ] NO
++
++Note: ________________
++
++## 9. Can a friend get you up?
++
++**Do:** Somebody lets the zombies win until they are down. Somebody on the iPhone or the iPad goes to them and presses and **holds** REVIVE.
++
++**Must happen:**
++- The one on the floor reads YOU ARE DOWN.
++- The thumb stays on the button for the five seconds it takes, and the view does not turn away.
++- Then they stand again.
++
++- [ ] YES
++- [ ] NO
++
++Note: ________________
++
++## 10. Do they come through the boards? (STOP)
++
++**Do:**
++1. Find the workbench. It stands near the start. It is open before the first wave and in the breaks, about ten seconds long, so stand beside it when a wave ends.
++2. Hold **TAKE BOARDS**. You get two.
++3. Go into a room with only **one** door. Look out of the doorway and hold **NAIL BOARDS UP** until all four planks are up.
++4. Stay inside and wait for the wave.
++
++**Must happen:**
++- The boards stay up.
++- The zombies come to the boards, tear them off and walk in. They do not just stand outside.
++- You can get out by yourself: **TAKE DOWN THE BOARDS**.
++
++If the boards come down by themselves and it says THAT WAS THE ONLY WAY. KEEP ONE OPEN: that is a NO.
++
++- [ ] YES
++- [ ] NO
++
++Note: ________________
++
++## 11. Does it stay smooth? (STOP)
++
++**Do:** Wave 5 has the first **Tank**. Look at the oldest device while he is there and a crowd as well.
++
++**Must happen:**
++- The picture stays smooth enough to aim.
++- Roblox does not close.
++- He goes down in the end.
++
++- [ ] YES
++- [ ] NO
++
++Which device was slow, and when: ________________
++
++## 12. Can you come back? (STOP)
++
++**Do:** After the Tank, in the middle of a wave, somebody **closes Roblox** on the iPhone, all the way. Wait ten seconds. Open Roblox again, go to a friend's **profile** and press **Join**. (Not PLAY on the game's page: that can be another server.)
++
++**Must happen:**
++- They press nothing in the menu, and are back with the team at the next break.
++- Their kills are still counted.
++
++- [ ] YES
++- [ ] NO
++
++Note: ________________
++
++## 13. Is the end right?
++
++**Do:** Play until you win or lose. Read the last screen. Then everybody goes back to the menu.
++
++**Must happen:**
++- It says SURVIVED or WIPED OUT, and that is true.
++- Your Dollars and your level went up.
++- The menu is there again, and every button in it works.
++- If you won, it gets light at the end, and the next night is dark again.
++
++- [ ] YES
++- [ ] NO
++
++How far, and won or lost: ________________
++
++---
++
++# Part 3: somebody new, and the last look (about 15 minutes)
++
++## 14. Is the first evening of a stranger all right? (STOP)
++
++**Do:** Take the account that has never played. Use the iPhone or the iPad. The others stay in the menu or close the game. **Nobody helps.** Press **PLAY NOW** and start a clock. Skip nothing. Play until the first light tower burns.
++
++**Must happen:**
++- One press leads to a round. Only the map is asked for on the way.
++- The film can be skipped with **SKIP**, but do not. A stranger may not.
++- They know what to do without asking.
++- The puzzle at the tower fits on the screen and can be done with a thumb.
++
++- [ ] YES
++- [ ] NO
++
++From PLAY NOW to the first zombie: ____ seconds
++
++Where did they not know what to do? ________________
++
++## 15. Is it still there tomorrow? (STOP)
++
++**Do:** Everybody writes down Dollars and level once more. Leave the game. Wait one minute. Come back, and **one of you on another device** with the same account.
++
++**Must happen:**
++- Dollars and level are what you just wrote down.
++- What was bought in number 5 is there. The name from number 4 is there.
++
++- [ ] YES
++- [ ] NO
++
++Note: ________________
++
++---
++
++# When you are done
++
++- [ ] All fifteen are YES: good. The next step is `docs/CREATOR_HUB.md`.
++- [ ] One with **STOP** is a NO: no ads yet. Send the number and your line.
++- [ ] One without STOP is a NO: send it too. It is mended in the next version.
++
++**One question for everybody at the table: would you play it again tomorrow? Why not?** That answer is worth as much as the fifteen.
++
++## If you still have time
++
++- **EVERY MAN FOR THEMSELVES**, with two or more. It needs two.
++- **VERSUS**, if you are four. It needs four.
++- **CAMPAIGN** together until the helicopter.
++
++---
++
++# For the tester: what only Studio can show (about 30 minutes)
++
++Ten things. The words after `FL_DebugTest` work in Studio only. Press Play, then in the command bar on the **server's** side:
++
++```
++workspace:SetAttribute("FL_DebugTest", "God:on")
++```
++
++In the lines below only the last word is named. Write down the yellow and red lines of the Output with every NO.
++
++- [ ] **The start.** The client's line in the Output says that all controllers are loaded, both numbers the same. No line is red.
++- [ ] **The files.** The Output names the guns out of `Guns-6.glb` and `Guns-7.glb`. The five and the two are in the shop.
++- [ ] **In the hand.** Each of the seven new guns points forward, the hands are on it, and the sight is in the middle.
++- [ ] **One way in.** `God:on`, `Calm:on`, `Boards:3`. Nail up a room with one door. The set stays up for ten seconds. Then `Calm:off`: they tear it off and come in.
++- [ ] **The jobs.** `Job:Power`, `Job:Signal`, `Job:Nest`, one after another, on all four maps. Each stands where one can walk to. Where a map has no place for one, the Output says so. After `Job:Power` all lamps are on again.
++- [ ] **The morning.** `Stage:6`, then `EndRound`. It gets light. The next round on the same map is as dark as the first.
++- [ ] **Too near.** `God:on`, then `Special:Charger`, `Special:Hunter`, `Special:Jockey`, `Special:Tongue`. Stand still. Each goes back a few steps and then attacks. None slides or walks into a wall.
++- [ ] **The loot room of Zombieville.** `LootRoom`. The gate and the shutters go up together. Nothing floats or sticks out of a wall.
++- [ ] **The hardest puzzles, on the emulator's iPhone and iPad.** In Campaign: `Puzzle:Fuse:5`, `Puzzle:Code:5`, `Puzzle:Switches:5`, `Puzzle:PhaseAlign:5`. Every board fits, and every button can be hit. `Puzzle:off` ends it.
++- [ ] **A file is missing.** Take `Guns-6` out of Assets with one of its guns in your loadout, and play: no red line, and you carry another gun. Put it back: the gun is in your loadout again.
++
++These come out of `docs/PLAYTEST_ALPHA_79X.md` to `docs/PLAYTEST_ALPHA_80C.md`. The long lists stay where they are, for when there is time.

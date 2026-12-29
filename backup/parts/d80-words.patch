@@ -1,0 +1,1560 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/docs/CONTROLS.md /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/docs/CONTROLS.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/docs/CONTROLS.md	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/docs/CONTROLS.md	2026-12-29 06:32:48.055678709 +0000
+@@ -314,8 +314,8 @@
+ already, and a ping never stands on top of one, nor passes across it: it moves over.
+ It keeps off the waypoint's arrow and the big seconds between waves in the same way.
+ 
+-**Held for a fifth of a second it is the message wheel**: HELP!, LET'S GO!, AMMO
+-HERE!, THANKS!, RELOADING!, WAIT!, I NEED HEALING!, YES! Move the mouse, slide the
++**Held for a fifth of a second it is the message wheel**: HELP, LET'S GO, AMMO
++HERE, THANKS, RELOADING, WAIT, I NEED HEALING, YES. Move the mouse, slide the
+ thumb or push the right stick toward one and let go to say it; let go in the middle
+ to say nothing. Where there is a cursor, behind a turret or dead and watching, take
+ it to the line. The mouse and the stick do not turn you while it is open, and you
+@@ -328,8 +328,17 @@
+ Both make a sound and both are written in the captions, and with SUBTITLES off
+ the mark, the message and the sound are still there. The server names what was
+ pinged and only ever passes on one of the eight lines, so neither can be made to
+-say anything else. One every 1.6 seconds, and at most five messages in fifteen.
+-What each is called, and all the numbers, are in `CalloutConfig`.
++say anything else. A ping every 1.6 seconds, and ten seconds between two messages.
++Until then the wheel opens with its lines dimmed and says NEXT LINE IN 7 SECONDS;
++keep holding, and it is ready the moment the count is through. What each is called,
++and all the numbers, are in `CalloutConfig`.
++
++The ten seconds are Roblox's, and so are the missing exclamation marks: ready-made
++words that players send each other must not look like chat (its "Preset system
++guidelines"). The server also asks Roblox's text filter about each line, once for each
++player. When the filter does not answer, or takes a word out, nothing is said, the
++player reads NOT SENT. TRY AGAIN IN A MOMENT or ROBLOX DOES NOT ALLOW THIS LINE, and
++the next line is ready at once.
+ 
+ **And some of it nobody has to press.** Survivors speak up by themselves: when something has
+ them, when they are on their last life, to say thanks for a rescue, a medkit or a gift, when
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/docs/QUICK_WORDS.md /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/docs/QUICK_WORDS.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/docs/QUICK_WORDS.md	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/docs/QUICK_WORDS.md	2026-12-29 06:38:09.256174278 +0000
+@@ -0,0 +1,125 @@
++# Quick Words: the list for Creator Hub
++
++Quick Words are ready-made lines in Roblox's own chat window. Everybody can use them, also players who are not allowed to
++chat, and Roblox translates them. Without a list of our own the game has Roblox's general ones. This list is about
++FADING LIGHT.
++
++It has nothing to do with the message wheel in the game (hold PING). The wheel works with or without it.
++
++## Where to press
++
++1. [ ] Open **Creator Hub** (create.roblox.com/dashboard/creations) and choose **FADING LIGHT**.
++2. [ ] On the left: **Configure**, then **Chat**, then **Quick Words**.
++3. [ ] Add a category and give it the name of the first list below.
++4. [ ] Copy the lines into it, one line in each field, without the numbers.
++5. [ ] Do the same with the second and the third list. Four categories are the most; we use three.
++6. [ ] Save it as a draft and read it through once.
++7. [ ] Press **Publish**. Every line reads **Pending** while Roblox checks it.
++8. [ ] Look again later. **Published** is good. **Not approved** has the reason behind it: see "When one is refused".
++
++It takes effect without a new version of the game. The page can always go back to Roblox's own list. Our categories take
++the place of Roblox's; the one called **General** stays.
++
++## The lists
++
++### 1. TEAMWORK
++
++1. Follow me
++2. Stay together
++3. Wait here
++4. Cover me
++5. Need healing
++6. Need a revive
++7. Need ammo
++8. Reloading
++9. Defend this area
++10. Ready
++
++### 2. DANGER
++
++1. Horde coming
++2. Tank coming
++3. Witch nearby
++4. Hunter nearby
++5. Charger nearby
++6. Spitter nearby
++7. Zombies behind us
++8. Do not wake the Witch
++9. Fall back
++
++### 3. SUPPLIES AND GOALS
++
++1. Ammo here
++2. Medkit here
++3. Go to the workbench
++4. Go to the generator
++5. Loot room is open
++6. Go to the light tower
++7. Find the fuse
++8. Stay in the light
++9. Go to the helicopter
++
++To copy, one list at a time:
++
++```
++Follow me
++Stay together
++Wait here
++Cover me
++Need healing
++Need a revive
++Need ammo
++Reloading
++Defend this area
++Ready
++```
++
++```
++Horde coming
++Tank coming
++Witch nearby
++Hunter nearby
++Charger nearby
++Spitter nearby
++Zombies behind us
++Do not wake the Witch
++Fall back
++```
++
++```
++Ammo here
++Medkit here
++Go to the workbench
++Go to the generator
++Loot room is open
++Go to the light tower
++Find the fuse
++Stay in the light
++Go to the helicopter
++```
++
++## If you change a line
++
++Roblox's rules, in short:
++
++- English, fewer than 25 letters (spaces count), 3 to 12 lines in a category.
++- No `!`, `?` or `.` at the end.
++- It says what to do or what is there, right now. No questions, no greetings, no jokes.
++- Nothing about a player, good or bad. Nothing about Robux, gifts, other sites or cheating.
++- Nothing that could mean something else. That is why the Boomer is not in the list: the word is also used about people.
++
++## When one is refused
++
++| It says | It means | Do this |
++|---|---|---|
++| Unclear | they do not see what it has to do with playing | say the thing by its name: "Go to the generator" |
++| Conversational | it sounds like talking | say what to do, not what you think |
++| Hostile | it could be meant against a player | name the zombie, or drop the line |
++| Personal, Gift request, Off platform, Cheats | it asks for something it must not | drop the line |
++| Rule bypass | together with other lines it can say something else | drop the line |
++| Not allowed | another reason | drop the line; the lists are long enough without it |
++
++A category needs at least three lines. Nobody outside of Roblox can say beforehand that a line will pass, so one or two of
++these may come back. The rest go on working.
++
++Where this comes from: Roblox's pages "Quick Words" and "Preset system guidelines", as they read in December 2026.
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/docs/RANDOM_EVENTS.md /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/docs/RANDOM_EVENTS.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/docs/RANDOM_EVENTS.md	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/docs/RANDOM_EVENTS.md	2026-12-29 06:33:47.599519267 +0000
+@@ -591,6 +591,7 @@
+ workspace:SetAttribute("FL_DebugTest", "EndRound")
+ workspace:SetAttribute("FL_DebugTest", "EndRound:wipe")
+ workspace:SetAttribute("FL_DebugTest", "Voice:Pinned")
++workspace:SetAttribute("FL_DebugTest", "Words:silent")
+ workspace:SetAttribute("FL_DebugTest", "Poses")
+ workspace:SetAttribute("FL_DebugTest", "Poses:off")
+ workspace:SetAttribute("FL_DebugTest", "Models")
+@@ -691,6 +692,7 @@
+ | `Puzzle:Fuel:3` | in a Campaign round, the light tower that is sealed asks for that puzzle at that level, and so does every one that unlocks after it (`docs/CAMPAIGN.md` has the names). Without the number it is as hard as it would have been. `Puzzle:off`: as each round deals them |
+ | `EndRound` | ends the round now as a win (`EndRound:win` is the same), or `EndRound:wipe` as a team wipe, in any mode, through `RoundService:endRound`, the call a real ending makes. The results poster comes up and everything after it follows as it would after that ending, rewards and all (saved, with Studio API access on). See *Ending a round* below |
+ | `Voice:Pinned` | one line a survivor says by himself, now and past all of its waits, by the player who joined last, so with two players the first sees the chip. The moments are the keys of `CalloutConfig.Auto`: Pinned, Fading, LastLife, Thanks, Gift, Special, Listen, Coming, Medkit, Hurt, Alone, Dry, Swarm, Reload |
++| `Words:silent` | Roblox's text filter does not answer for a line off the message wheel (in a Studio it always lets everything pass, so this is the only way to see it): nobody hears the line, whoever chose it reads NOT SENT. TRY AGAIN IN A MOMENT, and the wheel is ready again at once. `Words:blocked`: the filter takes a word out, and it reads ROBLOX DOES NOT ALLOW THIS LINE. `Words:off` asks Roblox again |
+ 
+ What each one prints when it works:
+ 
+@@ -1024,7 +1026,7 @@
+ | Why | What it means |
+ |---|---|
+ | `no round is in progress with a survivor up; start one and wait for wave 1` | `Book`, `Tank` or `LastLight`. Prep is refused too: wave 1 starting clears every book and resets the Director |
+-| `not a test switch; the values are Book, Book:<EMBER, FROSTBITE, LEECH, SAVAGE>, Special, Tank, LastLight, Dark, Restock, God (God:on, God:off), Calm (Calm:on, Calm:off), Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses (Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, Voices (Voices:Dana), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off) and Voice:<moment>` | a typo |
++| `not a test switch; the values are Book, Book:<EMBER, FROSTBITE, LEECH, SAVAGE>, Special, Tank, LastLight, Dark, Restock, God (God:on, God:off), Calm (Calm:on, Calm:off), Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses (Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, Voices (Voices:Dana), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off), Words (Words:silent, Words:blocked, Words:off) and Voice:<moment>` | a typo |
+ | `no wave with a wall is on: it takes Classic or Campaign, and a wave that has begun` | `Wall` in prep, in a breather, or in another mode |
+ | `no round is running; start one (prep counts) so the map and the team are where a restock would find them` | `Restock` in the lobby or on the scoreboard |
+ | `this map has no FL_ItemSpawn pads, so there is nothing to restock ...` | `Restock`: the map has no pads (run TagMap on it) and the game found nowhere near the spawn to lay its own; the map's item folders still refill by themselves |
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/docs/UI_MOTION.md /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/docs/UI_MOTION.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/docs/UI_MOTION.md	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/docs/UI_MOTION.md	2026-12-29 06:33:25.643690840 +0000
+@@ -340,7 +340,7 @@
+ | Rings | damage 130; waypoint 156 (caption 182) — the arrow and its caption fade out together (`Motion.FastOut`, back over `Motion.Normal`) while either reaches up into the top strip (`TopStack.bottom()`, which on a phone the ring's top does: walking straight at a light tower), or crosses the countdown's ink (`WaveController:getCountdownRect()`: as wide as the wider of its two lines and as tall as it is laid out, 104 px with room to spare, both at the 1.2 tick swell or as much of one as its place allows), about ±27° either side of straight up at every height up to about 1090 (narrower above, as the countdown climbs out of the ring's reach, and nothing past about 1260: a 4K screen at the 1.35 scale cap is 1600); inside the EVAC circle across the ground but more than `Extraction.RadiusHeight` over or under the pad (measured from the root, as the server does), no arrow, and the caption at the bottom of its ring reads EVAC  ABOVE 13m / EVAC  BELOW 18m; Lifeline beacons 206 on layer 7, for teammates off the screen; one on it has theirs over their body instead, the square's middle 34 above their head, at 35% within 64 of the crosshair (the nametags' own line), and sliding between the two in 0.15 s; either way a beacon's whole block stays between `TopStack.top("Event") + 32` and h − 116, and its caption goes inside the ring, or under the square, when clamped or out of room |
+ | IN THE LIGHT | the box round the countdown wherever that stands, 300 × 130 (260 × 110 compact) or what the strip, the crosshair and a phone's pad leave it (`TouchLayout.lightBox`), layer 14; the team row inside it under the number, in a full-size box only, and where there is no row the caption has the count (IN THE LIGHT 3/4); the beam from the top edge to the box's top, layer 9 |
+ | Pings and messages | over the thing, or over the speaker's nametag; off the screen on LIFELINE's own ring, held between the strip and the captions. The beacons, the waypoint's arrow with its caption and the countdown are given their places first, then messages, then marks, newest first: a step aside, then without its words, then not at all. A slide that would cross one of the first three is a jump. Never on the strip. At 35% within 64 px of the crosshair once it has been up a second, like a nametag |
+-| Message wheel | eight plates round the middle, 168 across and 110 up; on touch as far left as keeps it 12 clear of the pad. Over everything but the menus while PING is held; the prompt steps aside for it, but the words of a hold that is running stay, and the wheel moves up to stand 12 over them; a phone has no room for both, and there they go too |
++| Message wheel | eight plates round the middle, 168 across and 110 up; on touch as far left as keeps it 12 clear of the pad. Over everything but the menus while PING is held; the prompt steps aside for it, but the words of a hold that is running stay, and the wheel moves up to stand 12 over them; a phone has no room for both, and there they go too. While the next line is not ready (ten seconds between two) the plates stand at 40%, none lights, and the middle counts: NEXT LINE IN 7 SECONDS. At the end of the count they come up where they are |
+ | Interact prompt | 460 × 46 centred at 0.63, a second line 14 px tall under the first when something would be dropped; under a thumb 56 tall, as wide as its words, 12 clear of the pad and the left column border to border, and on a phone from 0.5 + 59 px down. A medkit on yourself reads HEALING YOURSELF and is not a button: nothing is held |
+ | Ability placement | two lines over the crosshair at 0.42; on touch and on every phone a 320 × 56 bar in the prompt's place, which steps aside for it, with the X at its left end on touch. Not for a hold: a revive keeps the prompt, and the bar is right under it on a tablet (`TouchLayout.underPrompt`) and waits on a phone |
+ | Tips | one card (`UI/LessonController`), as wide as its words and 66 to 108 tall, its top 78 under the prompt's (617 at 900), in the middle or as far from it as keeps it off the pad: over the captions, and where PICK A LOADOUT stood. On a phone on the left, under the orders card and the clue card, and no further across than that picker. 46 lower on a tablet while YOU ARE DOWN has the prompt's place. In and out in 0.2 s, 22 px of travel and a fade, the fade alone under Reduce Motion; done, its key turns bright with a tick for 0.9 s. Away, with what is left of its time to come, while a panel, the menu, a film, the wheel, a placement, a wave's card or anything else on the Focus or the Top lane is up. Layer 11, which it shares with the wave poster: they are never up together |
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/CalloutController.lua /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/src/client/UI/CalloutController.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/CalloutController.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/src/client/UI/CalloutController.lua	2026-12-29 06:32:48.054267077 +0000
+@@ -13,7 +13,7 @@
+ 	the crosshair when the button went down.
+ 
+ 	── WHAT THE OTHERS GET ─────────────────────────────────────────────────────
+-	A ping used to be a line of captions and nothing else, "Supplies here!", which
++	A ping used to be a line of captions and nothing else, "Supplies here", which
+ 	said neither which supplies nor where. It is a mark now as well: a square of
+ 	the pinger's colour with a picture in it, MEDKIT over it, and under that who
+ 	is pointing and how far it is, NICK · 18m. It stands over the thing, walls or
+@@ -41,8 +41,9 @@
+ 	── WHAT IT IS CALLED IS THE SERVER'S TO SAY ────────────────────────────────
+ 	All that goes up is a spot and a part, or a number. The kind, the name and the
+ 	picture come back from the server (CalloutConfig.describe), to the pinger's
+-	own side only, and the sender hears it when everybody else does. `describe` is
+-	asked here too, but only to find what a player meant to point at: a pill
++	own side only, and the sender hears it when everybody else does. A line that
++	Roblox's filter did not let through comes back to its sender alone, `refused`.
++	`describe` is asked here too, but only to find what a player meant to point at: a pill
+ 	bottle thirty studs off is four pixels wide, so when the crosshair is on
+ 	nothing with a name, or on a tower or a door behind the thing, the nearest
+ 	thing beside it that has one is taken.
+@@ -286,8 +287,9 @@
+ 	press = nil :: any,
+ 	-- Something to say that the clock is not ready for yet. The newest only.
+ 	waiting = nil :: any,
+-	-- When the server will next take something from me, and when I last sent messages.
++	-- When the server will next take something from me, when a line, and when I last sent messages.
+ 	readyAt = 0,
++	lineAt = 0,
+ 	messagesAt = {} :: { number },
+ 	quietUntil = 0,
+ 	hinted = false,
+@@ -507,13 +509,19 @@
+ 
+ -- ── sending ─────────────────────────────────────────────────────────────────
+ 
+--- How many more messages the server would take from me just now.
+-local function messagesLeft(now: number): number
++--[[ How many seconds until the server would take a line from me, 0 or less for now. Not the
++     clock lines share with the pings: that is over before a wheel is read, and what is
++     chosen meanwhile waits it out (flush). ]]
++local function lineLeft(now: number): number
+ 	local sent = state.messagesAt
+ 	while sent[1] and now - sent[1] >= CalloutConfig.MessageWindow do
+ 		table.remove(sent, 1)
+ 	end
+-	return CalloutConfig.MessageLimit - #sent
++	local left = state.lineAt - now
++	if #sent >= CalloutConfig.MessageLimit then
++		left = math.max(left, sent[1] + CalloutConfig.MessageWindow - now)
++	end
++	return left
+ end
+ 
+ --[[ The first ping of a session says that the same button does more: nothing on
+@@ -542,6 +550,7 @@
+ 	state.readyAt = now + CalloutConfig.Cooldown + SEND_MARGIN
+ 	if waiting.phrase then
+ 		table.insert(state.messagesAt, now)
++		state.lineAt = now + CalloutConfig.LineEvery + SEND_MARGIN
+ 		Remotes.Event.SendCallout:FireServer(waiting.phrase)
+ 		return
+ 	end
+@@ -607,7 +616,7 @@
+ 	elseif not press.wheel and now - press.at >= CalloutConfig.HoldTime then
+ 		press.wheel = true
+ 		local scheme = input:getScheme()
+-		CalloutWheel.open(scheme, press.from, messagesLeft(now) <= 0)
++		CalloutWheel.open(scheme, press.from, lineLeft(now))
+ 		holdLook(scheme ~= "Touch")
+ 	end
+ end
+@@ -1379,7 +1388,7 @@
+ 		local under = prompt ~= nil
+ 			and typeof(prompt.staysUnderWheel) == "function"
+ 			and prompt:staysUnderWheel()
+-		CalloutWheel.step(dt, state.press and state.press.touch, under)
++		CalloutWheel.step(dt, state.press and state.press.touch, under, lineLeft(now))
+ 	end
+ 	if #chips == 0 and #marks == 0 then
+ 		return
+@@ -1451,8 +1460,27 @@
+ 	end
+ end
+ 
++--[[ My own line, back from the server. The ten seconds count from when it was said there, which
++     was before now, so from now they are never too short, however long the way up took. One
++     that was not said costs nothing, and the reason stands in the notice that comes with it. ]]
++local function onOwnLine(refused: boolean)
++	if refused then
++		state.lineAt = 0
++		table.remove(state.messagesAt)
++	else
++		state.lineAt = math.max(state.lineAt, os.clock() + CalloutConfig.LineEvery)
++	end
++end
++
+ local function onCallout(payload: any)
+-	if typeof(payload) ~= "table" or not shown() then
++	if typeof(payload) ~= "table" then
++		return
++	end
++	-- Before anything is asked about the screen: the clock runs behind a menu as well.
++	if payload.phrase ~= nil and payload.player == player then
++		onOwnLine(payload.refused == true)
++	end
++	if payload.refused == true or not shown() then
+ 		return
+ 	end
+ 	local from = payload.player
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/CalloutWheel.lua /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/src/client/UI/CalloutWheel.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/CalloutWheel.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/src/client/UI/CalloutWheel.lua	2026-12-29 06:32:30.449043468 +0000
+@@ -36,6 +36,13 @@
+ 	as heavy and it stands a little larger. The words in the middle change with
+ 	it, from how to choose to what letting go will do.
+ 
++	── WHILE THE NEXT LINE IS NOT READY ────────────────────────────────────────
++	There are ten seconds between two lines (CalloutConfig.LineEvery). The wheel opens
++	all the same, with its plates dimmed and none of them to be chosen, and the middle
++	counts down to the next one. It is ready the moment the count is through, with the
++	button still held: whoever has pointed at a line by then has it lit, and letting go
++	says it. Nobody has to open it again, and nobody lets go into nothing unwarned.
++
+ 	Under REDUCE MOTION the wheel fades in and out and nothing on it moves or
+ 	grows.
+ ]]
+@@ -88,7 +95,7 @@
+ })
+ local CANCEL = "LET GO TO CANCEL"
+ local SAY = "LET GO\nTO SAY IT"
+-local RESTING = "TOO MANY MESSAGES\nWAIT A MOMENT"
++local RESTING, RESTING_ONE = "NEXT LINE\nIN %d SECONDS", "NEXT LINE\nIN 1 SECOND"
+ 
+ type Plate = {
+ 	frame: Frame,
+@@ -123,8 +130,8 @@
+ 	-- Anything of it still on the screen.
+ 	up = false,
+ 	scheme = "Desktop",
+-	-- Too many messages lately: it opens, says so, and offers nothing.
+-	resting = false,
++	-- The next line is not ready: it says when, in whole seconds, and offers nothing. 0 is ready.
++	resting = 0,
+ 	-- Standing clear of the words of a hold that is running.
+ 	lifted = false,
+ 	-- Where the thumb went down, in real px. Where the cursor was, and whether it has gone anywhere since.
+@@ -170,8 +177,8 @@
+ end
+ 
+ local function sayHub()
+-	local text = if state.resting
+-		then RESTING
++	local text = if state.resting > 0
++		then (if state.resting == 1 then RESTING_ONE else string.format(RESTING, state.resting))
+ 		elseif state.lit > 0 then SAY
+ 		else (HOW[state.scheme] or HOW.Desktop) .. "\n" .. CANCEL
+ 	if hubLabel.Text ~= text then
+@@ -349,10 +356,18 @@
+ 
+ -- ── public API ──────────────────────────────────────────────────────────────
+ 
++--[[ `left` seconds until a line may be said, as the middle counts them. Never more
++     than the whole wait: the hair a player's own game adds to it would begin the
++     count with an 11. ]]
++local function wholeSeconds(left: number): number
++	local whole = if CalloutConfig.LineEvery > 0 then CalloutConfig.LineEvery else CalloutConfig.MessageWindow
++	return math.clamp(math.ceil(left), 0, whole)
++end
++
+ --[[ Opens it for whoever is holding PING with `scheme`. `from` is where a thumb
+-     went down on the button, in real px. `resting` is a wheel that has nothing
+-     to offer for the moment and says so. ]]
+-function CalloutWheel.open(scheme: string, from: Vector2?, resting: boolean)
++     went down on the button, in real px. `left` is how many seconds it is until a
++     line may be said, 0 or less for now. ]]
++function CalloutWheel.open(scheme: string, from: Vector2?, left: number)
+ 	local screen = gui
+ 	if not screen then
+ 		return
+@@ -360,7 +375,7 @@
+ 	state.open = true
+ 	state.up = true
+ 	state.scheme = scheme
+-	state.resting = resting
++	state.resting = wholeSeconds(left)
+ 	state.lifted = false
+ 	state.from = from or Vector2.zero
+ 	state.mouse = UserInputService:GetMouseLocation()
+@@ -408,14 +423,14 @@
+ 
+ -- The line letting go now would say, or nil.
+ function CalloutWheel.choice(): number?
+-	return if state.open and state.lit > 0 and not state.resting then state.lit else nil
++	return if state.open and state.lit > 0 and state.resting == 0 then state.lit else nil
+ end
+ 
+ --[[ One frame: where the hand is pointing, what is lit, and how much of it all
+      is there. `touch` is the finger on PING, while there is one, and `under` is
+      whether the prompt has words up that the wheel must stand clear of. Once it
+-     has moved for them it stays there until it is put away. ]]
+-function CalloutWheel.step(dt: number, touch: InputObject?, under: boolean)
++     has moved for them it stays there until it is put away. `left` as in `open`. ]]
++function CalloutWheel.step(dt: number, touch: InputObject?, under: boolean, left: number)
+ 	if not state.up then
+ 		return
+ 	end
+@@ -423,7 +438,12 @@
+ 		state.lifted = true
+ 		placeWheel()
+ 	end
+-	if state.open and not state.resting then
++	local resting = wholeSeconds(left)
++	if state.open and state.resting ~= resting then
++		state.resting = resting
++		sayHub()
++	end
++	if state.open then
+ 		if state.scheme == "Gamepad" then
+ 			state.pointer = stickPointer(dt)
+ 		elseif state.scheme == "Touch" then
+@@ -434,7 +454,7 @@
+ 		else
+ 			state.pointer = mousePointer()
+ 		end
+-		local lit = pointedAt(state.pointer)
++		local lit = if resting == 0 then pointedAt(state.pointer) else 0
+ 		if lit ~= state.lit then
+ 			state.lit = lit
+ 			if lit > 0 then
+@@ -454,12 +474,12 @@
+ 
+ 	local rise = dt / (if reduced then FEEL.ReducedFade else MOTION.FastIn)
+ 	local fall = dt / (if reduced then FEEL.ReducedFade else MOTION.FastOut)
+-	local left = 0
+-	local full = if state.resting then PLATE_OFF else 1
++	local most = 0
++	local full = if state.resting > 0 then PLATE_OFF else 1
+ 	for index, plate in plates do
+ 		local stays = state.open or (index == state.said and state.saidFor > 0)
+ 		plate.alpha = math.clamp(plate.alpha + (if stays then rise else -fall), 0, full)
+-		left = math.max(left, plate.alpha)
++		most = math.max(most, plate.alpha)
+ 		paint(plate, if state.open then index == state.lit else index == state.said)
+ 	end
+ 	if not state.open then
+@@ -473,7 +493,7 @@
+ 		hubLabel.TextTransparency = 1 - state.hubAlpha
+ 	end
+ 
+-	if not state.open and left <= 0 and state.hubAlpha <= 0 then
++	if not state.open and most <= 0 and state.hubAlpha <= 0 then
+ 		CalloutWheel.clear()
+ 	end
+ end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Economy/PlayerText.lua /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/src/server/Economy/PlayerText.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Economy/PlayerText.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/src/server/Economy/PlayerText.lua	2026-12-29 06:32:17.296643727 +0000
+@@ -26,10 +26,11 @@
+ 	the call throw.
+ 
+ 	Yields. For words other people see outside of a chat, so it is the strictest reading, the one anybody at all may
+-	see.
++	see. `waits` in the place of WAITS, for whoever has less time than a gun's name has.
+ ]]
+-function PlayerText.filtered(player: Player, text: string): string?
+-	for try = 1, #WAITS + 1 do
++function PlayerText.filtered(player: Player, text: string, waits: { number }?): string?
++	local pauses = waits or WAITS
++	for try = 1, #pauses + 1 do
+ 		if not player.Parent then
+ 			return nil
+ 		end
+@@ -39,8 +40,8 @@
+ 		if ok and typeof(shown) == "string" then
+ 			return if string.find(shown, CLOCK, 1, true) then nil else shown
+ 		end
+-		if WAITS[try] then
+-			task.wait(WAITS[try])
++		if pauses[try] then
++			task.wait(pauses[try])
+ 		end
+ 	end
+ 	return nil
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/TestSwitches.lua /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/src/server/Round/TestSwitches.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/TestSwitches.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/src/server/Round/TestSwitches.lua	2026-12-29 06:33:47.594804075 +0000
+@@ -82,6 +82,10 @@
+ 	  Voice:<moment>  one line a survivor says by himself, now, by the last
+ 	                player to have joined; the moments are the keys of
+ 	                CalloutConfig.Auto (Pinned, Thanks, Special and so on)
++	  Words:<answer>  what Roblox's filter says of a line off the message wheel, which in a
++	                Studio always lets everything pass: Words:silent it does not answer,
++	                Words:blocked it takes words out. The line is not said, and whoever
++	                chose it reads why. Words:off asks Roblox again
+ 	  Poses         stand-in survivors in every pose (Round/PoseLineup), and
+ 	                down/hang/pin/up switches for a real survivor; Poses:off
+ 	                clears everything it made
+@@ -138,7 +142,7 @@
+ 	  TankHealth:<percent>  the same for the health of every Tank that comes from
+ 	                now on. One that is up keeps his
+ 
+-	God, Calm, Guns, TankHealth and Puzzle stay set, and Smith and Season until they are switched off or
++	God, Calm, Guns, TankHealth, Words and Puzzle stay set, and Smith and Season until they are switched off or
+ 	the session ends (Economy/GunsmithService, which gives it to whoever joins as
+ 	well). They are plain values in this file, off when every Play session
+ 	starts, never saved and never replicated. The services they change ask
+@@ -235,6 +239,9 @@
+ -- What Guns and TankHealth are set to, as a share of what the game has. The same rules.
+ local shares = { Guns = 1, TankHealth = 1 }
+ 
++-- What Words is set to, "silent" or "blocked", or nil. The same rules.
++local wordsAre: string? = nil
++
+ local function report(value: string, text: string)
+ 	print(string.format("[TestSwitches] FL_DebugTest %q: %s", value, text))
+ end
+@@ -439,6 +446,22 @@
+ 	return "done"
+ end
+ 
++-- What the filter says of a line off the wheel (SurvivorService's lineRefused).
++local function setWords(value: string, argument: string?): string
++	local wanted = string.lower(argument or "")
++	if wanted ~= "silent" and wanted ~= "blocked" and wanted ~= "off" then
++		return refuse(value, "it is Words:silent, Words:blocked or Words:off")
++	end
++	wordsAre = if wanted == "off" then nil else wanted
++	report(
++		value,
++		if wordsAre
++			then "no line off the wheel is said until Words:off"
++			else "Roblox is asked about each line again"
++	)
++	return "done"
++end
++
+ -- ── Special ─────────────────────────────────────────────────────────────────
+ 
+ local function specialKinds(): { string }
+@@ -842,6 +865,11 @@
+ 	return calmOn
+ end
+ 
++-- What Roblox's filter is to say of a line off the wheel: "silent", "blocked", or nil for what it really says.
++function TestSwitches.wordsAnswer(): string?
++	return wordsAre
++end
++
+ -- What a gun's damage and a Tank's health are to be multiplied by. One, unless somebody is trying them out.
+ function TestSwitches.gunShare(): number
+ 	return shares.Guns
+@@ -1422,6 +1450,9 @@
+ 	if key == "voice" then
+ 		return sayLine(value, argument)
+ 	end
++	if key == "words" then
++		return setWords(value, argument)
++	end
+ 	--[[ The survivor poses' Studio lineup (Round/PoseLineup) owns every Poses
+ 	     value and says what it did or why not; this only routes and prints. ]]
+ 	if key == "poses" then
+@@ -1504,7 +1535,7 @@
+ 				.. "God:off), Calm (Calm:on, Calm:off), Smith (Smith:on, Smith:off), Season:<watts> (Season:off), Guns:<percent>, TankHealth:<percent>, Hard:<Easy, Medium, Hard, Devil> (Hard:off), Badge:<id>, Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
+ 				.. "(Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, "
+ 				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, "
+-				.. "Job:<Signal, Power, Nest>, Boards:<n>, Stage:<n>, Gold, Morning, Voices (Voices:Dana), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off) and Voice:<moment>",
++				.. "Job:<Signal, Power, Nest>, Boards:<n>, Stage:<n>, Gold, Morning, Voices (Voices:Dana), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off), Words (Words:silent, Words:blocked, Words:off) and Voice:<moment>",
+ 			enchantNames(),
+ 			listed(specialKinds())
+ 		)
+@@ -1554,6 +1585,9 @@
+ 			if calmOn then
+ 				table.insert(on, "Calm")
+ 			end
++			if wordsAre then
++				table.insert(on, "Words:" .. wordsAre)
++			end
+ 			for which, share in shares do
+ 				if share ~= 1 then
+ 					table.insert(on, string.format("%s:%d", which, math.round(share * 100)))
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Survivors/SurvivorService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/src/server/Survivors/SurvivorService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Survivors/SurvivorService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/src/server/Survivors/SurvivorService.lua	2026-12-29 06:33:47.596595123 +0000
+@@ -57,6 +57,7 @@
+ local EngineCompat = require(Shared.Util.EngineCompat)
+ local ReachClear = require(Shared.Util.ReachClear)
+ 
++local PlayerText = require(script.Parent.Parent.Economy.PlayerText)
+ local WorkHolds = require(script.Parent.Parent.Round.WorkHolds)
+ local Refusal = require(script.Parent.Refusal)
+ local SlideRules = require(script.Parent.SlideRules)
+@@ -4381,9 +4382,9 @@
+ end
+ 
+ --[[ Whether this player may say something now, and if so the clock starts
+-     again. Pings and messages share one clock, and a message is counted as
+-     well: see CalloutConfig. Somebody who is only watching the round has no
+-     say in it. ]]
++     again. Pings and messages share one clock, and a message has a longer one of
++     its own and is counted as well: see CalloutConfig. Somebody who is only
++     watching the round has no say in it. ]]
+ local function mayCall(record, message: boolean?): boolean
+ 	local now = os.clock()
+ 	if
+@@ -4393,6 +4394,10 @@
+ 		return false
+ 	end
+ 	if message then
++		-- Nor while Roblox is still being asked about the last one (lineRefused).
++		if record.lineAsked or (record.lineAt and now - record.lineAt < CalloutConfig.LineEvery) then
++			return false
++		end
+ 		local sent = record.messagesAt or {}
+ 		record.messagesAt = sent
+ 		while sent[1] and now - sent[1] >= CalloutConfig.MessageWindow do
+@@ -4402,11 +4407,42 @@
+ 			return false
+ 		end
+ 		table.insert(sent, now)
++		record.lineAt = now
+ 	end
+ 	record.calloutAt = now
+ 	return true
+ end
+ 
++--[[
++	Why a line off the wheel may not be said by this player, in the words they read, or
++	nil when it may: what Roblox's filter makes of it for them.
++
++	Yields the first time they say it, and has the answer from then on for as long as
++	they are here. The line goes out as its number, so all the filter can change is
++	whether it goes out at all; a line it has taken a word from is never said.
++]]
++local function lineRefused(record, player: Player, index: number): string?
++	if not CalloutConfig.ByTheRules then
++		return nil
++	end
++	local switches = Registry.find("TestSwitches")
++	local testing = if switches and RunService:IsStudio() then switches.wordsAnswer() else nil
++	if testing then
++		return if testing == "blocked" then CalloutConfig.NotAllowed else CalloutConfig.NotSent
++	end
++	local allowed = record.linesAllowed or {}
++	record.linesAllowed = allowed
++	if allowed[index] == nil then
++		local line = CalloutConfig.Phrases[index].line
++		local shown = PlayerText.filtered(player, line, CalloutConfig.FilterAgain)
++		if shown == nil then
++			return CalloutConfig.NotSent
++		end
++		allowed[index] = shown == line
++	end
++	return if allowed[index] then nil else CalloutConfig.NotAllowed
++end
++
+ --[[ Whether a spot is near enough for this player to be looking at: from their own
+      body, or once they are dead and watching from a friend's, however far that has
+      gone from where they fell. With no body to measure from, nothing is refused. ]]
+@@ -4745,7 +4781,11 @@
+ 	end)
+ 
+ 	--[[ And the message wheel. All that arrives is a place in
+-	     CalloutConfig.Phrases, and all that is sent on is the same number. ]]
++	     CalloutConfig.Phrases, and all that is sent on is the same number, once
++	     Roblox's filter has let it through. The ten seconds until the next one count
++	     from when it was said, and one that was not said costs none: only the short
++	     clock it shares with the pings runs on, so that a server whose filter is
++	     down is not asked by every key that is hammered. ]]
+ 	serviceTrove:connect(Remotes.Event.SendCallout.OnServerEvent, function(player, index)
+ 		if typeof(index) ~= "number" or CalloutConfig.Phrases[index] == nil then
+ 			return
+@@ -4754,6 +4794,23 @@
+ 		if not record or not mayCall(record, true) then
+ 			return
+ 		end
++		record.lineAsked = true
++		local why = lineRefused(record, player, index)
++		record.lineAsked = nil
++		-- They may have left while Roblox was asked, or be only watching by now.
++		if records[player] ~= record then
++			return
++		end
++		if why or record.state == STATE.Spectating then
++			record.lineAt = nil
++			table.remove(record.messagesAt)
++			Remotes.Event.Callout:FireClient(player, { player = player, phrase = index, refused = true })
++			if why then
++				Remotes.Event.Notice:FireClient(player, { text = why, tone = "Warn", no = true })
++			end
++			return
++		end
++		record.lineAt = os.clock()
+ 		sendCallout(player, { player = player, phrase = index })
+ 	end)
+ 
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/shared/Config/CalloutConfig.lua /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/src/shared/Config/CalloutConfig.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/shared/Config/CalloutConfig.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/src/shared/Config/CalloutConfig.lua	2026-12-29 06:32:17.296069004 +0000
+@@ -22,8 +22,22 @@
+ 
+ 	── THE LINES ARE A LIST ────────────────────────────────────────────────────
+ 	The wheel sends a number and every screen looks the words up here. No text a
+-	player typed ever travels, so there is nothing to filter, and nobody can be
+-	made to say anything that is not below.
++	player typed ever travels, and nobody can be made to say anything that is not
++	below.
++
++	── AND ROBLOX HAS RULES FOR SUCH A LIST ────────────────────────────────────
++	"Preset system guidelines", in Roblox's documentation, for ready-made words that
++	players send each other. Whoever adds or rewords a line keeps to all of it:
++	  no end marks     no ! ? or . at the end, so that nobody takes one for chat
++	  ten seconds      between two from one player (LineEvery)
++	  twelve           at the most in the whole game; the wheel has eight
++	  the filter       each goes through TextService:FilterStringAsync for whoever
++	                   says it (SurvivorService), and is not said if that fails
++	  about the game   what is needed or meant this moment. No question, no greeting,
++	                   nothing about a person, nothing that wants an answer
++	  not like chat    a dark plate with an edge in the speaker's color, in capitals
++	What the game itself lets a survivor say (`Auto`) is sent by nobody, and is not
++	under them.
+ 
+ 	── AND THE ONES NOBODY PRESSES ─────────────────────────────────────────────
+ 	`Auto` is what a survivor says without being asked: "Hunter's got me!",
+@@ -56,6 +70,14 @@
+ 
+ local CalloutConfig = {}
+ 
++--[[ Whether what players send each other keeps to Roblox's rules (above). They are
++     binding, so this is for comparing and for nothing else: off, the lines and the
++     pings have their exclamation marks back, nobody waits longer than the clocks of
++     alpha 80c, and no line is asked about. ]]
++CalloutConfig.ByTheRules = true
++-- What stands behind a player's words, which is nothing by the rules.
++local MARK = if CalloutConfig.ByTheRules then "" else "!"
++
+ -- ── what a ping can be ──────────────────────────────────────────────────────
+ 
+ local KIND = table.freeze({
+@@ -75,14 +97,14 @@
+      item's picture is its slot's instead, below: a medkit is a cross and a
+      pipe bomb is a throw, the same signs an empty hotbar tile wears. ]]
+ CalloutConfig.Kinds = table.freeze({
+-	[KIND.Enemy] = table.freeze({ glyph = "Aim", line = "%s!" }),
+-	[KIND.Item] = table.freeze({ glyph = "Use", line = "%s here!" }),
+-	[KIND.Ammo] = table.freeze({ glyph = "Shoot", line = "%s here!" }),
+-	[KIND.Door] = table.freeze({ glyph = "Door", line = "%s here!" }),
+-	[KIND.Objective] = table.freeze({ glyph = "Flag", line = "%s here!" }),
+-	[KIND.Teammate] = table.freeze({ glyph = "Person", line = "%s!" }),
+-	[KIND.InTrouble] = table.freeze({ glyph = "Heal", line = "Help %s!" }),
+-	[KIND.Place] = table.freeze({ glyph = "Ping", line = "Over here!" }),
++	[KIND.Enemy] = table.freeze({ glyph = "Aim", line = "%s" .. MARK }),
++	[KIND.Item] = table.freeze({ glyph = "Use", line = "%s here" .. MARK }),
++	[KIND.Ammo] = table.freeze({ glyph = "Shoot", line = "%s here" .. MARK }),
++	[KIND.Door] = table.freeze({ glyph = "Door", line = "%s here" .. MARK }),
++	[KIND.Objective] = table.freeze({ glyph = "Flag", line = "%s here" .. MARK }),
++	[KIND.Teammate] = table.freeze({ glyph = "Person", line = "%s" .. MARK }),
++	[KIND.InTrouble] = table.freeze({ glyph = "Heal", line = "Help %s" .. MARK }),
++	[KIND.Place] = table.freeze({ glyph = "Ping", line = "Over here" .. MARK }),
+ })
+ 
+ local SLOT_GLYPH: { [string]: string } = table.freeze({
+@@ -115,19 +137,29 @@
+ 
+ --[[ The wheel's lines, clockwise from the top: what the plate and the chip say,
+      and the caption's copy of it, which is somebody speaking. The number a
+-     player sends is the place in this list, so a line may be reworded but a new
+-     one goes on the end only together with a wheel that has room for it. ]]
+-CalloutConfig.Phrases = table.freeze({
+-	table.freeze({ label = "HELP!", line = "Help!" }),
+-	table.freeze({ label = "LET'S GO!", line = "Let's go!" }),
+-	table.freeze({ label = "AMMO HERE!", line = "Ammo here!" }),
+-	table.freeze({ label = "THANKS!", line = "Thanks!" }),
+-	table.freeze({ label = "RELOADING!", line = "Reloading!" }),
+-	table.freeze({ label = "WAIT!", line = "Wait!" }),
+-	table.freeze({ label = "I NEED HEALING!", line = "I need healing!" }),
+-	table.freeze({ label = "YES!", line = "Yes!" }),
++     player sends is the place in this list, so a line may be reworded, within the
++     rules at the top, but a new one goes on the end only together with a wheel that
++     has room for it. ]]
++local PHRASES = table.freeze({
++	table.freeze({ label = "HELP", line = "Help" }),
++	table.freeze({ label = "LET'S GO", line = "Let's go" }),
++	table.freeze({ label = "AMMO HERE", line = "Ammo here" }),
++	table.freeze({ label = "THANKS", line = "Thanks" }),
++	table.freeze({ label = "RELOADING", line = "Reloading" }),
++	table.freeze({ label = "WAIT", line = "Wait" }),
++	table.freeze({ label = "I NEED HEALING", line = "I need healing" }),
++	table.freeze({ label = "YES", line = "Yes" }),
+ })
+ 
++local function marked(): typeof(PHRASES)
++	local list = {}
++	for index, phrase in PHRASES do
++		list[index] = table.freeze({ label = phrase.label .. MARK, line = phrase.line .. MARK })
++	end
++	return table.freeze(list) :: any
++end
++CalloutConfig.Phrases = marked()
++
+ -- ── what survivors say by themselves ────────────────────────────────────────
+ 
+ --[[ One moment and its words. In a line, %s is the special (`says` = "kind") or a
+@@ -395,9 +427,13 @@
+      server's number; a player's own game waits it out rather than sending a
+      press that would be thrown away. ]]
+ CalloutConfig.Cooldown = 1.6
+---[[ And messages on top of that: this many in this many seconds. A message
+-     makes a sound for everybody, so a wheel worked as fast as the clock above
+-     allows would be a siren. ]]
++--[[ Between two messages from one player, on top of that: Roblox's own number. A
++     ping is a mark on the map and does not wait for it, nor a message for the last
++     ping longer than the clock above. The wheel says how long it still is. ]]
++CalloutConfig.LineEvery = if CalloutConfig.ByTheRules then 10 else 0
++--[[ And no more messages than this many in this many seconds. A message makes a
++     sound for everybody, so a wheel worked as fast as the first clock allows would
++     be a siren. With ten seconds between two of them this is never reached. ]]
+ CalloutConfig.MessageLimit = 5
+ CalloutConfig.MessageWindow = 15
+ 
+@@ -410,6 +446,14 @@
+      full run covers about this much while the ping is on its way up. ]]
+ CalloutConfig.TargetSlack = 14
+ 
++--[[ The filter is asked once for each line and player, and its answer kept. When it does
++     not come it is asked again after this many seconds, once: a line said later than that
++     is about a moment that has gone by. ]]
++CalloutConfig.FilterAgain = table.freeze({ 0.5 })
++-- What the player reads whose line was not said: the filter did not answer, or it took words out.
++CalloutConfig.NotSent = "NOT SENT. TRY AGAIN IN A MOMENT"
++CalloutConfig.NotAllowed = "ROBLOX DOES NOT ALLOW THIS LINE"
++
+ -- Seconds on screen: a mark in the world, a chip over a head, a caption.
+ CalloutConfig.MarkTime = 6
+ CalloutConfig.ChipTime = 3
+@@ -675,7 +719,7 @@
+ 	return if door then described(KIND.Door, door, nil, nil, true) else place()
+ end
+ 
+---[[ The caption for a ping: "MEDKIT here!", "TANK!", "Help NICK!". ]]
++--[[ The caption for a ping: "MEDKIT here", "TANK", "Help NICK". ]]
+ function CalloutConfig.line(kind: string, label: string): string
+ 	local row = CalloutConfig.Kinds[kind] or CalloutConfig.Kinds[KIND.Place]
+ 	return if string.find(row.line, "%s", 1, true) then string.format(row.line, label) else row.line
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/shared/Net/Remotes.lua /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/src/shared/Net/Remotes.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/shared/Net/Remotes.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/src/shared/Net/Remotes.lua	2026-12-29 06:32:17.297378227 +0000
+@@ -171,7 +171,9 @@
+ 	     phrase}, a place in CalloutConfig.Phrases. What a survivor says by
+ 	     himself is {player, auto, line, about: Player?, name: string?}, a place in
+ 	     CalloutConfig.Auto, which of its lines, and whom or which special it is
+-	     about. UI/CalloutController draws all three. ]]
++	     about. UI/CalloutController draws all three. And {player, phrase, refused =
++	     true}, to the one who wanted to say that line and nobody else: it was not
++	     said, and they may have another at once. ]]
+ 	"Callout",
+ 	"RoundStateChanged", -- {state, payload}
+ 	"ObjectiveChanged", -- {text: string, progress: number?}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/README.md /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/tests/rig/README.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/README.md	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/tests/rig/README.md	2026-12-29 06:38:09.277381498 +0000
+@@ -202,6 +202,14 @@
+ | `special_pass` | the passes: bought in the menu and in a round, owned with no file in the place, the file in the place and the pass off sale, Roblox not answering, the owner of the game, and a loadout that was saved with one |
+ | `special_fair` | no test but a measuring: every gun that costs Dollars, and the two, against a Common, five of them, each special, a Tank and a horde without an end. The table in docs/WEAPON_BALANCE.md is from it, one gun a run (`guns= times=12 seed=1` to `4`, `player=good`). With `check=1` for the two alone it fails when one of them has left the place that table gives it |
+ 
++What came with alpha 80d, the message wheel by Roblox's rules:
++
++| Scenario | Looks at |
++|---|---|
++| `words_rules` | the wheel's lines and what a ping is said with: no end marks, no more than twelve, short |
++| `words_wheel` | ten seconds between two lines from one player whatever their game sends, pings as quick as ever, Roblox's filter asked once for each line and player, and what comes of one that takes words out, does not answer, or answers when they have left |
++| `words_off` | CalloutConfig.ByTheRules = false: the wheel of alpha 80c |
++
+ Those that end in `_off` want a copy of the project in which the part is switched off in its config.
+ 
+ A line `-- all also runs it with: datastore=down` in a scenario makes `all` start it a second time that way. A file that returns a function (`bots`, `checks`) is a library and not started.
+@@ -416,6 +424,7 @@
+ | `special_buy` | bought while an older answer is on its way, while dead, as the line drops and as the server closes; and somebody who had their Robux back, for the hand, the loadouts and all that was theirs |
+ | `special_whole` | a whole Classic or Campaign (`mode=`) played by four bots who carry both, and what it costs beside `guns=plain` |
+ | `special_pages` | the shop's PASSES, INVENTORY and the loadout's lists with the LAMPLIGHTER and the FOURTH OF JULY: `state=sale`, `off`, `silent` (Roblox does not answer) and `owner` (boot=0) |
++| `words_wheel` | (alpha 80d) the message wheel under a thumb, a mouse (`locked=1`: the mouse of a fight) and a controller: a line chosen and said, the ten seconds it counts and says nothing, ready with the button still held, pings in between, a line Roblox did not let through, and what the others see |
+ | `street_ends` | what the plate on THE STREET says about the end of the season, from eight days to the last minute, and that it names the last day on the player's own calendar (put TZ=America/Chicago in front of the command) |
+ 
+ What came with alpha 80a:
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/words_off.luau /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/tests/rig/scenarios/words_off.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/words_off.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/tests/rig/scenarios/words_off.luau	2026-12-29 06:35:01.019737904 +0000
+@@ -0,0 +1,52 @@
++--[[
++	words_off — CalloutConfig.ByTheRules = false: the lines and the clocks of the message wheel are alpha 80c's. For a copy
++	of the tree in which it is off, and for 80c itself; with the rules on it has nothing to look at and says so.
++]]
++
++return {
++	seconds = 200,
++	run = function(S)
++		local CalloutConfig = S.lib("Config/CalloutConfig")
++		if CalloutConfig.ByTheRules then
++			S.log("the rules are on in this tree: nothing to see here")
++			return
++		end
++		local wanted = {
++			"HELP!",
++			"LET'S GO!",
++			"AMMO HERE!",
++			"THANKS!",
++			"RELOADING!",
++			"WAIT!",
++			"I NEED HEALING!",
++			"YES!",
++		}
++		for index, label in wanted do
++			S.expect(CalloutConfig.Phrases[index].label == label, "line %d", index)
++		end
++		S.expect(CalloutConfig.line("Item", "MEDKIT") == "MEDKIT here!", "a ping")
++		S.expect(CalloutConfig.line("InTrouble", "NICK") == "Help NICK!", "a ping on a friend")
++		local plain, asked = S.E.filter, 0
++		S.E.filter = function(text)
++			asked += 1
++			return plain(text)
++		end
++		local clients = S.round({ map = "Clinton", players = 2 })
++		S.ready(clients)
++		asked = 0
++		local said = {}
++		clients[2].on("Callout", function(payload)
++			if payload.phrase then
++				table.insert(said, S.now())
++			end
++		end)
++		local from = S.now()
++		while S.now() - from < 14 do
++			clients[1].fire("SendCallout", 1)
++			S.wait(0.05)
++		end
++		S.expect(#said == 5, "%d lines in 14 s, and not five", #said)
++		S.expect(#said >= 2 and said[2] - said[1] < 1.8, "the second came late")
++		S.expect(asked == 0, "the filter was asked %d times", asked)
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/words_rules.luau /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/tests/rig/scenarios/words_rules.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/words_rules.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/tests/rig/scenarios/words_rules.luau	2026-12-29 06:35:01.019737904 +0000
+@@ -0,0 +1,39 @@
++--[[
++	words_rules — the words players send each other, held against Roblox's rules for ready-made ones (CalloutConfig): no
++	end marks, twelve at the most, short, no question, no greeting; the wheel's lines and what a ping is said with.
++]]
++
++return {
++	seconds = 60,
++	run = function(S)
++		local CalloutConfig = S.lib("Config/CalloutConfig")
++		if not CalloutConfig.ByTheRules then
++			S.log("the rules are off in this tree: nothing to see here")
++			return
++		end
++		S.expect(#CalloutConfig.Phrases == 8, "the wheel has %d lines", #CalloutConfig.Phrases)
++		S.expect(CalloutConfig.LineEvery == 10, "ten seconds are %s", tostring(CalloutConfig.LineEvery))
++		local wanted =
++			{ "HELP", "LET'S GO", "AMMO HERE", "THANKS", "RELOADING", "WAIT", "I NEED HEALING", "YES" }
++		for index, phrase in CalloutConfig.Phrases do
++			S.expect(phrase.label == wanted[index], "line %d is %s", index, phrase.label)
++			S.expect(string.upper(phrase.line) == phrase.label, "%s and %s", phrase.label, phrase.line)
++			for _, text in { phrase.label, phrase.line } do
++				S.expect(not string.find(text, "[%!%?%.…]"), "%s has an end mark", text)
++				S.expect(#text < 25, "%s is too long", text)
++			end
++		end
++		for kind, row in CalloutConfig.Kinds do
++			S.expect(not string.find(row.line, "[%!%?%.]"), "%s: %s has an end mark", kind, row.line)
++		end
++		S.expect(CalloutConfig.line("Item", "MEDKIT") == "MEDKIT here", CalloutConfig.line("Item", "MEDKIT"))
++		S.expect(CalloutConfig.line("Enemy", "TANK") == "TANK", CalloutConfig.line("Enemy", "TANK"))
++		S.expect(
++			CalloutConfig.line("InTrouble", "NICK") == "Help NICK",
++			CalloutConfig.line("InTrouble", "NICK")
++		)
++		S.expect(CalloutConfig.line("Place", "") == "Over here", CalloutConfig.line("Place", ""))
++		-- What a survivor says by himself is the game's own dialogue, and has its marks.
++		S.expect(CalloutConfig.autoText(1, 2) == "Get it off me!", "what they say by themselves has changed")
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/words_wheel.luau /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/tests/rig/scenarios/words_wheel.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/words_wheel.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/tests/rig/scenarios/words_wheel.luau	2026-12-29 06:35:01.023737904 +0000
+@@ -0,0 +1,240 @@
++--[[
++	words_wheel — the message wheel on the server (SurvivorService): a line goes to everybody on this side as its number;
++	ten seconds between two from one player, whatever their game sends; pings are as quick as ever and cost no line their
++	turn; Roblox's filter is asked once for each line and player; and what comes of a filter that takes words out, does
++	not answer, answers late, or answers when nobody is there any more.
++]]
++
++return {
++	seconds = 900,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local CalloutConfig = S.lib("Config/CalloutConfig")
++		if not CalloutConfig.ByTheRules then
++			S.log("the rules are off in this tree: nothing to see here")
++			return
++		end
++		local E = S.E
++		local plain = E.filter
++		local asked = {}
++		E.filter = function(text)
++			table.insert(asked, text)
++			return plain(text)
++		end
++
++		local clients = S.round({ map = "Clinton", players = 3 })
++		local ana, ben, cat = clients[1], clients[2], clients[3]
++		S.ready(clients)
++		S.expect(checks.switch("God:on"))
++		S.expect(checks.switch("Calm:on"))
++
++		-- What each hears that somebody has pressed for.
++		local heard = {}
++		for _, c in clients do
++			heard[c] = {}
++			c.on("Callout", function(payload)
++				if payload.auto == nil then
++					table.insert(heard[c], {
++						at = S.now(),
++						who = payload.player,
++						phrase = payload.phrase,
++						kind = payload.kind,
++						refused = payload.refused,
++						payload = payload,
++					})
++				end
++			end)
++		end
++		local function clear()
++			for _, c in clients do
++				table.clear(heard[c])
++			end
++			table.clear(asked)
++		end
++		local notices = {}
++		ana.on("Notice", function(payload)
++			table.insert(notices, payload)
++		end)
++		local function ping(c)
++			local at = c.root().Position + vector.create(0, 0, -6)
++			c.fire("PingLocation", { position = at })
++		end
++
++		-- ── one line, and the next ──
++		clear()
++		ana.fire("SendCallout", 1)
++		S.wait(0.6)
++		for _, c in clients do
++			local one = heard[c][1]
++			S.expect(
++				#heard[c] == 1 and one.phrase == 1 and one.who == ana.player,
++				"%s heard %d",
++				c.player.Name,
++				#heard[c]
++			)
++			S.expect(one and one.payload.line == nil and one.payload.text == nil, "words travel")
++			S.expect(one and not one.refused, "it was refused")
++		end
++		S.expect(#asked == 1 and asked[1] == "Help", "the filter was asked %d times", #asked)
++
++		-- Everything a changed game can send: every frame for a minute, any line.
++		clear()
++		local from = S.now()
++		while S.now() - from < 60 do
++			ana.fire("SendCallout", ({ 1, 2, 3, 5 })[math.random(1, 4)])
++			S.wait(0.05)
++		end
++		S.wait(1)
++		local last = nil
++		for _, one in heard[ben] do
++			S.expect(one.who == ana.player, "somebody else spoke")
++			if last then
++				S.expect(one.at - last >= 9.99, "only %.2f s between two lines", one.at - last)
++			end
++			last = one.at
++		end
++		S.log("a minute of hammering: %d lines", #heard[ben])
++		S.expect(#heard[ben] >= 5 and #heard[ben] <= 7, "%d lines in a minute", #heard[ben])
++		S.expect(#asked <= 3, "the filter was asked %d times", #asked)
++
++		-- Nonsense.
++		S.wait(11)
++		clear()
++		for _, bad in { 0, 9, -1, 1.5, 0 / 0, math.huge, "1", true, {} } do
++			ana.fire("SendCallout", bad)
++		end
++		S.wait(1)
++		S.expect(#heard[ben] == 0, "nonsense was said")
++		ana.fire("SendCallout", 2)
++		S.wait(0.6)
++		S.expect(#heard[ben] == 1 and heard[ben][1].phrase == 2, "a good one after it was not")
++
++		-- ── pings: as quick as they are, and a line in between is on their clock as before ──
++		clear()
++		S.wait(2)
++		for _ = 1, 4 do
++			ping(ana)
++			S.wait(1.65)
++		end
++		S.expect(#heard[ben] == 4, "%d of 4 pings within the ten seconds", #heard[ben])
++		S.wait(4)
++		clear()
++		ping(ana)
++		S.wait(1.65)
++		ana.fire("SendCallout", 3)
++		S.wait(1.65)
++		ping(ana)
++		S.wait(0.5)
++		S.expect(
++			#heard[ben] == 3 and heard[ben][2].phrase == 3 and heard[ben][3].kind ~= nil,
++			"ping, line, ping are %d",
++			#heard[ben]
++		)
++
++		-- ── asked once for each ──
++		clear()
++		ben.fire("SendCallout", 3)
++		S.wait(10.2)
++		ben.fire("SendCallout", 3)
++		S.wait(0.3)
++		S.expect(#heard[ana] == 2, "Ben said it %d times", #heard[ana])
++		S.expect(#asked == 1, "the filter was asked %d times for one line of Ben's", #asked)
++
++		-- ── it takes words out ──
++		clear()
++		table.clear(notices)
++		E.filter = function(text)
++			table.insert(asked, text)
++			return if text == "Thanks" then "######" else text
++		end
++		cat.fire("SendCallout", 4)
++		S.wait(0.6)
++		S.expect(#heard[ben] == 0 and #heard[ana] == 0, "a line with a word taken out was said")
++		S.expect(#heard[cat] == 1 and heard[cat][1].refused == true, "Cat was not told")
++		S.expect(
++			cat.last.Notice and cat.last.Notice[1].text == CalloutConfig.NotAllowed,
++			"Cat read no reason"
++		)
++		S.expect(cat.last.Notice[1].no == true, "without the sound of a no")
++		S.expect(#notices == 0, "somebody else read it")
++		-- It cost no turn: another goes out as soon as the short clock is through.
++		S.wait(1.1)
++		cat.fire("SendCallout", 5)
++		S.wait(0.6)
++		S.expect(#heard[ben] == 1 and heard[ben][1].phrase == 5, "the next line had to wait")
++		S.wait(10)
++		clear()
++		cat.fire("SendCallout", 4)
++		S.wait(0.6)
++		S.expect(#asked == 0, "it was asked again about a line it had refused")
++		S.expect(#heard[cat] == 1 and heard[cat][1].refused == true, "the second time")
++
++		-- ── it does not answer ──
++		clear()
++		E.filterDown = true
++		ana.fire("SendCallout", 6)
++		S.wait(1.5)
++		S.expect(#heard[ben] == 0, "a line nobody has looked at was said")
++		S.expect(notices[#notices] and notices[#notices].text == CalloutConfig.NotSent, "Ana read no reason")
++		E.filterDown = false
++		S.wait(0.3)
++		ana.fire("SendCallout", 6)
++		S.wait(0.6)
++		S.expect(#heard[ben] == 1 and heard[ben][1].phrase == 6, "once it answers again the line is said")
++		-- A line it has let through before does not need it any more.
++		S.wait(10)
++		clear()
++		E.filterDown = true
++		ana.fire("SendCallout", 6)
++		S.wait(0.3)
++		S.expect(#heard[ben] == 1, "a line that is known waited for the filter")
++		-- Once is not at all: the second try brings it.
++		S.wait(10)
++		clear()
++		local tries = 0
++		E.filterDown = function()
++			tries += 1
++			return tries == 1
++		end
++		ana.fire("SendCallout", 7)
++		S.wait(1.2)
++		S.expect(tries == 2 and #heard[ben] == 1, "%d tries, %d heard", tries, #heard[ben])
++		E.filterDown = false
++
++		-- ── the tester's switch, and its way back ──
++		S.wait(10)
++		clear()
++		S.expect(checks.switch("Words:silent"))
++		ana.fire("SendCallout", 1)
++		S.wait(1.8)
++		S.expect(#heard[ben] == 0 and notices[#notices].text == CalloutConfig.NotSent, "Words:silent")
++		S.expect(checks.switch("Words:blocked"))
++		ana.fire("SendCallout", 1)
++		S.wait(1.8)
++		S.expect(#heard[ben] == 0 and notices[#notices].text == CalloutConfig.NotAllowed, "Words:blocked")
++		S.expect(checks.switch("Words:off"))
++		ana.fire("SendCallout", 1)
++		S.wait(0.5)
++		S.expect(#heard[ben] == 1, "Words:off")
++
++		-- ── gone while it is asked ──
++		clear()
++		cat.fire("SendCallout", 8)
++		S.wait(0.07)
++		S.leave(cat)
++		S.wait(1)
++		S.expect(#heard[ben] == 0, "somebody who has left still speaks")
++
++		-- ── and dead they talk on, as they always could ──
++		S.expect(checks.switch("God:off"))
++		S.wait(10)
++		clear()
++		S.service("SurvivorService"):kill(ana.player)
++		S.wait(1)
++		S.log("Ana is %s", tostring(ana.state()))
++		ana.fire("SendCallout", 1)
++		S.wait(0.6)
++		S.expect(#heard[ben] == 1 and heard[ben][1].phrase == 1, "the dead cannot say a line")
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/words_wheel.luau /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/tests/rig/scenes/words_wheel.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/words_wheel.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/tests/rig/scenes/words_wheel.luau	2026-12-29 06:37:14.725482887 +0000
+@@ -0,0 +1,323 @@
++--[[
++	words_wheel — the message wheel as a hand has it (UI/CalloutWheel, UI/CalloutController), with a thumb, a mouse or a
++	controller: its eight lines without end marks, one chosen and said; ten seconds in which it opens dimmed, counts and
++	says nothing, and is ready with the button still held; pings in between as quick as ever; a line Roblox did not let
++	through, which costs no wait; and what the others see of a line. With a mouse there is a cursor, as behind a turret;
++	locked=1 is the mouse of a fight.
++]]
++
++local eyes = loadchunk(readfile(CFG.here .. "/att_hud_eyes.luau"), "=eyes")()
++menu()
++guns()
++round({ wave = 6, throwable = "Molotov", health = "Medkit", pills = "PainPills" })
++
++local W = game:GetService("Workspace")
++local KEY = Enum.KeyCode
++local CalloutConfig = require(moduleAt("shared/Config/CalloutConfig"))
++local WHEEL = require(moduleAt("shared/Config/UITheme")).Wheel
++local root = me.Character.HumanoidRootPart
++local eye = root.Position + V(0, 1.5, 0)
++local mates = {}
++for _, each in game:GetService("Players"):GetPlayers() do
++	if each ~= me and each.Character then
++		table.insert(mates, each)
++		each.Character:PivotTo(CFrame.new(eye + V(#mates * 5 - 5, -1.5, -16)))
++	end
++end
++eyes.look(eye, eye + V(0, 0, -20))
++eyes.hold(7)
++
++local screen = gui("FL_Wheel")
++local middle = screen:FindFirstChild("Hub", true).Words
++local function plate(index: number)
++	return screen:FindFirstChild("Line" .. index, true)
++end
++local function hub(): string
++	return (string.gsub(middle.Text, "\n", " "))
++end
++local function linesSent(): { any }
++	local out = {}
++	for _, one in sent do
++		if one.name == "SendCallout" then
++			table.insert(out, one)
++		end
++	end
++	return out
++end
++local function pings(): number
++	local count = 0
++	for _, one in sent do
++		count += if one.name == "PingLocation" then 1 else 0
++	end
++	return count
++end
++local function lit(index: number): boolean
++	return plate(index):FindFirstChildOfClass("UIStroke").Thickness > 2.5
++end
++local function anyLit(): number
++	for index = 1, 8 do
++		if lit(index) then
++			return index
++		end
++	end
++	return 0
++end
++
++-- ── the button, and the hand that points ────────────────────────────────────
++
++local mouse = game:GetService("UserInputService")
++if CFG.extra.locked then
++	mouse.MouseBehavior = Enum.MouseBehavior.LockCenter
++end
++local downX, downY = 0, 0
++local function press()
++	if DEVICE.touch then
++		local button = nil
++		for _, each in buttons(playerGui.FL_Touch) do
++			if each.object.Name == "Ping" then
++				button = each.object
++			end
++		end
++		button = button or playerGui.FL_Touch:FindFirstChild("Interact", true)
++		local ok, x, y = reaches(button, "PING")
++		expect(ok, "PING cannot be pressed")
++		downX, downY = x or 0, y or 0
++		input.down(downX, downY)
++	else
++		input.keyDown(if DEVICE.pad then KEY.DPadLeft else KEY.Q)
++	end
++	step()
++end
++-- Toward a line, or 0 for the middle: where the thumb slides, how far the mouse goes, how the stick is pushed.
++local function point(index: number)
++	local around = (index - 1) / 8 * 2 * math.pi
++	local x = if index == 0 then 0 else math.sin(around) * WHEEL.RadiusX
++	local y = if index == 0 then 0 else -math.cos(around) * WHEEL.RadiusY
++	local long = math.max(math.sqrt(x * x + y * y), 1)
++	x, y = x / long, y / long
++	if DEVICE.touch then
++		input.move(downX + x * 60, downY + y * 60)
++	elseif DEVICE.pad then
++		input.stick(KEY.Thumbstick2, x, -y)
++	else
++		-- Where there is a cursor it is what points. A locked mouse only says how far it went, for one frame.
++		local at = input.mouse
++		if mouse.MouseBehavior == Enum.MouseBehavior.Default then
++			local left, top, w, h = absolute(screen:FindFirstChild("Hub", true))
++			input.move(ui.real(left + w / 2 + x * 170, top + h / 2 + y * 170))
++		else
++			input.move(at.X + x * 170, at.Y + y * 170)
++		end
++		step()
++		input.moved = Vector2.zero
++	end
++	run(0.1)
++end
++local function letGo()
++	if DEVICE.touch then
++		input.up()
++	else
++		input.keyUp(if DEVICE.pad then KEY.DPadLeft else KEY.Q)
++	end
++	step(2)
++	if DEVICE.pad then
++		input.stick(KEY.Thumbstick2, 0, 0)
++	elseif not DEVICE.touch and mouse.MouseBehavior == Enum.MouseBehavior.Default then
++		-- Off the wheel again: a cursor that is already on a line when it opens has chosen nothing.
++		input.move(ui.real(DEVICE.w / 2, DEVICE.h / 2))
++	end
++end
++
++-- Every plate and the middle: on the glass, its words in it, and none over another.
++local function whole(tag: string)
++	local boxes = {}
++	for index = 1, 8 do
++		table.insert(boxes, plate(index))
++	end
++	table.insert(boxes, screen:FindFirstChild("Hub", true))
++	for a, one in boxes do
++		local x, y, w, h = absolute(one)
++		-- A window that is higher than wide has no room for it beside the pad, and never had.
++		if DEVICE.w > DEVICE.h then
++			expect(
++				x >= 0 and y >= 0 and x + w <= DEVICE.w and y + h <= DEVICE.h,
++				"%s: %s is off the glass",
++				tag,
++				one.Name
++			)
++		end
++		for b = a + 1, #boxes do
++			local x2, y2, w2, h2 = absolute(boxes[b])
++			expect(
++				x + w <= x2 or x2 + w2 <= x or y + h <= y2 or y2 + h2 <= y,
++				"%s: %s lies on %s",
++				tag,
++				one.Name,
++				boxes[b].Name
++			)
++		end
++	end
++	for _, each in spills(screen) do
++		expect(false, "%s: '%s' runs over its box", tag, tostring((each.object or each).Text))
++	end
++end
++
++-- ── one line ────────────────────────────────────────────────────────────────
++
++press()
++run(0.5)
++expect(screen.Enabled, "holding PING opens no wheel")
++whole("ready")
++for index, phrase in CalloutConfig.Phrases do
++	expect(plate(index).Words.Text == phrase.label, "plate %d says %s", index, plate(index).Words.Text)
++	expect(not string.find(plate(index).Words.Text, "[!%?%.]"), "plate %d has an end mark", index)
++	expect(plate(index).BackgroundTransparency < 0.2, "plate %d is dim, and it is ready", index)
++end
++expect(string.find(hub(), "LET GO TO CANCEL", 1, true) ~= nil, "the middle says %s", hub())
++SHOT("1_ready")
++point(1)
++expect(anyLit() == 1, "HELP is not lit, but %d", anyLit())
++expect(hub() == "LET GO TO SAY IT", "the middle says %s", hub())
++SHOT("2_lit")
++local before, said = pings(), os.clock()
++letGo()
++run(0.1)
++expect(#linesSent() == 1 and linesSent()[1].args[1] == 1, "%d lines were sent", #linesSent())
++expect(pings() == before, "saying a line made a ping")
++hear("Callout", { player = me, phrase = 1 })
++run(0.3)
++local caption = false
++for _, each in eyes.all() do
++	caption = caption or string.find(string.upper(each.text), "HELP$") ~= nil
++	expect(
++		not string.find(each.text, "HELP!", 1, true) and not string.find(each.text, "Help!", 1, true),
++		"the old words"
++	)
++end
++expect(caption, "my own line is not in the captions")
++SHOT("3_said")
++
++-- ── the ten seconds ─────────────────────────────────────────────────────────
++
++-- A tap is a ping, within the clock the two have always shared.
++press()
++run(0.08)
++letGo()
++run(2)
++expect(pings() == before + 1, "a tap after a line made %d pings", pings() - before)
++
++press()
++run(0.5)
++whole("waiting")
++local left = tonumber(string.match(hub(), "^NEXT LINE IN (%d+) SECONDS?$"))
++expect(left ~= nil, "the middle says %s", hub())
++expect(
++	left and math.abs(left - (10 - (os.clock() - said))) <= 1.2,
++	"it says %s, %.1f s after",
++	tostring(left),
++	os.clock() - said
++)
++SHOT("4_waiting")
++point(3)
++expect(anyLit() == 0, "line %d lights while none is ready", anyLit())
++expect(plate(3).BackgroundTransparency > 0.5, "the plates look as if they were ready")
++SHOT("5_waiting_pointed")
++letGo()
++run(0.5)
++expect(#linesSent() == 1, "a line went out too soon")
++expect(pings() == before + 1, "letting go of a wheel that waits made a ping")
++expect(not screen.Enabled, "the wheel stays up")
++
++-- And again, held until it is through: 1 SECOND, and then the line that is pointed at.
++while os.clock() - said < 8.2 do
++	run(0.1)
++end
++press()
++run(0.3)
++point(3)
++local seen = {}
++while string.find(hub(), "NEXT LINE", 1, true) and os.clock() - said < 14 do
++	seen[hub()] = true
++	run(0.05)
++end
++expect(seen["NEXT LINE IN 1 SECOND"], "it never said 1 SECOND")
++expect(os.clock() - said >= 10 and os.clock() - said < 10.7, "it was ready after %.2f s", os.clock() - said)
++run(0.25)
++expect(anyLit() == 3, "AMMO HERE is not lit once it is ready, but %d", anyLit())
++expect(plate(1).BackgroundTransparency < 0.2, "the plates did not come up")
++SHOT("6_ready_again")
++letGo()
++run(0.1)
++expect(#linesSent() == 2 and linesSent()[2].args[1] == 3, "%d lines were sent", #linesSent())
++local apart = linesSent()[2].at - linesSent()[1].at
++expect(apart >= 10.1, "%.2f s between two lines", apart)
++
++-- ── Roblox did not let it through: it costs nothing ─────────────────────────
++
++hear("Callout", { player = me, phrase = 3, refused = true })
++hear("Notice", { text = CalloutConfig.NotSent, tone = "Warn", no = true })
++run(0.4)
++SHOT("7_not_sent")
++local told = false
++for _, each in eyes.all() do
++	told = told or string.find(each.text, "NOT SENT", 1, true) ~= nil
++	expect(not string.find(each.text, "Ammo here", 1, true), "a line that was not said is in the captions")
++end
++expect(told, "the player does not read that it was not sent")
++run(1.6)
++press()
++run(0.5)
++expect(
++	not string.find(hub(), "NEXT LINE", 1, true),
++	"the line that was not said has to be waited for: %s",
++	hub()
++)
++point(7)
++SHOT("8_after_not_sent")
++letGo()
++run(0.3)
++expect(#linesSent() == 3 and linesSent()[3].args[1] == 7, "the next line does not go out")
++hear("Notice", { text = CalloutConfig.NotAllowed, tone = "Warn", no = true })
++run(0.4)
++SHOT("9_not_allowed")
++run(4)
++
++-- An answer that is long on its way: the ten seconds are the server's.
++hear("Callout", { player = me, phrase = 7 })
++press()
++run(0.4)
++expect(hub() == "NEXT LINE IN 10 SECONDS", "after a late answer it says %s", hub())
++letGo()
++run(1)
++
++-- ── what the others see ─────────────────────────────────────────────────────
++
++hear("Callout", { player = mates[1], phrase = 7 })
++hear("Callout", {
++	player = mates[2],
++	kind = "Item",
++	label = "MEDKIT",
++	glyph = "Heal",
++	position = eye + V(-7, -1, -18),
++})
++run(0.5)
++local chip, ping = false, false
++for _, each in eyes.all() do
++	chip = chip or each.text == "I NEED HEALING"
++	ping = ping or string.find(each.text, "MEDKIT here$") ~= nil
++	expect(not string.find(each.text, "here!", 1, true), "%s", each.text)
++end
++expect(chip, "no plate over the friend who said it")
++SHOT("10_others")
++-- The captions come one after the other.
++for _ = 1, 40 do
++	if ping then
++		break
++	end
++	run(0.2)
++	for _, each in eyes.all() do
++		ping = ping or string.find(each.text, "MEDKIT here$") ~= nil
++	end
++end
++SHOT("11_others_after")
++expect(ping, "the ping's caption is not MEDKIT here")

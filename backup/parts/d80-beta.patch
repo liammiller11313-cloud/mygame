@@ -1,0 +1,1748 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/FreeSpot.lua /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/src/client/UI/FreeSpot.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/FreeSpot.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/src/client/UI/FreeSpot.lua	2026-12-29 06:39:47.569476983 +0000
+@@ -102,7 +102,8 @@
+ 				continue
+ 			end
+ 			local each: any = child
+-			if not each.Visible then
++			-- (The menu's strip about Beta makes way for every card by itself: UI/LastCall.)
++			if not each.Visible or each.Name == "LastCall" then
+ 				continue
+ 			end
+ 			local at, size = each.AbsolutePosition, each.AbsoluteSize
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/LastCall.lua /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/src/client/UI/LastCall.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/LastCall.lua	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/src/client/UI/LastCall.lua	2026-12-29 06:39:48.355754984 +0000
+@@ -0,0 +1,538 @@
++--!nonstrict
++--[[
++	LastCall — the strip of paper at the top of the menu that says Beta is coming, and what ends with Alpha.
++
++	    [badge]  BETA IN 5 DAYS                                              YOU HAVE IT
++	             ALPHA SURVIVOR IS ONLY FOR PLAYERS WHO WERE HERE BEFORE
++
++	What it says is Config/BetaConfig's: no day, no count. MainMenuController makes one, tells it how the menu is laid
++	out and steps it with its own frame. With BetaConfig.LastCall off, or once Beta is out, it is never made.
++
++	── WHERE IT LIES ───────────────────────────────────────────────────────────
++	In the letterbox's top bar, in the room that is free there: between the film credit on the left and who you are on
++	the right. It is the one place on the menu with nothing in it on every screen, and nothing that can be pressed is
++	near it. All of it where there is room for all of it, which is a computer; elsewhere the first line alone, and a
++	press unfolds the rest under it. In a window too narrow for that the credit makes room, and on a phone held upright
++	it lies in the row under Roblox's own buttons. In one with no room there either it is not there at all.
++
++	── WHAT IT GIVES WAY TO ────────────────────────────────────────────────────
++	Everything. It is there on PLAY's page only, while nothing else has something to say: not while Wally shows
++	somebody around, nor under an invitation, a card about a badge or a round's pay, the note about the inventory, the
++	question how that round was, or a search for a game. Those look for a place of their own on a phone (UI/FreeSpot),
++	and this strip does not count for them: it is gone as soon as one of them is up.
++
++	── WHO DOES NOT SEE IT ─────────────────────────────────────────────────────
++	Whoever has never finished a round. They have PLAY NOW to press, and what Alpha was is nothing to them yet. As long
++	as nobody knows how many rounds somebody has, it is not there either.
++
++	── THE REST OF IT ──────────────────────────────────────────────────────────
++	Unfolded it goes away again with the next press, wherever that lands; the press does there what it does anyway.
++	With B or BACKSPACE as well, and by itself after a while.
++
++	FL_DebugTest "Beta:5" in Studio shows it as it is five days before, to everybody, "Beta:0" without a day, and
++	"Beta:off" as it really is.
++]]
++
++local GuiService = game:GetService("GuiService")
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++local TweenService = game:GetService("TweenService")
++local UserInputService = game:GetService("UserInputService")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local BetaConfig = require(Shared.Config.BetaConfig)
++local Registry = require(Shared.Util.Registry)
++local UITheme = require(Shared.Config.UITheme)
++
++local BadgePlate = require(script.Parent.BadgePlate)
++local GamepadFocus = require(script.Parent.GamepadFocus)
++local MenuIntro = require(script.Parent.MenuIntro)
++local Paper = require(script.Parent.Gunsmith.Paper)
++local ShopTag = require(script.Parent.ShopTag)
++local UiMotion = require(script.Parent.UiMotion)
++local WayBack = require(script.Parent.WayBack)
++local Widgets = require(script.Parent.Widgets)
++
++local FONT = UITheme.Font
++local SMITH = UITheme.Gunsmith
++local CALL = UITheme.LastCall
++
++local BADGE = "AlphaSurvivor"
++local SENTENCE = "ALPHA SURVIVOR IS ONLY FOR PLAYERS WHO WERE HERE BEFORE"
++local HAVE_IT = "YOU HAVE IT"
++
++-- How often it looks round whether something else is up, in seconds, and how long the rest stays unfolded.
++local LOOK_EVERY = 0.1
++local FOLDS_AFTER = 12
++
++--[[ The room kept free on either side of it, and what it is made of, in reference px. The typewriter's line sits high
++     in its box, as everywhere (Gunsmith/Paper). ]]
++local GAP = 16
++local PAD = 12
++local BETWEEN = 10
++local SITS = 0.1
++local LINE = table.freeze({ Most = 26, Least = 17 })
++-- With both lines: the first one, the second, and the stamp.
++local WHOLE = table.freeze({ Title = 24, Line = 15, Stamp = 15, Tall = 64 })
++local TALL = 54
++-- Shorter than this there is no strip a thumb could hit in Roblox's own bar.
++local BAR_LEAST = 48
++-- The rest, unfolded.
++local REST = table.freeze({
++	Wide = 640,
++	Narrow = 520,
++	Plate = 104,
++	PlateNarrow = 76,
++	Title = 38,
++	Line = 20,
++	Stamp = 20,
++})
++local REST_TURN = -0.8
++
++--[[ The cards that come by themselves and have a ScreenGui of their own, and what else is asked, each by its own word. ]]
++local CARDS = { "FL_PartyInvite", "FL_InventoryNote", "FL_BadgeCard", "FL_Feedback" }
++local BUSY = {
++	{ "TourController", "isWalking" },
++	{ "TourController", "isOpen" },
++	{ "TourController", "isDue" },
++	{ "BadgeController", "isUp" },
++	{ "AwardController", "isUp" },
++	{ "MenuParty", "isAsking" },
++	{ "QuickMatchController", "isSearching" },
++	{ "SplashController", "isRunning" },
++}
++
++local LastCall = {}
++LastCall.__index = LastCall
++
++local function ask(name: string, method: string): any
++	local controller = Registry.find(name)
++	if controller and typeof(controller[method]) == "function" then
++		local ok, answer = pcall(controller[method], controller)
++		return if ok then answer else nil
++	end
++	return nil
++end
++
++-- The day a tester wants to see, in Studio: a number of days, 0 for none, or nil for what is really so.
++local function preview(): number?
++	local wanted = if RunService:IsStudio() then Workspace:GetAttribute(Attributes.Game.DebugBeta) else nil
++	return if typeof(wanted) == "number" then wanted else nil
++end
++
++--[[ The first line, short and as it is where there is room. The clock is the server's: a phone whose own is a day ahead
++     would be a day ahead with this as well. ]]
++local function words(): (string, string)
++	local shown = preview()
++	local days = if shown == nil
++		then BetaConfig.daysLeft(Workspace:GetServerTimeNow())
++		elseif shown > 0 then shown
++		else nil
++	if days == nil then
++		return "BETA IS COMING", "BETA IS COMING"
++	elseif days <= 1 then
++		return "LAST DAY", "LAST DAY BEFORE BETA"
++	end
++	local line = string.format("BETA IN %d DAYS", days)
++	return line, line
++end
++
++local function isUp(name: string): boolean
++	local gui = Players.LocalPlayer.PlayerGui:FindFirstChild(name)
++	return gui ~= nil and gui:IsA("ScreenGui") and gui.Enabled
++end
++
++local function hasFinishedOne(): boolean
++	local progress = Registry.find("ProgressionController")
++	return progress ~= nil and progress:isReady() and (progress:getLifetime().rounds or 0) > 0
++end
++
++local function hasIt(): boolean
++	local badges = ask("ProfileController", "getBadges")
++	return typeof(badges) == "table" and badges[BADGE] == true
++end
++
++-- ── the paper ───────────────────────────────────────────────────────────────
++
++local function stamp(parent: GuiObject, size: number, turn: number): (Frame, number)
++	local frame = Widgets.frame(parent, "Stamp", CALL.Stamp, 1)
++	frame.AnchorPoint = Vector2.new(1, 0.5)
++	frame.Rotation = turn
++	frame.ZIndex = 4
++	Widgets.stroke(frame, CALL.Stamp, 2)
++	local label = Paper.centred(frame, "Word", FONT.Heading, size, CALL.Stamp)
++	label.Size = UDim2.fromScale(1, 1)
++	label.Text = HAVE_IT
++	label.ZIndex = 5
++	local wide = ShopTag.width(HAVE_IT, size, FONT.Heading) + size + 6
++	frame.Size = UDim2.fromOffset(wide, math.floor(size * 1.75))
++	return frame, wide
++end
++
++--[[ One piece of paper that is a button, the badge on it, the two lines and the stamp. The strip in the bar and the one
++     that unfolds under it are both this. ]]
++local function piece(parent: Instance, name: string, turn: number, stampSize: number, stampTurn: number): any
++	local button = Widgets.button(parent, name)
++	button.AnchorPoint = Vector2.new(0.5, 0.5)
++	button.Visible = false
++	local shadow = Paper.shadow(button, turn, 5)
++	local paper = Widgets.frame(button, "Paper", SMITH.Paper, 0)
++	paper.AnchorPoint = Vector2.new(0.5, 0.5)
++	paper.Position = UDim2.fromScale(0.5, 0.5)
++	paper.Rotation = turn
++	Paper.aged(paper, SMITH.TapeFoot)
++	Widgets.downOn(button, paper)
++	local plate = BadgePlate.new(paper)
++	plate:set(BADGE, true)
++	plate.frame.AnchorPoint = Vector2.new(0, 0.5)
++	plate.frame.ZIndex = 3
++	local title = Widgets.label(paper, "Title", FONT.Stencil, LINE.Most, SMITH.Ink)
++	title.ZIndex = 3
++	local line = Widgets.label(paper, "Line", FONT.Heading, WHOLE.Line, SMITH.InkSoft)
++	line.ZIndex = 3
++	line.TextWrapped = true
++	line.TextYAlignment = Enum.TextYAlignment.Top
++	line.Text = SENTENCE
++	local mark, wide = stamp(paper, stampSize, stampTurn)
++	return {
++		button = button,
++		shadow = shadow,
++		paper = paper,
++		plate = plate,
++		title = title,
++		line = line,
++		stamp = mark,
++		stampWide = wide,
++	}
++end
++
++local function sized(which: any, wide: number, tall: number)
++	which.paper.Size = UDim2.fromOffset(wide, tall)
++	which.shadow.Size = which.paper.Size
++end
++
++--[[ `layer` is the menu's, `kicker` the credit in its top bar, which makes room in a narrow window, and `gui` the menu's
++     ScreenGui, for the way back. Nil when there is nothing to say any more. ]]
++function LastCall.new(layer: Frame, gui: ScreenGui, kicker: TextLabel, trove: any)
++	if not BetaConfig.LastCall or BetaConfig.Out then
++		return nil
++	end
++	local self = setmetatable({}, LastCall)
++	self.kicker = kicker
++	self.strip = piece(layer, "LastCall", 0, WHOLE.Stamp, 2.5)
++	self.rest = piece(layer, "LastCallRest", REST_TURN, REST.Stamp, 3.5)
++	self.rest.button.ZIndex = 30
++	-- How the menu is laid out, as layout was told it last.
++	self.ground = nil :: any
++	self.fits = false
++	self.whole = false
++	-- Whether the credit is in its way as it lies now.
++	self.pushes = false
++	self.kickerRests = true
++	self.shown = false
++	self.open = false
++	self.openedAt = 0
++	self.lookIn = 0
++	self.said = ""
++	self.had = false
++
++	trove:connect(self.strip.button.Activated, function()
++		if not self.whole then
++			self:unfold(not self.open)
++		end
++	end)
++	trove:connect(self.rest.button.Activated, function()
++		self:unfold(false)
++	end)
++	--[[ Any other press as well. Nothing here takes it: it lands on whatever it hit. The strip and the paper are left
++	     to their own words above, or a press would close it and open it again. ]]
++	trove:connect(UserInputService.InputBegan, function(input: InputObject)
++		if not self.open or not MenuIntro.isPress(input) then
++			return
++		end
++		local kind = input.UserInputType
++		if kind ~= Enum.UserInputType.MouseButton1 and kind ~= Enum.UserInputType.Touch then
++			return
++		end
++		for _, which in { self.strip.button, self.rest.button } do
++			local at, size = which.AbsolutePosition, which.AbsoluteSize
++			local x, y = input.Position.X - at.X, input.Position.Y - at.Y
++			if which.Visible and x >= 0 and y >= 0 and x <= size.X and y <= size.Y then
++				return
++			end
++		end
++		self:unfold(false)
++	end)
++	trove:add(WayBack.on(gui, function()
++		self:unfold(false)
++	end, function(): boolean
++		return self.open and self.shown
++	end))
++	return self
++end
++
++--[[ The menu's own px, on every change of the screen: how wide it is, how tall the letterbox's top bar, where the plate
++     with the name and the money begins, where the title's first letter begins, and SafeArea's insets. `rests` is
++     whether the credit is there at all on a screen like this. ]]
++function LastCall:layout(
++	wide: number,
++	bar: number,
++	plateLeft: number,
++	titleTop: number,
++	insets: any,
++	rests: boolean
++)
++	self.ground = {
++		wide = wide,
++		bar = bar,
++		right = plateLeft - GAP,
++		titleTop = titleTop,
++		insets = insets,
++	}
++	self.kickerRests = rests
++	self:place()
++end
++
++-- How wide the strip is with the first line alone, in type of that size.
++local function shortWidth(title: string, size: number, tall: number): number
++	return PAD + tall - 8 + BETWEEN + ShopTag.width(title, size, FONT.Stencil) + PAD + 4
++end
++
++-- The largest type the first line has room in, or nil.
++local function fitting(title: string, room: number, tall: number): number?
++	for size = LINE.Most, LINE.Least, -1 do
++		if shortWidth(title, size, tall) <= room then
++			return size
++		end
++	end
++	return nil
++end
++
++function LastCall:place()
++	local ground = self.ground
++	if not ground then
++		return
++	end
++	local short, long = words()
++	local have = hasIt()
++	self.said, self.had = short, have
++	local strip = self.strip
++	local insets = ground.insets
++	local bar = ground.bar
++	local touch = UserInputService.TouchEnabled
++
++	local buttons = math.max(insets.left, insets.titleSafeX, 0) + GAP
++	local kicker = self.kicker
++	local credit = kicker.Position.X.Offset
++		+ ShopTag.width(kicker.Text, kicker.TextSize, FONT.Body) * 1.08
++		+ GAP
++	local left = if self.kickerRests then math.max(credit, buttons) else buttons
++	local right = ground.right
++	local middle = math.max(bar / 2, insets.titleSafeY + TALL / 2)
++	self.pushes = false
++
++	-- All of it.
++	local both = math.max(
++		ShopTag.width(long, WHOLE.Title, FONT.Stencil),
++		ShopTag.width(SENTENCE, WHOLE.Line, FONT.Heading)
++	)
++	local whole = PAD
++		+ WHOLE.Tall
++		- 8
++		+ BETWEEN
++		+ both
++		+ (if have then BETWEEN * 2 + strip.stampWide else 0)
++		+ PAD
++		+ 4
++	self.whole = bar >= WHOLE.Tall + 16 and whole <= right - left
++	local tall = if self.whole then WHOLE.Tall else math.min(TALL, bar - 10)
++	local length, size = whole, WHOLE.Title :: number?
++	if not self.whole then
++		size = if bar >= BAR_LEAST then fitting(short, right - left, tall) else nil
++		if not size and self.kickerRests and bar >= BAR_LEAST then
++			-- The credit makes room.
++			self.pushes = true
++			left = buttons
++			size = fitting(short, right - left, tall)
++		end
++		if not size then
++			-- Under Roblox's buttons, over the title. The credit is as high as that, and would lie on it.
++			self.pushes = self.kickerRests
++			local top = insets.top + 6
++			tall = math.min(TALL, ground.titleTop - top - 4)
++			left, right = GAP, ground.wide - GAP
++			middle = top + tall / 2
++			size = if tall >= 42 then fitting(short, right - left, tall) else nil
++		end
++		if size then
++			length = math.ceil(shortWidth(short, size, tall))
++		end
++	end
++	self.fits = size ~= nil
++	if size then
++		local x =
++			math.clamp(ground.wide / 2, left + length / 2, math.max(right - length / 2, left + length / 2))
++		strip.button.Position = UDim2.fromOffset(math.floor(x), math.floor(middle))
++		-- What a thumb has to hit is as tall as it wants it, up to the edge of the glass.
++		local press = if touch then math.min(math.max(tall, SMITH.Tap + 3), math.floor(middle) * 2) else tall
++		strip.button.Size = UDim2.fromOffset(length, press)
++		-- Where all of it is there already there is nothing to press, and a controller goes past it.
++		strip.button.Active = not self.whole
++		strip.button.Selectable = not self.whole
++		sized(strip, length, tall)
++		local plate = tall - 8
++		strip.plate:resize(plate)
++		strip.plate.frame.Position = UDim2.new(0, PAD - 4, 0.5, 0)
++		local from = PAD + plate + BETWEEN - 4
++		strip.title.Text = if self.whole then long else short
++		strip.title.TextSize = size
++		strip.line.Visible = self.whole
++		strip.stamp.Visible = self.whole and have
++		if self.whole then
++			strip.title.Position = UDim2.fromOffset(from, 5 + math.floor(size * SITS))
++			strip.title.Size = UDim2.fromOffset(both + 4, size + 6)
++			strip.line.Position = UDim2.fromOffset(from, 5 + size + 6)
++			strip.line.Size = UDim2.fromOffset(both + 4, WHOLE.Line + 6)
++			strip.line.TextSize = WHOLE.Line
++			strip.stamp.Position = UDim2.new(1, -PAD - 2, 0.5, 0)
++		else
++			strip.title.Position = UDim2.fromOffset(from, math.floor(size * SITS))
++			strip.title.Size = UDim2.new(1, -from, 1, 0)
++		end
++	end
++	self:placeRest(long, have, middle + tall / 2)
++end
++
++-- The one that unfolds, under the strip: `under` is where that ends.
++function LastCall:placeRest(long: string, have: boolean, under: number)
++	local ground, rest = self.ground, self.rest
++	local wide = math.min(REST.Wide, ground.wide - GAP * 2)
++	local narrow = wide < REST.Narrow
++	local plate = if narrow then REST.PlateNarrow else REST.Plate
++	local from = PAD * 1.5 + plate + BETWEEN * 1.5
++	local aside = have and not narrow
++	local room = wide - from - PAD * 1.5 - (if aside then rest.stampWide + BETWEEN * 2 else 0)
++	local size = REST.Title
++	while size > 20 and ShopTag.width(long, size, FONT.Stencil) > room do
++		size -= 1
++	end
++	local lines = math.max(math.ceil(ShopTag.width(SENTENCE, REST.Line, FONT.Heading) * 1.06 / room), 1)
++	local text = size + 8 + lines * (REST.Line + 4)
++	local foot = if have and narrow then REST.Stamp * 1.75 + 12 else 0
++	local tall = math.max(text + foot, plate) + PAD * 2
++	rest.button.Size = UDim2.fromOffset(wide, tall)
++	rest.button.Position = UDim2.fromOffset(math.floor(ground.wide / 2), math.floor(under + 12 + tall / 2))
++	self.restAt = rest.button.Position
++	sized(rest, wide, tall)
++	rest.plate:resize(plate)
++	rest.plate.frame.Position = UDim2.new(0, PAD * 1.5, 0.5, 0)
++	local top = math.floor((tall - text - foot) / 2)
++	rest.title.Text = long
++	rest.title.TextSize = size
++	rest.title.Position = UDim2.fromOffset(from, top + math.floor(size * SITS))
++	rest.title.Size = UDim2.fromOffset(room, size + 6)
++	rest.line.TextSize = REST.Line
++	rest.line.Position = UDim2.fromOffset(from, top + size + 10)
++	rest.line.Size = UDim2.fromOffset(room, lines * (REST.Line + 4) + 6)
++	rest.stamp.Visible = have
++	rest.stamp.AnchorPoint = if narrow then Vector2.new(0, 1) else Vector2.new(1, 0.5)
++	rest.stamp.Position = if narrow
++		then UDim2.new(0, from + 2, 1, -PAD - 2)
++		else UDim2.new(1, -PAD * 2, 0.5, 0)
++end
++
++function LastCall:unfold(on: boolean)
++	on = on and self.shown and self.fits
++	if self.open == on then
++		return
++	end
++	self.open = on
++	self.openedAt = os.clock()
++	local button = self.rest.button
++	button.Visible = on
++	Paper.tick()
++	if on then
++		if not UiMotion.isReduced() then
++			button.Position = self.restAt - UDim2.fromOffset(0, 14)
++			TweenService:Create(
++				button,
++				TweenInfo.new(0.16, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
++				{ Position = self.restAt }
++			):Play()
++		end
++		if GuiService.SelectedObject ~= nil then
++			GamepadFocus.capture(button)
++		end
++	elseif GuiService.SelectedObject == button then
++		-- Back to where the press came from, if that is still there.
++		if self.shown then
++			GamepadFocus.capture(self.strip.button)
++		else
++			GuiService.SelectedObject = nil
++		end
++	end
++end
++
++local function isFree(): boolean
++	if ask("MainMenuController", "page") ~= "Root" then
++		return false
++	end
++	for _, name in CARDS do
++		if isUp(name) then
++			return false
++		end
++	end
++	for _, each in BUSY do
++		if ask(each[1], each[2]) == true then
++			return false
++		end
++	end
++	return preview() ~= nil or hasFinishedOne()
++end
++
++-- The menu comes on: nothing of it, until the lights are up and there is nothing else.
++function LastCall:hide()
++	self.shown = false
++	self.lookIn = 0
++	self:unfold(false)
++	self.strip.button.Visible = false
++end
++
++-- Once a frame while the menu is open.
++function LastCall:step(dt: number)
++	self.lookIn -= dt
++	if self.lookIn > 0 then
++		return
++	end
++	self.lookIn = LOOK_EVERY
++	if not self.ground then
++		return
++	end
++	-- Another day has begun, or the badge has come.
++	if words() ~= self.said or hasIt() ~= self.had then
++		self:place()
++	end
++	local shown = self.fits and isFree()
++	if shown ~= self.shown then
++		self.shown = shown
++		if not shown and self.open then
++			self:unfold(false)
++		end
++		if not shown and GuiService.SelectedObject == self.strip.button then
++			GuiService.SelectedObject = nil
++		end
++		self.strip.button.Visible = shown
++	end
++	local credit = self.kickerRests and not (shown and self.pushes)
++	if self.kicker.Visible ~= credit then
++		self.kicker.Visible = credit
++	end
++	if self.open and os.clock() - self.openedAt >= FOLDS_AFTER then
++		self:unfold(false)
++	end
++end
++
++return LastCall
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/MainMenuController.lua /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/src/client/UI/MainMenuController.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/MainMenuController.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/src/client/UI/MainMenuController.lua	2026-12-29 06:39:48.695755004 +0000
+@@ -909,6 +909,10 @@
+ 	if state.playNow then
+ 		MainMenuController:refreshPlayLine(inviteFrom)
+ 	end
++	-- At once, and not at its next look: on a phone the modes begin where it lies.
++	if state.lastCall and modes then
++		state.lastCall:step(1)
++	end
+ end
+ 
+ -- ── lobby presentation ──────────────────────────────────────────────────────
+@@ -1659,6 +1663,9 @@
+ 	]]
+ 	state.intro:play(if state.booted then "return" else "boot")
+ 	state.booted = true
++	if state.lastCall then
++		state.lastCall:hide()
++	end
+ 	state.feel:step(0, state.intro:level())
+ 	updateFlicker(os.clock())
+ 	--[[ And the frame round it, for the same reason: the intro has just
+@@ -2213,6 +2220,9 @@
+ 			callController("MenuTonight", "step", dt, level)
+ 			callController("MenuParty", "step", level, state.intro:isPlaying())
+ 			state.cards:step(dt, level)
++			if state.lastCall then
++				state.lastCall:step(dt)
++			end
+ 			if
+ 				state.playNow
+ 				and state.playNow:step(level, state.intro:isPlaying(), state.committed or state.pending ~= "")
+@@ -3663,6 +3673,22 @@
+ 	     row below UITheme.Nameplate.CompactBelow, and that row is centred in
+ 	     the top bar, clear of tonight's poster under it. ]]
+ 	callController("MenuNameplate", "layout", referenceHeight, topBar)
++	-- And the strip about Beta in the room that leaves in the bar (UI/LastCall).
++	if state.lastCall then
++		local nameplate = Registry.find("MenuNameplate")
++		state.lastCall:layout(
++			referenceWidth,
++			topBar,
++			if nameplate then nameplate:left(referenceWidth) else (1 - MENU.COLUMN_X) * referenceWidth,
++			-- FADING's letters begin about a quarter down their line.
++			top
++				+ TEXT.Body
++				+ LAYOUT.ElementGap
++				+ titleLine * 0.25,
++			inset,
++			not compact
++		)
++	end
+ 
+ 	--[[ Tonight's poster (UI/MenuTonight), in the band between the letterbox's two
+ 	     bars; and between PLAY's column and the poster's left edge the subtitle
+@@ -3885,6 +3911,8 @@
+ 	     used to be: UI/MenuNameplate. Reached through the Registry, the way the
+ 	     backdrop is and for the same reason, and placed by layoutColumns. ]]
+ 	callController("MenuNameplate", "attach", menuLayer)
++	-- What is said before Beta goes out, or nil: UI/LastCall.
++	state.lastCall = require(script.Parent.LastCall).new(menuLayer, gui, titleKicker, trove)
+ 	-- And the subtitle line under PLAY, in this layer because it is a word.
+ 	callController("MenuCinema", "attachOver", menuLayer)
+ 	buildResults()
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/MenuNameplate.lua /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/src/client/UI/MenuNameplate.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/MenuNameplate.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/src/client/UI/MenuNameplate.lua	2026-12-29 06:39:47.885522806 +0000
+@@ -497,6 +497,13 @@
+ end
+ 
+ -- Redraws now, on screen or not.
++--[[ Where it begins on the left, in the same px, on a screen `wide` across: for what lies beside it in the bar
++     (UI/LastCall). In the one-row plate that goes by the money, so there it is as far as a rich player's reaches. ]]
++local COMPACT_REACH = 170
++function MenuNameplate:left(wide: number): number
++	return (1 - MENU.COLUMN_X) * wide - (if state.compact then COMPACT_REACH else PLATE.Width)
++end
++
+ function MenuNameplate:refresh()
+ 	state.stale = false
+ 	draw()
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Economy/BadgeService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/src/server/Economy/BadgeService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Economy/BadgeService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/src/server/Economy/BadgeService.lua	2026-12-29 06:31:17.764186197 +0000
+@@ -29,6 +29,11 @@
+ 	Counts. Whatever a profile says on the first join with this is given at once, and told in one card (`before`).
+ 	What it cannot say, a tower or a loot room of long ago, is not known and has to be done once more.
+ 
++	── "PLAY BEFORE BETA." ─────────────────────────────────────────────────────
++	Everybody who comes in has ALPHA SURVIVOR, until the day Beta goes out (BetaConfig.Out). From then on nobody is
++	given it here. Whoever was last here before there were badges gets it from ProfileService, which knows them by
++	their profile the first time a server of Beta reads it; all this file does is tell them.
++
+ 	── ON ROBLOX ───────────────────────────────────────────────────────────────
+ 	Every earned one that has an id is offered at every join, after every round and as it is earned, one after the
+ 	other with a breath in between: nineteen at once are thirty-eight web calls, and Roblox allows a server only so
+@@ -65,10 +70,6 @@
+ local ROUND = Enums.RoundState
+ local STATE = Enums.SurvivorState
+ 
+---[[ "Play before Beta." Everybody who plays has it, for as long as this says so. THE DAY BETA GOES OUT IT IS SET TO
+-     FALSE: whoever has it keeps it, and nobody gets it any more. ]]
+-local BEFORE_BETA = true
+-
+ --[[ The badges that are a number of the service record (ProfileService.getRecord) and how far it has to be. `live` is
+      the field of StatsService's row that will be added to it when the round is over. ]]
+ type Count = { id: string, stat: string, at: number, live: string? }
+@@ -354,10 +355,13 @@
+ 	end
+ 	local desk = deskOf(player)
+ 	local due = owed(player)
+-	if BEFORE_BETA then
++	local new: { string } = {}
++	if ask("ProfileService", "isBeforeBeta", player) == true then
+ 		table.insert(due, "AlphaSurvivor")
++	elseif ask("ProfileService", "hasSurvivedAlpha", player) == true then
++		-- Written down as the profile was read, and news to them.
++		table.insert(new, "AlphaSurvivor")
+ 	end
+-	local new: { string } = {}
+ 	for _, id in due do
+ 		if keep(player, id) then
+ 			table.insert(new, id)
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Economy/ProfileService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/src/server/Economy/ProfileService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Economy/ProfileService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/src/server/Economy/ProfileService.lua	2026-12-29 06:31:37.415539150 +0000
+@@ -83,6 +83,8 @@
+ 	    seasons         the same by id, of every season that is not the one of this build
+ 	    sheets          the stamps on the mission sheets: { [mapId] = { [stampId] = true } }
+ 	    told            { day, count }, how many texts they have sent the owner that day
++	    beta            what a server of Beta found when it first read this profile: "New", "Empty",
++	                    "Had" or "Gave" (see THE DAY BETA GOES OUT). Never there before that day
+ 
+ 	Nothing else — and half of these were once missing from this list while
+ 	`serialise` wrote them and `migrate` read them back, which is exactly the
+@@ -154,6 +156,31 @@
+ 	their servers into one of this build's can lose the last minute they played
+ 	there. Both are why every server is restarted after a publish.
+ 
++	── THE DAY BETA GOES OUT ────────────────────────────────────────────────────
++	Whoever played before Beta has ALPHA SURVIVOR and the card ALPHA, and nobody else
++	ever will. From alpha 80a on the badge was written down on the first join. But
++	whoever was last here before that has a profile and no badge, and after a month of
++	Beta that is just what a new player's looks like. The two can be told apart at one
++	moment only: the first time a server of Beta (BetaConfig.Out) reads the profile. So
++	it decides then, and writes the answer down as `beta`:
++
++	    "New"    there was no profile. A new player, who gets nothing else, ever
++	    "Empty"  there was one, and nothing in it: somebody who came in once and left
++	             again without having done a thing. Nothing either, and a word of its own,
++	             so that a later build can still think better of it
++	    "Had"    the badge was there already
++	    "Gave"   somebody has done something with it and had no badge: they have it now
++
++	THE MARK AND THE BADGE ARE ONE WRITE, the one that takes the lock (acquire). Given a
++	moment later in memory the badge could be lost with the server, and the mark would
++	say for ever that all is well. For the same reason nothing is decided for a profile
++	that could not be read: it has neither, and is asked at its next load.
++
++	Where there is a mark nothing is ever decided again, whatever it says. It lies in the
++	second copy as well, because a server of an older build drops a field it does not
++	know, and a new player who has been to one would come back as an old one. With the
++	switch off no mark is ever written; one that is there is carried along.
++
+ 	── WHY THE LEVEL IS NOT A FIELD ─────────────────────────────────────────────
+ 	It would be a second copy of something `xp` already says, and the only thing
+ 	two copies of a number can do that one cannot is disagree. Every reader calls
+@@ -174,6 +201,7 @@
+ local CodeConfig = require(Shared.Config.CodeConfig)
+ local PassConfig = require(Shared.Config.PassConfig)
+ local AbilityConfig = require(Shared.Config.AbilityConfig)
++local BetaConfig = require(Shared.Config.BetaConfig)
+ local LeaderboardConfig = require(Shared.Config.LeaderboardConfig)
+ local LoadoutConfig = require(Shared.Config.LoadoutConfig)
+ local ProgressionConfig = require(Shared.Config.ProgressionConfig)
+@@ -455,6 +483,11 @@
+ 	season: Season,
+ 	sheets: { [string]: { [string]: boolean } },
+ 	told: { day: number, count: number },
++	-- What a server of Beta found here first. Nil until one has read it. See THE DAY BETA GOES OUT.
++	beta: string?,
++	--[[ Not persisted. True when this very load has given them ALPHA SURVIVOR, which BadgeService still has to
++	     tell them. ]]
++	survivedAlpha: boolean?,
+ 	--[[ What a later build has put beside those three and this one has never heard of: looks and badges by id,
+ 	     what is worn of them by kind, and whole fields by name. Seasons of other builds by id, later ones and
+ 	     earlier ones, and stamps by map. Written back as it is. ]]
+@@ -857,7 +890,7 @@
+ local function hasLook(profile: Profile, look: LookConfig.Look, isOwner: boolean?): boolean
+ 	return isOwner == true
+ 		or profile.looks.owned[look.id] == true
+-		or LookConfig.isEarned(look, profile.lifetime)
++		or LookConfig.isEarned(look, profile.lifetime, profile.badges)
+ end
+ 
+ -- Whether `id` is a name of LookConfig that is theirs, to be worn in the callsign's place.
+@@ -1027,6 +1060,95 @@
+ 		if profile.told.count > 0 then table.clone(profile.told) else nil
+ end
+ 
++-- ── the day Beta goes out ───────────────────────────────────────────────────
++
++local ALPHA_BADGE = "AlphaSurvivor"
++-- The words `beta` can be. What a later build writes there may be another: anything that is there is a mark.
++local MARK = table.freeze({ New = "New", Empty = "Empty", Had = "Had", Gave = "Gave" })
++
++--[[ Whether whoever this profile belongs to has ever done anything here, by the record as it was stored, of any
++     build there has been, and by its bench and second copy, wherever those came from. The first ones counted no rounds and no kills: what is left of an evening on one of them
++     is money that is not what everybody starts with, or what was bought with it. What a server writes for
++     somebody who only stands there is no sign: the free guns, today's orders with nothing done, whose day it is. ]]
++local function hasPlayed(stored: any, smith: any, copy: any): boolean
++	local function some(value: any): boolean
++		return typeof(value) == "number" and value > 0
++	end
++	local function has(value: any): boolean
++		return typeof(value) == "table" and next(value) ~= nil
++	end
++	if typeof(stored.dollars) == "number" and stored.dollars ~= EconomyConfig.StartingDollars then
++		return true
++	end
++	for _, name in { "xp", "scrip", "passTier", "loginStreak", "loginClaimedDay" } do
++		if some(stored[name]) then
++			return true
++		end
++	end
++	for _, counted in { stored.lifetime, copy.counts, stored.weaponKills, stored.quests, stored.weekly } do
++		for _, value in if typeof(counted) == "table" then counted else {} do
++			if some(value) then
++				return true
++			end
++		end
++	end
++	for _, name in { "redeemed", "passGrants", "codeWeapons" } do
++		if has(stored[name]) then
++			return true
++		end
++	end
++	for _, name in { "looks", "badges", "history", "season", "seasons", "sheets", "arms", "arms7" } do
++		if has(stored[name]) or has(copy[name]) then
++			return true
++		end
++	end
++	if typeof(smith) == "table" and has(smith.owned) then
++		return true
++	end
++	for id in if typeof(smith) == "table" and typeof(smith.guns) == "table" then smith.guns else {} do
++		-- The second copy lies among the guns, and is there for the badge alone as well.
++		if id ~= KEEPSAKES then
++			return true
++		end
++	end
++	local free, freeAbilities = EconomyConfig.defaultOwned(), AbilityConfig.defaultOwned()
++	for name, given in { owned = free, abilities = freeAbilities } do
++		for id, value in if typeof(stored[name]) == "table" then stored[name] else {} do
++			if value == true and not given[id] then
++				return true
++			end
++		end
++	end
++	return stored.tourPaid == true
++end
++
++--[[ `beta` out of the store, from the record or from its second copy, whichever has one. And where there is none
++     and this is a server of Beta reading the profile for a player who has just come in (`arriving`), the one
++     decision there is. `badges` have been read by now, and what is worn has not. ]]
++local function readMark(stored: any, smith: any, copy: any, profile: Profile, arriving: boolean?)
++	for _, from in { stored, copy } do
++		if from.beta ~= nil and profile.beta == nil then
++			profile.beta = from.beta
++		end
++	end
++	if profile.beta ~= nil or not arriving or not BetaConfig.Out then
++		return
++	end
++	-- In the copy only, where that is all an older server has left of it.
++	if typeof(copy.badges) == "table" and copy.badges[ALPHA_BADGE] == true then
++		profile.badges[ALPHA_BADGE] = true
++	end
++	if profile.badges[ALPHA_BADGE] then
++		profile.beta = MARK.Had
++	elseif hasPlayed(stored, smith, copy) then
++		profile.badges[ALPHA_BADGE] = true
++		profile.beta = MARK.Gave
++		profile.survivedAlpha = true
++	else
++		profile.beta = MARK.Empty
++	end
++end
++
+ -- What of the second copy has a name of its own here. Everything else in it is a later build's.
+ local KEPT = table.freeze({
+ 	looks = true,
+@@ -1039,6 +1161,7 @@
+ 	counts = true,
+ 	arms = true,
+ 	arms7 = true,
++	beta = true,
+ })
+ 
+ --[[
+@@ -1059,11 +1182,14 @@
+ 	smith: any,
+ 	fromSpare: boolean,
+ 	profile: Profile,
+-	isOwner: boolean?
++	isOwner: boolean?,
++	arriving: boolean?
+ )
+ 	local copy: any = if typeof(smith) == "table" and typeof(smith.guns) == "table"
+ 		then smith.guns[KEEPSAKES]
+ 		else nil
++	-- For readMark, which believes it out of an old spare as well: a mark is only ever set, and once.
++	local anyCopy: any = if typeof(copy) == "table" then copy else {}
+ 	local itself = false
+ 	for name in KEPT do
+ 		itself = itself or stored[name] ~= nil
+@@ -1107,6 +1233,8 @@
+ 			into[id] = true
+ 		end
+ 	end
++	readMark(stored, smith, anyCopy, profile, arriving)
++	profile.keeps = profile.keeps or profile.beta ~= nil
+ 
+ 	local looks = field("looks")
+ 	for id, value in if typeof(looks.owned) == "table" then looks.owned else {} do
+@@ -1330,10 +1458,15 @@
+      title by derivation, and any card and color; and an owner never keeps a
+      purchase goal.
+ 
+-     `spare` is the second copy of `smith`, for a profile that has lost it. ]]
+-local function migrate(stored: any, isOwner: boolean?, spare: any?): Profile
++     `spare` is the second copy of `smith`, for a profile that has lost it. `arriving` is that this is the
++     profile of somebody who comes in now, out of the store: see THE DAY BETA GOES OUT. ]]
++local function migrate(stored: any, isOwner: boolean?, spare: any?, arriving: boolean?): Profile
+ 	local profile = blankProfile()
+ 	if typeof(stored) ~= "table" then
++		if stored == nil and arriving and BetaConfig.Out then
++			profile.beta = MARK.New
++			profile.keeps = true
++		end
+ 		return profile
+ 	end
+ 
+@@ -1550,7 +1683,7 @@
+ 	-- After the kills by weapon and the Scrip, which it reads and adds to.
+ 	migrateSmith(smith, profile)
+ 	-- After the lifetime record, which says what is earned.
+-	migrateKeepsakes(stored, smith, stored.smith == nil, profile, isOwner)
++	migrateKeepsakes(stored, smith, stored.smith == nil, profile, isOwner, arriving)
+ 
+ 	--[[ A worn reward is kept only if the track still has it AND the tier it
+ 	     sits at has actually been claimed. The second half matters: without it,
+@@ -1638,6 +1771,7 @@
+ 			copy.counts[key] = value
+ 		end
+ 		copy.arms, copy.arms7 = arms, arms7
++		copy.beta = profile.beta
+ 		guns[KEEPSAKES] = copy
+ 	end
+ 	-- And in the record itself under their own names, for the next server that knows them.
+@@ -1700,6 +1834,7 @@
+ 		seasons = seasons,
+ 		sheets = sheets,
+ 		told = told,
++		beta = profile.beta,
+ 		lock = lock,
+ 	}
+ end
+@@ -2218,7 +2353,7 @@
+ 			acquired = nil
+ 			return nil
+ 		end
+-		acquired = migrate(old, GameConfig.isOwner(player), spare);
++		acquired = migrate(old, GameConfig.isOwner(player), spare, true);
+ 		(acquired :: Profile).session = session
+ 		return serialise(acquired :: Profile, { jobId = JOB_ID, session = session, at = os.time() })
+ 	end
+@@ -3442,6 +3577,20 @@
+ 	return if profile and BadgeConfig.Enabled then table.clone(profile.badges) else {}
+ end
+ 
++--[[ Whether somebody who comes in now is there "before Beta", and gets ALPHA SURVIVOR for it. Not once it is out, and
++     not on a server of the days before that is still running when somebody comes over from a new one: a server of
++     Beta has decided about them, for good. ]]
++function ProfileService:isBeforeBeta(player: Player): boolean
++	local profile = profiles[player]
++	return profile ~= nil and not BetaConfig.Out and profile.beta == nil
++end
++
++-- Whether this load has given them ALPHA SURVIVOR, for having been here before there were badges. See the header.
++function ProfileService:hasSurvivedAlpha(player: Player): boolean
++	local profile = profiles[player]
++	return profile ~= nil and profile.survivedAlpha == true
++end
++
+ --[[ Writes a badge down. True only the first time, which is what BadgeService takes for its word to say so and to
+      ask Roblox for theirs. With a profile that could not be read it is theirs for the evening, and the answer is
+      yes as well: isDegraded says which it was. Written with the next save, or at once by a flush. ]]
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/TestSwitches.lua /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/src/server/Round/TestSwitches.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/TestSwitches.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/src/server/Round/TestSwitches.lua	2026-12-29 06:39:48.355754984 +0000
+@@ -1456,6 +1456,18 @@
+ 		report(value, "shown to everybody; nobody has earned one by it")
+ 		return "done"
+ 	end
++	if key == "beta" then
++		local days = tonumber(argument)
++		if argument ~= "off" and not (days and days >= 0 and days <= 99 and days % 1 == 0) then
++			return refuse(value, "it is Beta:<days>, Beta:0 for no day, or Beta:off")
++		end
++		Workspace:SetAttribute(GA.DebugBeta, if argument == "off" then nil else days)
++		report(
++			value,
++			"the strip at the top of the menu, for everybody here; nobody's badge or profile is touched"
++		)
++		return "done"
++	end
+ 	if key == "tour" then
+ 		local which = string.lower(argument or "")
+ 		if which ~= "" and which ~= "paid" then
+@@ -1501,7 +1513,7 @@
+ 		value,
+ 		string.format(
+ 			"not a test switch; the values are Book, Book:<%s>, Special, Special:<%s>, Tank, LastLight, Dark, Restock, LootRoom, God (God:on, "
+-				.. "God:off), Calm (Calm:on, Calm:off), Smith (Smith:on, Smith:off), Season:<watts> (Season:off), Guns:<percent>, TankHealth:<percent>, Hard:<Easy, Medium, Hard, Devil> (Hard:off), Badge:<id>, Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
++				.. "God:off), Calm (Calm:on, Calm:off), Smith (Smith:on, Smith:off), Season:<watts> (Season:off), Guns:<percent>, TankHealth:<percent>, Hard:<Easy, Medium, Hard, Devil> (Hard:off), Badge:<id>, Beta:<days> (Beta:0, Beta:off), Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
+ 				.. "(Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, "
+ 				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, "
+ 				.. "Job:<Signal, Power, Nest>, Boards:<n>, Stage:<n>, Gold, Morning, Voices (Voices:Dana), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off) and Voice:<moment>",
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/shared/Config/LookConfig.lua /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/src/shared/Config/LookConfig.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/shared/Config/LookConfig.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/src/shared/Config/LookConfig.lua	2026-12-29 06:31:17.763693137 +0000
+@@ -10,6 +10,8 @@
+ 	UI/NameCard. More kinds come with later versions (lights, sprays), which is why it says kind everywhere.
+ ]]
+ 
++local BetaConfig = require(script.Parent.BetaConfig)
++
+ local LookConfig = {}
+ 
+ -- Off, nothing can be bought or put on, and everybody has the plain card.
+@@ -25,7 +27,8 @@
+ 	price: number,
+ 	color: Color3?,
+ 	--[[ For one that is earned: a counter of the lifetime record (LeaderboardConfig.blankLifetime) and how far it has to
+-	     be. "Alpha" is everybody who plays before Beta. ]]
++	     be. "Alpha" is everybody who plays before Beta: until that day everybody there is, and after it whoever has
++	     the badge ALPHA SURVIVOR (BetaConfig.Out). ]]
+ 	earn: { stat: string, count: number }?,
+ 	how: string?,
+ 	--[[ It lies under a lamp of THE LONG NIGHT (SeasonConfig) and is had there and nowhere else while that goes on.
+@@ -157,14 +160,18 @@
+ 	return out
+ end
+ 
+---[[ Whether an earned one is had, by the player's lifetime record. It is asked every time and stored nowhere, so
+-     whoever had done it before there was a card for it has it at once. ]]
+-function LookConfig.isEarned(look: Look, lifetime: { [string]: number }): boolean
++--[[ Whether an earned one is had, by the player's lifetime record, and ALPHA by the badges they have. It is asked every
++     time and stored nowhere, so whoever had done it before there was a card for it has it at once. ]]
++function LookConfig.isEarned(
++	look: Look,
++	lifetime: { [string]: number },
++	badges: { [string]: boolean }?
++): boolean
+ 	local earn = look.earn
+ 	if not earn then
+ 		return false
+ 	elseif earn.stat == "Alpha" then
+-		return true
++		return not BetaConfig.Out or (badges ~= nil and badges.AlphaSurvivor == true)
+ 	end
+ 	return (lifetime[earn.stat] or 0) >= earn.count
+ end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/shared/Config/UITheme.lua /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/src/shared/Config/UITheme.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/shared/Config/UITheme.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/src/shared/Config/UITheme.lua	2026-12-29 06:39:47.565629666 +0000
+@@ -2687,6 +2687,12 @@
+ 	Leave = 0.75,
+ })
+ 
++--[[ The paper at the top of the menu about the day Beta goes out (UI/LastCall): the bench's paper and ink, and a rubber
++     stamp in the green of an office. ]]
++UITheme.LastCall = table.freeze({
++	Stamp = Color3.fromRGB(38, 98, 56),
++})
++
+ --[[ The live ledger on the in-round orders card: pending XP, the level it will
+      bank, and the moments (a level, an order, a mark) that light it one at a
+      time. Everything it shows is unbanked until the round ends, so it is drawn
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/shared/Net/Attributes.lua /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/src/shared/Net/Attributes.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/shared/Net/Attributes.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/src/shared/Net/Attributes.lua	2026-12-29 06:39:47.893515588 +0000
+@@ -679,6 +679,8 @@
+ 	     a Last Light on its own clock that records nothing — says why in the
+ 	     Output if it will not, and clears it. See docs/RANDOM_EVENTS.md. ]]
+ 	DebugTest = "FL_DebugTest", -- string, Book | Book:<enchantment> | Special[:<kind>] | Tank | LastLight | Restock | God[:on|off] | Calm[:on|off] | Wall[:fake] | Crying | Nest | EndRound[:win|wipe] | Poses[:<value>] | Models[:<group>|off] | Tour[:paid] | Intro | Voice:<moment> | Dark | Puzzle[:<kind>[:<level>]|:off], or nil
++	-- And what FL_DebugTest "Beta:<days>" leaves for the strip in the menu (UI/LastCall): that many days, 0 for no day.
++	DebugBeta = "FL_DebugBeta", -- number, or nil for what is really so
+ 
+ 	--[[ The pre-round ready gate. `ReadyHold` is true while wave 1 is waiting on
+ 	     the team; the two counts are published rather than left for each client
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/worlds/beta_worlds.luau /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/tests/rig/worlds/beta_worlds.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/worlds/beta_worlds.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/tests/rig/worlds/beta_worlds.luau	2026-12-29 06:34:54.743737531 +0000
+@@ -0,0 +1,601 @@
++--[[
++	beta_worlds — the day Beta goes out (BetaConfig.Out), for a profile of every build there has been.
++
++	Two mistakes are possible and neither can be taken back: a new player who has ALPHA SURVIVOR, and somebody who
++	was here before and has not. So the same people go from server to server here, of builds with and without badges,
++	of the last one before Beta ("new", the switch off) and of Beta ("beta", the switch on), in every order that can
++	happen on that day, with a store that fails in the middle. The top of saving_worlds.luau comes before this
++	(beta_worlds.py), with the store and the servers.
++]]
++
++local ALPHA, CARD = "AlphaSurvivor", "CardAlpha"
++-- Builds that know no badge, and those that give this one to everybody who comes in.
++local OLDER, GIVING = { "z79", "b76", "a75", "c74" }, { "a80", "b80", "c80", "new" }
++local NOBADGES = {}
++for _, build in OLDER do
++	NOBADGES[build] = true
++end
++for _, list in { OLDER, GIVING } do
++	for index = #list, 1, -1 do
++		if not BUILDS[list[index]] then
++			print("  (without " .. list[index] .. ")")
++			table.remove(list, index)
++		end
++	end
++end
++
++local WITHOUT = { "Economy/ProfileService", "Economy/ProgressionService" }
++local WITH =
++	{ "Economy/ProfileService", "Economy/LookService", "Economy/ProgressionService", "Economy/BadgeService" }
++
++-- A store whose answer can get lost although it has written, which Roblox's does as well.
++local answers = { lost = 0 }
++A.define("DataStore", {
++	UpdateAsync = function(self, key, transform)
++		store.asked += 1
++		S.sleep(store.delay)
++		if store.down then
++			error("502: API Services rejected request with error", 0)
++		end
++		local at = self._b.store .. "/" .. key
++		local value = transform(if data[at] then decode(data[at]) else nil)
++		if value == nil then
++			return nil
++		end
++		storable(value, key, {})
++		data[at] = jsonencode(value)
++		if answers.lost > 0 and string.find(key, "player_", 1, true) then
++			answers.lost -= 1
++			error("504: the answer did not come back", 0)
++		end
++		return decode(data[at])
++	end,
++})
++
++local function server(build: string): any
++	return world(build, if NOBADGES[build] then WITHOUT else WITH)
++end
++local function come(w: any, id: number): any
++	local player = w.join(id)
++	check(string.format("the profile of %d loads on %s", id, w.build), ready(w, player, 120))
++	run(1.5)
++	return player
++end
++local function go(w: any, player: any)
++	w.leave(player)
++	run(3)
++end
++-- One visit, and what is done in it.
++local function visit(build: string, id: number, f: ((any, any) -> ())?): any
++	local w = server(build)
++	local player = come(w, id)
++	if f then
++		f(w, player)
++		run(1)
++	end
++	go(w, player)
++	return player
++end
++local function hasBadge(id: number): boolean
++	local record = profileOf(id)
++	return record ~= nil and record.badges ~= nil and record.badges[ALPHA] == true
++end
++local function mark(id: number): any
++	return (profileOf(id) or {}).beta
++end
++local function toldOf(player: any): number
++	local times = 0
++	for _, card in got(player, "BadgeEarned") do
++		times += if table.find(card.ids, ALPHA) then 1 else 0
++	end
++	return times
++end
++-- Everything a player can see of it on a server of Beta: the badge, the card, and what is in the store.
++local function see(id: number, expected: boolean, what: string, said: string?)
++	local w = server("beta")
++	local player = come(w, id)
++	local looks = w.profiles:getLooks(player)
++	check(what .. ": the badge", (w.profiles:getBadges(player)[ALPHA] == true) == expected)
++	check(what .. ": the card", (looks.owned[CARD] == true) == expected)
++	check(what .. ": the card can be put on", w.profiles:wearLook(player, "Card", CARD) == expected)
++	check(what .. ": in the store at once", hasBadge(id) == expected)
++	local record = profileOf(id)
++	check(
++		what .. ": and the mark with it",
++		record.beta ~= nil and (said == nil or record.beta == said),
++		record.beta
++	)
++	check(what .. ": in both copies", record.smith.guns.Keepsakes.beta == record.beta)
++	go(w, player)
++	check(what .. ": and after they have gone", hasBadge(id) == expected and mark(id) == record.beta)
++	local worn = profileOf(id).looks
++	check(what .. ": worn, or not", (worn ~= nil and worn.worn.Card == CARD) == expected)
++	return player
++end
++
++local nextId = 1000
++local function newId(): number
++	nextId += 1
++	return nextId
++end
++
++-- What somebody can have done here once, each as the only thing in their profile.
++local DEEDS: { { name: string, act: (any, any) -> () } } = {
++	{
++		name = "a kill's money",
++		act = function(w, player)
++			w.profiles:addDollars(player, 25)
++		end,
++	},
++	{
++		name = "money spent, none earned",
++		act = function(w, player)
++			w.profiles:trySpend(player, 400)
++		end,
++	},
++	{
++		name = "a gun, and exactly the money one begins with",
++		act = function(w, player)
++			w.profiles:grant(player, "M4A1")
++		end,
++	},
++	{
++		name = "a little XP",
++		act = function(w, player)
++			w.profiles:addXp(player, 1)
++		end,
++	},
++	{
++		name = "one round, lost, without a kill",
++		act = function(w, player)
++			w.profiles:recordLifetime(player, { rounds = 1 })
++		end,
++	},
++	{
++		name = "one kill by gun",
++		act = function(w, player)
++			w.profiles:recordWeapons(player, { M4A1 = 1 })
++		end,
++	},
++	{
++		name = "one day's reward",
++		act = function(w, player)
++			w.profiles:claimLogin(player, 20700)
++		end,
++	},
++	{
++		name = "an ability",
++		act = function(w, player)
++			for _, ability in w.config("AbilityConfig").Definitions do
++				if ability.price > 0 then
++					w.profiles:grantAbility(player, ability.id)
++					return
++				end
++			end
++		end,
++	},
++	{
++		name = "the way round the menu",
++		act = function(w, player)
++			w.profiles:payTour(player)
++			-- And the money for it spent again, to the Dollar.
++			w.profiles:addDollars(player, 2000 - w.profiles:getDollars(player))
++		end,
++	},
++	{
++		name = "Scrip",
++		act = function(w, player)
++			w.profiles:addScrip(player, 3)
++		end,
++	},
++}
++
++-- ── who was here before ─────────────────────────────────────────────────────
++
++scene("weeks on a build without badges, and back only after Beta day", function()
++	for _, build in OLDER do
++		local id = newId()
++		local before = rich(build, id)
++		check(build .. " knows no badge", before.badges == nil and before.beta == nil)
++		-- What the last Alpha makes of the same profile is what Beta has to make of it, but for the mark.
++		local kept, written = table.clone(data), {}
++		for index, new in { "new", "beta" } do
++			data = table.clone(kept)
++			visit(new, id)
++			written[index] = profileOf(id)
++		end
++		data = kept
++		check("the mark", written[2].beta == "Gave" and written[2].smith.guns.Keepsakes.beta == "Gave")
++		written[2].beta, written[2].smith.guns.Keepsakes.beta = nil, nil
++		equal("nothing else of theirs is any different", written[2], written[1])
++		local player = see(id, true, "weeks on " .. build, "Gave")
++		check("they are told, once", toldOf(player) == 1, toldOf(player))
++		player = see(id, true, "and again after " .. build, "Gave")
++		check("not told a second time", toldOf(player) == 0)
++	end
++end)
++
++scene("one single thing done, on every build without badges", function()
++	for _, build in OLDER do
++		for _, deed in DEEDS do
++			local id = newId()
++			visit(build, id, deed.act)
++			see(id, true, deed.name .. " on " .. build, "Gave")
++		end
++	end
++end)
++
++scene("everybody who has been on a build that gives it: written down there, and theirs for good", function()
++	for _, build in GIVING do
++		local id = newId()
++		local player = visit(build, id)
++		check(build .. " gives it at the door", hasBadge(id) and toldOf(player) == 1)
++		check("and writes no mark", mark(id) == nil and profileOf(id).smith.guns.Keepsakes.beta == nil)
++		player = see(id, true, "a minute on " .. build, "Had")
++		check("nothing to tell", toldOf(player) == 0)
++		-- And whoever comes from further back over one of these.
++		for _, older in OLDER do
++			local other = newId()
++			visit(older, other, DEEDS[1].act)
++			visit(build, other)
++			see(other, true, older .. " and " .. build, "Had")
++			local third = newId()
++			visit(build, third)
++			visit(older, third, DEEDS[1].act)
++			see(third, true, build .. " and back to " .. older)
++		end
++	end
++end)
++
++scene("the card ALPHA stays on whoever wears it", function()
++	for _, build in GIVING do
++		local id = newId()
++		visit(build, id, function(w, player)
++			check("put on", w.profiles:wearLook(player, "Card", CARD))
++		end)
++		local w = server("beta")
++		local player = come(w, id)
++		check("still on, from " .. build, player:GetAttribute("FL_WornCard") == CARD)
++		go(w, player)
++		-- With the badge lost on the way, which has not happened yet: they have played, so it is given and stays on.
++		local record = profileOf(id)
++		record.badges, record.beta, record.dollars = nil, nil, 2600
++		record.smith.guns.Keepsakes.badges, record.smith.guns.Keepsakes.beta = nil, nil
++		putProfile(id, record)
++		w = server("beta")
++		player = come(w, id)
++		check("and without the badge in it", player:GetAttribute("FL_WornCard") == CARD and hasBadge(id))
++		go(w, player)
++	end
++end)
++
++-- ── who was not ─────────────────────────────────────────────────────────────
++
++local function play(w: any, player: any)
++	local p = w.profiles
++	p:addDollars(player, 9000)
++	p:addXp(player, 60000)
++	p:addScrip(player, 4000)
++	p:recordLifetime(player, { rounds = 5, kills = 400, victories = 1 })
++	p:recordWeapons(player, { M4A1 = 400 })
++	p:claimLogin(player, 20700)
++	p:grant(player, "M4A1")
++	p:payTour(player)
++end
++
++scene("a new player on Beta: never the badge, whatever they do and however often they come", function()
++	local id = newId()
++	local player = see(id, false, "new", "New")
++	check("told nothing", toldOf(player) == 0)
++	for time = 1, 3 do
++		player = visit("beta", id, play)
++		check("told nothing the " .. time .. ". time", toldOf(player) == 0)
++		see(id, false, "after an evening", "New")
++	end
++	local record = profileOf(id)
++	check("and has everything else", record.xp >= 180000 and record.owned.M4A1 and record.badges.FirstNight)
++end)
++
++scene(
++	"a new player who has seen Beta comes to an older server that still runs, plays there, and comes back",
++	function()
++		for _, build in OLDER do
++			local id = newId()
++			visit("beta", id)
++			visit(build, id, play)
++			see(id, false, "new, then " .. build)
++			visit("beta", id, play)
++			visit(build, id, play)
++			visit(build, id, play)
++			see(id, false, "and again " .. build)
++			equal("the mark is the first one", mark(id), "New")
++		end
++		-- The last build before Beta knows the mark, and does not give it to them either.
++		local id = newId()
++		visit("beta", id, play)
++		local player = visit("new", id, play)
++		check("not on the last Alpha server", not hasBadge(id) and toldOf(player) == 0)
++		check("which carries the mark along", mark(id) == "New")
++		see(id, false, "new, then the last Alpha", "New")
++	end
++)
++
++scene(
++	"Alpha 80a to 80c give it to everybody, somebody who comes over from Beta as well: that is known",
++	function()
++		for _, build in { "a80", "b80", "c80" } do
++			if BUILDS[build] then
++				local id = newId()
++				visit("beta", id)
++				visit(build, id)
++				check(build .. " has given it", hasBadge(id))
++				-- Nothing is ever taken away.
++				local w = server("beta")
++				local player = come(w, id)
++				check("and it stays", w.profiles:getBadges(player)[ALPHA] == true)
++				check("with the first mark", mark(id) == "New", mark(id))
++				go(w, player)
++			end
++		end
++	end
++)
++
++scene("came in once, before Beta, and did nothing at all", function()
++	for _, build in OLDER do
++		local id = newId()
++		visit(build, id)
++		check("there is a profile", profileOf(id) ~= nil)
++		local player = see(id, false, "nothing done on " .. build, "Empty")
++		check("told nothing", toldOf(player) == 0)
++		visit("beta", id, play)
++		see(id, false, "and played on Beta", "Empty")
++	end
++end)
++
++-- ── when something goes wrong ───────────────────────────────────────────────
++
++scene("a profile that cannot be read gets neither, and both at the next load", function()
++	local old, fresh = newId(), newId()
++	visit("z79", old, DEEDS[5].act)
++	local before = data["FL_Profiles_v1/player_" .. old]
++	store.down = true
++	local w = server("beta")
++	local one, two = w.join(old), w.join(fresh)
++	check("they play without", ready(w, one, 200) and ready(w, two, 200))
++	check("that evening is not kept", w.profiles:isDegraded(one) and w.profiles:isDegraded(two))
++	run(2)
++	for _, player in { one, two } do
++		check("no badge", next(w.profiles:getBadges(player)) == nil and toldOf(player) == 0)
++		check("no card", not w.profiles:getLooks(player).owned[CARD])
++	end
++	store.down = false
++	play(w, one)
++	play(w, two)
++	run(40)
++	go(w, one)
++	go(w, two)
++	check("nothing was written", data["FL_Profiles_v1/player_" .. old] == before and profileOf(fresh) == nil)
++	see(old, true, "the next time", "Gave")
++	see(fresh, false, "the next time, somebody new", "New")
++end)
++
++scene("the store is away for a moment as they come in", function()
++	local old, fresh = newId(), newId()
++	visit("b76", old, DEEDS[4].act)
++	store.down = true
++	local w = server("beta")
++	local one, two = w.join(old), w.join(fresh)
++	run(12)
++	store.down = false
++	check("they are read after all", ready(w, one, 60) and ready(w, two, 60))
++	run(2)
++	check("the old one has it", hasBadge(old) and mark(old) == "Gave" and toldOf(one) == 1)
++	check("the new one has not", not hasBadge(fresh) and mark(fresh) == "New" and toldOf(two) == 0)
++	go(w, one)
++	go(w, two)
++end)
++
++scene("the answer to the very first write gets lost, and it is asked again", function()
++	for _, build in { "z79", "c74" } do
++		if BUILDS[build] then
++			local old = newId()
++			visit(build, old, DEEDS[1].act)
++			answers.lost = 2
++			see(old, true, "an old one from " .. build)
++			check("all of them were lost", answers.lost == 0)
++		end
++	end
++	local fresh = newId()
++	answers.lost = 2
++	see(fresh, false, "a new one", "New")
++	visit("beta", fresh, play)
++	see(fresh, false, "a new one, later", "New")
++end)
++
++scene("the server is gone in the moment it has read them", function()
++	local old, fresh = newId(), newId()
++	visit("z79", old, DEEDS[1].act)
++	local w = server("beta")
++	w.join(old)
++	w.join(fresh)
++	-- Until the write that takes the lock is there, and not one step longer: this server never writes again.
++	for _ = 1, 20 * S.hz do
++		if mark(old) and mark(fresh) then
++			break
++		end
++		S.step()
++	end
++	check("one write has both", mark(old) == "Gave" and hasBadge(old))
++	check("and the new one's has the mark", mark(fresh) == "New" and not hasBadge(fresh))
++	local at = { data["FL_Profiles_v1/player_" .. old], data["FL_Profiles_v1/player_" .. fresh] }
++	w.profiles:destroy()
++	run(200)
++	data["FL_Profiles_v1/player_" .. old], data["FL_Profiles_v1/player_" .. fresh] = at[1], at[2]
++	run(1)
++	see(old, true, "back after the crash", "Gave")
++	see(fresh, false, "back after the crash, the new one", "New")
++end)
++
++scene("still on the last Alpha server as they come to a new one", function()
++	local id = newId()
++	visit("z79", id, DEEDS[1].act)
++	local alpha, beta = server("c80"), server("beta")
++	local there = come(alpha, id)
++	local here = beta.join(id)
++	run(8)
++	check("it is waited for", not beta.profiles:isReady(here))
++	alpha.leave(there)
++	check("and then it is theirs", ready(beta, here, 120))
++	run(1)
++	check("with what the other one gave", hasBadge(id) and mark(id) == "Had")
++	go(beta, here)
++end)
++
++scene("a bench that is only in the spare, and a mark that is only there", function()
++	if not BUILDS.c74 then
++		return
++	end
++	local id = newId()
++	visit("beta", id, function(w, player)
++		w.profiles:grantOnBench(player, "Tiger")
++	end)
++	visit("c74", id, play)
++	check("a build without a bench drops it", profileOf(id).smith == nil and mark(id) == nil)
++	see(id, false, "read out of the spare", "New")
++	-- And the badge of somebody who has it.
++	local old = newId()
++	visit("c80", old)
++	visit("c74", old)
++	check("dropped as well", not hasBadge(old))
++	see(old, true, "the badge out of the spare")
++end)
++
++scene("a mark of a later build is a mark, whatever it says", function()
++	for _, word in { "Something", true, 3 } :: { any } do
++		local id = newId()
++		visit("z79", id, DEEDS[1].act)
++		local record = profileOf(id)
++		record.beta = word
++		putProfile(id, record)
++		visit("beta", id)
++		check("nothing is decided again", not hasBadge(id) and mark(id) == word)
++	end
++end)
++
++scene("a trial of the bench or of the street in Studio changes nothing about it", function()
++	core.V.isStudio = true
++	local old, fresh = newId(), newId()
++	visit("z79", old, DEEDS[1].act)
++	local w = server("beta")
++	local one, two = come(w, old), come(w, fresh)
++	for _, player in { one, two } do
++		check("lent", w.profiles:lendBench(player, true, 90000, 9000))
++		run(35)
++		check("and back", w.profiles:lendBench(player, false, 0, 0))
++	end
++	check("as before", w.profiles:getBadges(one)[ALPHA] == true and not w.profiles:getBadges(two)[ALPHA])
++	go(w, one)
++	go(w, two)
++	core.V.isStudio = false
++	check(
++		"in the store",
++		hasBadge(old) and mark(old) == "Gave" and not hasBadge(fresh) and mark(fresh) == "New"
++	)
++end)
++
++-- ── the switch off ──────────────────────────────────────────────────────────
++
++scene("with the switch off everything is written as 80c writes it, to the letter", function()
++	if not BUILDS.c80 then
++		return
++	end
++	local ids = {}
++	for _, build in { "z79", "c74", "c80" } do
++		if BUILDS[build] then
++			local id = newId()
++			rich(build, id)
++			table.insert(ids, id)
++			local poor = newId()
++			visit(build, poor)
++			table.insert(ids, poor)
++		end
++	end
++	-- And one who has never been here.
++	table.insert(ids, newId())
++	local kept = table.clone(data)
++	for _, id in ids do
++		local written = {}
++		for index, build in { "c80", "new" } do
++			data = table.clone(kept)
++			visit(build, id, function(w, player)
++				w.profiles:addScrip(player, 7)
++				w.profiles:wearLook(player, "Card", CARD)
++			end)
++			local spare = spareOf(id)
++			if spare then
++				spare.at = 0
++			end
++			written[index] = { profileOf(id), spare }
++		end
++		equal("the profile of " .. id, written[2][1], written[1][1])
++		equal("and its spare", written[2][2], written[1][2])
++		check("with no mark", written[2][1].beta == nil)
++	end
++end)
++
++-- ── in any order ────────────────────────────────────────────────────────────
++
++scene("sixty people from server to server in any order, with a store that fails now and then", function()
++	math.randomseed(80)
++	local alphas = {}
++	for _, list in { OLDER, GIVING } do
++		for _, build in list do
++			table.insert(alphas, build)
++		end
++	end
++	local right = 0
++	for _ = 1, 60 do
++		local id = newId()
++		-- What has to come of it, kept beside the profiles and by nothing the game does.
++		local seenBeta, played, given, path = false, false, false, {}
++		for _ = 1, math.random(2, 7) do
++			local build = if math.random() < 0.45 then "beta" else alphas[math.random(1, #alphas)]
++			-- For 80a to 80c see above: after Beta they give what they always gave.
++			if seenBeta and (build == "a80" or build == "b80" or build == "c80") then
++				build = "new"
++			end
++			local acts = math.random() < 0.5
++			table.insert(path, build .. (if acts then "+" else ""))
++			answers.lost = if math.random() < 0.2 then math.random(1, 2) else 0
++			if build == "beta" then
++				if not seenBeta then
++					given = given or played
++				end
++				seenBeta = true
++			elseif not NOBADGES[build] and not seenBeta then
++				given = true
++			end
++			visit(build, id, if acts then DEEDS[math.random(1, #DEEDS)].act else nil)
++			played = played or acts
++			answers.lost = 0
++			if build == "beta" then
++				local ok = hasBadge(id) == given and mark(id) ~= nil
++				check(
++					table.concat(path, " "),
++					ok,
++					string.format("%s, %s", tostring(hasBadge(id)), tostring(mark(id)))
++				)
++				right += if ok then 1 else 0
++			end
++		end
++	end
++	check("and that was many times", right > 60, right)
++end)
++
++-- ── the end ─────────────────────────────────────────────────────────────────
++
++for _, warning in E.warnings do
++	print("  warned x" .. warning.count .. ": " .. warning.message)
++end
++print(string.format("%d right, %d wrong, %d errors", passed, failed, #S.errors))
++exit(if failed == 0 and #S.errors == 0 then 0 else 1)
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/worlds/beta_worlds.py /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/tests/rig/worlds/beta_worlds.py
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/worlds/beta_worlds.py	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/beta//tree/tests/rig/worlds/beta_worlds.py	2026-12-29 06:32:58.996847578 +0000
+@@ -0,0 +1,80 @@
++#!/usr/bin/env python3
++"""Runs beta_worlds.luau: the day Beta goes out, for everybody who has ever been here and everybody who has not.
++
++    python3 -I tests/rig/worlds/beta_worlds.py [--rig FOLDER] [name=FOLDER ...]
++
++The store and the servers are saving_worlds' own: everything in that file down to its first scene is put in front of
++this one. The server of Beta is this tree with one word of Config/BetaConfig changed, in a copy that is gone afterwards.
++The older builds are taken out of git, or given as name=FOLDER: z79, b76, a75 and c74 know no badge, and a80, b80 and
++c80 give ALPHA SURVIVOR to everybody. Exit 0 when everything is right, with events that run their handlers at once and
++with ones that defer them.
++"""
++import io
++import pathlib
++import shutil
++import subprocess
++import sys
++import tarfile
++import tempfile
++
++HERE = pathlib.Path(__file__).resolve()
++TREE = HERE.parents[3]
++BUILDS = {
++    "z79": "4ee6729",
++    "b76": "f62474b",
++    "a75": "e9c43e9",
++    "c74": "bfd96b5",
++    "a80": "a743840",
++    "b80": "60fec32",
++    "c80": "6735d64",
++}
++FIRST_SCENE = "-- ── 1. an old profile"
++OFF, ON = "\nBetaConfig.Out = false\n", "\nBetaConfig.Out = true\n"
++
++
++def with_out(into: pathlib.Path, said: str) -> str:
++    """A copy of this tree with the switch as `said`."""
++    shutil.copytree(TREE / "src", into / "src")
++    shutil.copy(TREE / "default.project.json", into)
++    config = into / "src/shared/Config/BetaConfig.lua"
++    text = config.read_text()
++    assert OFF in text or ON in text, "BetaConfig has no line for the switch any more"
++    config.write_text(text.replace(ON, said).replace(OFF, said))
++    return str(into)
++
++
++def main() -> int:
++    args = sys.argv[1:]
++    rig = HERE.parents[1]
++    if "--rig" in args:
++        at = args.index("--rig")
++        rig = pathlib.Path(args[at + 1])
++        del args[at : at + 2]
++    with tempfile.TemporaryDirectory() as folder:
++        root = pathlib.Path(folder)
++        builds = list(args)
++        for name, commit in ({} if builds else BUILDS).items():
++            made = subprocess.run(
++                ["git", "-C", str(TREE), "archive", commit, "src", "default.project.json"],
++                capture_output=True,
++                check=True,
++            )
++            tarfile.open(fileobj=io.BytesIO(made.stdout)).extractall(root / name, filter="data")
++            builds.append(f"{name}={root / name}")
++        builds.append("beta=" + with_out(root / "beta", ON))
++        # And this one with it off, whatever it is set to by the time this is run.
++        before = with_out(root / "before", OFF)
++        head, found, _ = (HERE.parent / "saving_worlds.luau").read_text().partition(FIRST_SCENE)
++        assert found, "saving_worlds has no first scene any more"
++        both = root / "beta_worlds.luau"
++        both.write_text(head + HERE.with_suffix(".luau").read_text())
++        worst = 0
++        for events in ("immediate", "deferred"):
++            print(f"── events {events} ──", flush=True)
++            done = subprocess.run(["luaurun", str(both), str(rig), before, events, *builds])
++            worst = max(worst, abs(done.returncode))
++        return min(worst, 1)
++
++
++if __name__ == "__main__":
++    sys.exit(main())

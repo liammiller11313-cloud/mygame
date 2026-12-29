@@ -1,0 +1,1445 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/scripts/campaign_ladder.py /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/scripts/campaign_ladder.py
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/scripts/campaign_ladder.py	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/scripts/campaign_ladder.py	2026-12-29 06:34:47.915402788 +0000
+@@ -1162,7 +1162,7 @@
+     ),
+     (
+         'if mode == CAMPAIGN then lastLine = {"release"} setObjective(campaignLine("release", nil)) else '
+-        'setObjective(string.format("Gear up — first wave in %d seconds", math.floor(CLASSIC.PrepDuration))) end',
++        'setObjective(string.format("Gear up — first wave in %d seconds", math.floor(prepSeconds()))) end',
+         "_releaseHold's line is no longer `Gear up — first wave in %d seconds` outside Campaign",
+     ),
+     (
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/Effects/Intro/Titles.lua /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/client/Effects/Intro/Titles.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/Effects/Intro/Titles.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/client/Effects/Intro/Titles.lua	2026-12-29 06:39:42.778756581 +0000
+@@ -22,6 +22,9 @@
+ 	SKIP and TURN ON THE TV show the key, the button or the finger of whatever is in the
+ 	player's hands at that moment, and change with it. SKIP is held on a key or a button, which
+ 	fills the line under it, and only touched with a finger. A key let go too soon says HOLD.
++	For somebody in their first round it can be a large one (IntroConfig.FirstRound): in the
++	loud button's amber, at the top on the right, where there are no words of the film's to give
++	way to and none of it is under a thumb that only rests there.
+ 
+ 	── THE TITLE ───────────────────────────────────────────────────────────────
+ 	The main menu's own two words, and they come on as they do there: FADING drops onto its
+@@ -109,6 +112,8 @@
+ local CAP = 42
+ -- A finger's button is no smaller than Roblox's own, whatever a phone scales it to.
+ local TOUCH_TALL, TOUCH_WIDE = 60, 132
++-- The large SKIP: its cap, its word, how tall it is, how wide for a finger, and what is left free round what is on it.
++local BIG = table.freeze({ cap = 52, say = 42, tall = 84, touch = 220, pad = 18 })
+ 
+ -- What stands on the cap for "whatever you like" and for SKIP, by what is in the player's hands.
+ local PRESS_SIGN = {
+@@ -278,9 +283,12 @@
+ 	Widgets.silent(skip)
+ 	Widgets.round(skip, UITheme.Shape.Tile)
+ 	self.skip = skip
+-	self.skipEdge = Widgets.stroke(skip, COLOR.BorderBright, 1)
+-	self.skipCap = KeyCap.new(skip, 34)
+-	self.skipSay = Widgets.label(skip, "Words", FONT.Heading, 24, COLOR.TextPrimary)
++	self.skipEdge = if self.big
++		then Widgets.stroke(skip, COLOR.AccentBright, 2)
++		else Widgets.stroke(skip, COLOR.BorderBright, 1)
++	self.skipCap = KeyCap.new(skip, if self.big then BIG.cap else 34)
++	self.skipSay =
++		Widgets.label(skip, "Words", FONT.Heading, if self.big then BIG.say else 24, COLOR.TextPrimary)
+ 	self.skipSay.Text = WORDS.Skip
+ 	self.skipBar = Widgets.frame(skip, "Held", COLOR.AccentBright, 0)
+ 	self.skipBar.AnchorPoint = Vector2.new(0, 1)
+@@ -298,8 +306,9 @@
+ 	end)
+ end
+ 
+---[[ The rest of it, still under the black. `place` and `mode` are what stands under the title. ]]
+-function Titles:build(place: string, mode: string, onSkip: () -> ())
++--[[ The rest of it, still under the black. `place` and `mode` are what stands under the title, `big` is the large SKIP. ]]
++function Titles:build(place: string, mode: string, onSkip: () -> (), big: boolean?)
++	self.big = big == true
+ 	self.scaled = ScaleLayer.new(self.gui, "Scaled")
+ 	self.scaled.ZIndex = 6
+ 	self:_words()
+@@ -381,6 +390,10 @@
+ 	self.press.Size = UDim2.fromOffset(14 + cap + 12 + words + 20, CAP + 22)
+ 
+ 	local touch = scheme == "Touch"
++	if self.big then
++		self:_dressBig(touch, scheme)
++		return
++	end
+ 	local said = TouchLayout.textWidth(WORDS.Skip, 24, FONT.Heading)
+ 	self.skip.BackgroundColor3 = COLOR.Background
+ 	self.skip.BackgroundTransparency = if touch then 0.35 else 0.55
+@@ -405,6 +418,37 @@
+ 	self.skipBar.Position = UDim2.new(0, 10, 1, -4)
+ end
+ 
++--[[ The large SKIP. A finger touches it and a mouse clicks it; on a key or a button it says from the start that it is
++     held. The film's words have the whole width under it. ]]
++function Titles:_dressBig(touch: boolean, scheme: string)
++	self.skip.BackgroundColor3 = COLOR.AccentDim
++	self.skip.BackgroundTransparency = 0
++	self.skipEdge.Enabled = true
++	self.skipCap.frame.Visible = not touch
++	local words = if touch then WORDS.Skip else WORDS.SkipHeld
++	self.skipSay.Text = words
++	local ink = TouchLayout.textWidth(words, BIG.say, FONT.Heading) + 6
++	if touch then
++		self.skipSay.Position = UDim2.fromScale(0, 0)
++		self.skipSay.Size = UDim2.fromScale(1, 1)
++		self.skipSay.TextXAlignment = Enum.TextXAlignment.Center
++		self.skipWide = math.max(BIG.touch, ink + BIG.pad * 2)
++	else
++		local wide = self.skipCap:show(SKIP_SIGN[scheme] or SKIP_SIGN.Desktop)
++		self.skipCap.frame.Position = UDim2.new(0, BIG.pad, 0.5, 0)
++		self.skipSay.Position = UDim2.fromOffset(BIG.pad + wide + 14, 0)
++		self.skipSay.Size = UDim2.new(0, ink, 1, 0)
++		self.skipSay.TextXAlignment = Enum.TextXAlignment.Left
++		self.skipWide = BIG.pad + wide + 14 + ink + BIG.pad
++	end
++	self.skipTall = BIG.tall
++	self.skip.Size = UDim2.fromOffset(self.skipWide, self.skipTall)
++	self.skip.AnchorPoint = Vector2.new(1, 0)
++	self.skip.Position =
++		UDim2.new(1, -(self.side or MARGIN), 0, if self.foot then math.min(self.foot, 40) else MARGIN)
++	self.skipBar.Position = UDim2.new(0, 10, 1, -6)
++end
++
+ -- ── what is said ────────────────────────────────────────────────────────────
+ 
+ function Titles:_line(line: any)
+@@ -420,7 +464,8 @@
+ 	-- Somebody who hears no voice has to see that the speaker is cut off, and that no word is missing.
+ 	local said = line.text .. (if line.cut then "—" else "")
+ 	--[[ Beside SKIP and never under it, on both sides, because it stands in the middle. ]]
+-	local room = math.min(SAY_ROOM, self.wide - (self.side + self.skipWide + 14) * 2 - PLATE_X * 2)
++	local beside = if self.big then 0 else self.skipWide + 14
++	local room = math.min(SAY_ROOM, self.wide - (self.side + beside) * 2 - PLATE_X * 2)
+ 	local plain = who .. said
+ 	local across = TouchLayout.textWidth(plain, SAY, FONT.Body) + 10
+ 	local rows = if across > room then math.max(TouchLayout.textRows(plain, SAY, FONT.Body, room), 2) else 1
+@@ -512,11 +557,15 @@
+ 	set(
+ 		self.skipSay,
+ 		"Text",
+-		if (held > 0 or self.nudge > 0) and self.scheme ~= "Touch" then "HOLD" else WORDS.Skip
++		if self.big
++			then self.skipSay.Text
++			elseif (held > 0 or self.nudge > 0) and self.scheme ~= "Touch" then "HOLD"
++			else WORDS.Skip
+ 	)
+ 	set(self.skipBar, "Visible", held > 0)
+ 	if held > 0 then
+-		self.skipBar.Size = UDim2.fromOffset(math.floor((self.skipWide - 20) * held), 3)
++		self.skipBar.Size =
++			UDim2.fromOffset(math.floor((self.skipWide - 20) * held), if self.big then 4 else 3)
+ 	end
+ end
+ 
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/Effects/IntroController.lua /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/client/Effects/IntroController.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/Effects/IntroController.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/client/Effects/IntroController.lua	2026-12-29 06:35:45.863740569 +0000
+@@ -230,12 +230,21 @@
+ 	return nil
+ end
+ 
+--- "Round", "Test", "Voices" (or "Voices:Dana"), or nil: whether this player is to see it, and why.
++-- "Round", "Test" (or "Test:BigSkip"), "Voices" (or "Voices:Dana"), or nil: whether this player is to see it, and why.
+ local function word(): string?
+ 	local said = player:GetAttribute(PA.Intro)
+ 	return if typeof(said) == "string" and said ~= "" then said else nil
+ end
+ 
++-- Whether this player has never finished a round, and that is known (as UI/PlayNow asks it, and the server's Round/FirstRound).
++local function isNew(): boolean
++	local progress = Registry.find("ProgressionController")
++	return progress ~= nil
++		and progress:isReady()
++		and not progress:isDegraded()
++		and progress:getLifetime().rounds == 0
++end
++
+ local function running(): boolean
+ 	local round = Attributes.get(Workspace, GA.RoundState, ROUND.Lobby)
+ 	return round == ROUND.Starting or round == ROUND.InProgress
+@@ -528,7 +537,11 @@
+ 	local list = {}
+ 	for _, other in Players:GetPlayers() do
+ 		local there = Attributes.get(other, PA.State, "Spectating") ~= Enums.SurvivorState.Spectating
+-		if other == player or run.said == "Test" or (there and other:GetAttribute(PA.LeftMatch) ~= true) then
++		if
++			other == player
++			or string.sub(run.said, 1, 4) == "Test"
++			or (there and other:GetAttribute(PA.LeftMatch) ~= true)
++		then
+ 			table.insert(list, other)
+ 		end
+ 	end
+@@ -560,7 +573,7 @@
+ 		if film == run then
+ 			out(run, "skipped")
+ 		end
+-	end)
++	end, run.big)
+ 	-- First what takes longest to come: the voices are made somewhere else.
+ 	guarded("voices", function()
+ 		run.voice = require(PARTS.Voice).prepare(run.lines)
+@@ -968,6 +981,8 @@
+ 		lines = {},
+ 		cursor = {},
+ 		phone = scheme() == "Touch",
++		-- SKIP large, for somebody in their first round (IntroConfig.FirstRound).
++		big = why == "Test:BigSkip" or (why == "Round" and IntroConfig.FirstRound == "BigSkip" and isNew()),
+ 		-- What CutsceneController's hideScreens reads.
+ 		screen = { gui = titles.gui },
+ 		trove = Trove.new(),
+@@ -1156,6 +1171,10 @@
+ 	if word() == "Round" then
+ 		return answered ~= turn()
+ 	end
++	-- Their first round goes without one. (Where a team brings it back, the film asks for the meshes by itself.)
++	if IntroConfig.FirstRound == "Later" and isNew() then
++		return false
++	end
+ 	return coming and not had and not running() and callController("SettingsController", "isKept") ~= false
+ end
+ 
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/SplashController.lua /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/client/UI/SplashController.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/SplashController.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/client/UI/SplashController.lua	2026-12-29 06:36:56.495810201 +0000
+@@ -67,6 +67,7 @@
+ local GameModeConfig = require(Shared.Config.GameModeConfig)
+ local LessonConfig = require(Shared.Config.LessonConfig)
+ local Registry = require(Shared.Util.Registry)
++local Remotes = require(Shared.Net.Remotes)
+ local TipConfig = require(Shared.Config.TipConfig)
+ local Trove = require(Shared.Util.Trove)
+ local UITheme = require(Shared.Config.UITheme)
+@@ -274,6 +275,10 @@
+ 		end
+ 	end
+ 
++	if not inRound() then
++		Remotes.Event.MenuSeen:FireServer()
++	end
++
+ 	if card then
+ 		card:out(FADE_OUT * 0.7)
+ 	elseif foot then
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Economy/RoundBook.lua /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/server/Economy/RoundBook.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Economy/RoundBook.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/server/Economy/RoundBook.lua	2026-12-29 06:36:56.494392036 +0000
+@@ -37,6 +37,7 @@
+ local ProgressionConfig = require(Shared.Config.ProgressionConfig)
+ local Registry = require(Shared.Util.Registry)
+ local Remotes = require(Shared.Net.Remotes)
++local Signal = require(Shared.Util.Signal)
+ local Trove = require(Shared.Util.Trove)
+ 
+ local MODES = GameModeConfig.Modes
+@@ -44,6 +45,10 @@
+ 
+ local RoundBook = {}
+ 
++--[[ (player, row, left, again): a round is over for somebody and `row` is what is written of it. `left` when they went
++     in the middle of it, `again` when it had been written before, as they dropped out, and they came back. ]]
++RoundBook.written = Signal.new()
++
+ local serviceTrove = Trove.new()
+ 
+ -- How often it is looked who is in the round, in seconds.
+@@ -156,7 +161,7 @@
+ 
+ --[[ Closes somebody's page, and puts the round into their history. Nothing in here may wait: the profile of
+      whoever is leaving is gone when this returns. ]]
+-local function settle(player: Player, page: Page, won: boolean)
++local function settle(player: Player, page: Page, won: boolean, left: boolean)
+ 	page.open = false
+ 	if not begun and page.halves == 0 then
+ 		return
+@@ -171,6 +176,7 @@
+ 		revives = page.revives + statOf(page.row, "revives"),
+ 		when = os.time(),
+ 	}
++	RoundBook.written:fire(player, row, left, page.written ~= nil)
+ 	local profiles = Registry.find("ProfileService")
+ 	if not profiles then
+ 		return
+@@ -195,7 +201,7 @@
+ 	end
+ 	-- Not when it is only the old Player of somebody who is back already.
+ 	if not twinOf(player) then
+-		settle(player, page, false)
++		settle(player, page, false, true)
+ 	end
+ end
+ 
+@@ -218,7 +224,7 @@
+ 		begun = false
+ 		for _, page in pages do
+ 			if page.open and page.halves > 0 and page.player.Parent then
+-				settle(page.player, page, false)
++				settle(page.player, page, false, true)
+ 			end
+ 		end
+ 	end
+@@ -273,7 +279,7 @@
+ 	for _, player in Players:GetPlayers() do
+ 		local page = pages[player.UserId]
+ 		if page and page.open and page.player == player then
+-			settle(player, page, wonFor(player, victory))
++			settle(player, page, wonFor(player, victory), false)
+ 		end
+ 	end
+ 	halfway = false
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Economy/StairsService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/server/Economy/StairsService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Economy/StairsService.lua	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/server/Economy/StairsService.lua	2026-12-29 06:36:56.492532297 +0000
+@@ -0,0 +1,340 @@
++--!nonstrict
++--[[
++	StairsService: counts the first steps of somebody new, from coming in to the end of their second round, and tells
++	Roblox (AnalyticsService's onboarding funnel). The steps are in Config/StairsConfig, with where to look at them.
++
++	── WHO IS COUNTED ──────────────────────────────────────────────────────────
++	Somebody whose profile was really read and has no finished round in it. An old player is never put on the first step,
++	and neither is anybody whose profile could not be read: that one is empty for everybody. Whoever finished their first
++	round on another day has the two steps after it still to go (StairsConfig.Since).
++
++	── WHAT IS SENT ────────────────────────────────────────────────────────────
++	A step, once, when it is true, and only upwards. Roblox takes a step that was left out for done as soon as a later one
++	is sent. So somebody a friend takes along counts as having pressed PLAY, and whoever lost their first round without a
++	kill as having had one. There is no way to say it otherwise, and it is better than keeping the later step back.
++	Whoever comes back without having got through starts again at the first, and Roblox takes no notice of what it has.
++
++	And for everybody, new or not, one event at the end of each of their rounds: the wave it got to, with the mode, the
++	map and how hard it was. RoundBook says when, with the row it writes into their history, so this can say nothing else
++	than their RECORDS do. Whoever leaves in the middle has theirs then.
++
++	Where they are on the stairs is kept while they are on this server and not longer. No name and no UserId goes
++	anywhere: Roblox is given the Player, as it wants it, and shows the owner sums.
++
++	── A CLIENT CAN SAY ────────────────────────────────────────────────────────
++	that the loading screen is gone (MenuSeen), and what everybody can send anyway (RequestMode). With both somebody can
++	be two steps further than they are, in the owner's graph, and that is all there is to get.
++
++	In Studio nothing is sent; what would have been stands in the Output. FL_DebugTest "Stairs" says where everybody is.
++]]
++
++local AnalyticsService = game:GetService("AnalyticsService")
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local GameModeConfig = require(Shared.Config.GameModeConfig)
++local Registry = require(Shared.Util.Registry)
++local Remotes = require(Shared.Net.Remotes)
++local StairsConfig = require(Shared.Config.StairsConfig)
++local Trove = require(Shared.Util.Trove)
++
++local PA = Attributes.Player
++local MODES = GameModeConfig.Modes
++local STEPS = StairsConfig.Steps
++
++-- By number, because a later step is a larger one.
++local CAME, MENU, PLAY, ROUND, WAVE, KILL, OVER, AGAIN, SECOND = 1, 2, 3, 4, 5, 6, 7, 8, 9
++
++-- How often it is looked how far they are in a round, in seconds.
++local LOOK_EVERY = 1
++
++local StairsService = {}
++
++local serviceTrove = Trove.new()
++
++type Climber = {
++	-- The last step that was sent.
++	at: number,
++	-- How many of the steps before it were true on another day already.
++	from: number,
++}
++
++-- Everybody who is on the stairs now, and what was heard of the others while their profile was on its way.
++local climbers: { [Player]: Climber } = {}
++local early: { [Player]: { [number]: boolean } } = {}
++-- Why somebody is not counted, for the test switch.
++local others: { [Player]: string } = {}
++-- Test switch: everybody is new.
++local everybody = false
++
++local inStudio = RunService:IsStudio()
++
++-- ── what goes to Roblox ─────────────────────────────────────────────────────
++
++local function send(player: Player, step: number)
++	if inStudio then
++		print(string.format("[Stairs] %s: %d %s", player.Name, step, STEPS[step]))
++		return
++	end
++	pcall(function()
++		AnalyticsService:LogOnboardingFunnelStepEvent(player, step, STEPS[step])
++	end)
++end
++
++local function climb(player: Player, step: number)
++	local climber = climbers[player]
++	if climber and step > climber.at then
++		climber.at = step
++		send(player, step)
++	end
++end
++
++--[[ `row` is what RoundBook writes into their history. ]]
++local function sendRound(player: Player, row: any)
++	local hard = if typeof(row.difficulty) == "string" then row.difficulty else "None"
++	if inStudio then
++		print(
++			string.format(
++				"[Stairs] %s: %s %d (%s, %s, %s)",
++				player.Name,
++				StairsConfig.RoundEvent,
++				row.wave,
++				row.mode,
++				row.map,
++				hard
++			)
++		)
++		return
++	end
++	pcall(function()
++		local fields = Enum.AnalyticsCustomFieldKeys
++		AnalyticsService:LogCustomEvent(player, StairsConfig.RoundEvent, row.wave, {
++			[fields.CustomField01.Name] = row.mode,
++			[fields.CustomField02.Name] = row.map,
++			[fields.CustomField03.Name] = hard,
++		})
++	end)
++end
++
++-- ── who is on them ──────────────────────────────────────────────────────────
++
++--[[ The step somebody has behind them as their profile comes in, or nil and why they are not counted. EVERY MAN FOR
++     THEMSELVES has a count of its own in the book, and is a round like any other here. ]]
++local function startOf(profiles: any, player: Player): (number?, string?)
++	if everybody then
++		return 0, nil
++	elseif profiles:isDegraded(player) then
++		return nil, "their profile could not be read"
++	end
++	local life = profiles:getLifetime(player)
++	local rounds = (tonumber(life.rounds) or 0) + (tonumber(life.rivalRounds) or 0)
++	if rounds == 0 then
++		return 0, nil
++	end
++	if rounds == 1 then
++		for _, row in profiles:getHistory(player) do
++			if (tonumber(row.when) or 0) >= StairsConfig.Since then
++				return OVER, nil
++			end
++		end
++	end
++	return nil, string.format("%d finished round%s before they came", rounds, if rounds == 1 then "" else "s")
++end
++
++local function begin(player: Player)
++	local profiles = Registry.find("ProfileService")
++	if climbers[player] or not player.Parent or not profiles or not profiles:isReady(player) then
++		return
++	end
++	local from, why = startOf(profiles, player)
++	local heard = early[player]
++	early[player] = nil
++	if not from then
++		others[player] = why :: string
++		return
++	end
++	others[player] = nil
++	climbers[player] = { at = from, from = from }
++	climb(player, CAME)
++	if from >= OVER then
++		if heard and heard[PLAY] then
++			climb(player, AGAIN)
++		end
++		return
++	end
++	for _, step in { MENU, PLAY } do
++		if heard and heard[step] then
++			climb(player, step)
++		end
++	end
++end
++
++-- ── what they do ────────────────────────────────────────────────────────────
++
++local function onMenu(player: Player)
++	if climbers[player] then
++		climb(player, MENU)
++	elseif not others[player] and player.Parent == Players then
++		early[player] = early[player] or {}
++		early[player][MENU] = true
++	end
++end
++
++local function onPlay(player: Player)
++	local climber = climbers[player]
++	if climber then
++		climb(player, if climber.at >= OVER then AGAIN else PLAY)
++	elseif not others[player] and player.Parent == Players then
++		early[player] = early[player] or {}
++		early[player][PLAY] = true
++	end
++end
++
++--[[ How far they are in the round that is on. A body at some point and no LEAVE MATCH since, or a side in a Versus
++     match, half of which has no body of its own (as RoundBook has it). ]]
++local function look(player: Player, round: any, stats: any, versus: any)
++	if player:GetAttribute(PA.LeftMatch) == true then
++		return
++	end
++	if stats:since(player) == nil and not (versus and versus:getSide(player) ~= nil) then
++		return
++	end
++	climb(player, ROUND)
++	if round:getWaveIndex() < 1 then
++		return
++	end
++	climb(player, WAVE)
++	if (tonumber(player:GetAttribute(PA.RoundKills)) or 0) > 0 then
++		climb(player, KILL)
++	end
++end
++
++local function lookAround()
++	if next(climbers) == nil then
++		return
++	end
++	local round, stats = Registry.find("RoundService"), Registry.find("StatsService")
++	if not round or not stats or not round:isRunning() or round:isSettingUp() then
++		return
++	end
++	local versus = if round:getMode() == MODES.Versus then Registry.find("VersusService") else nil
++	for player, climber in climbers do
++		if climber.at < KILL then
++			look(player, round, stats, versus)
++		end
++	end
++end
++
++--[[ A round is over for somebody: `row` is what is written of it, and `left` that they went in the middle of it. `again`
++     when it had been written before, as they dropped out, and they came back. ]]
++local function onWritten(player: Player, row: any, left: boolean, again: boolean)
++	if not again then
++		sendRound(player, row)
++	end
++	local climber = climbers[player]
++	if not climber then
++		return
++	end
++	-- What happened in the last second of it, which nobody has looked at.
++	if climber.at < OVER then
++		climb(player, ROUND)
++		climb(player, WAVE)
++		if row.kills > 0 then
++			climb(player, KILL)
++		end
++	end
++	if not left then
++		climb(player, if climber.at >= OVER then SECOND else OVER)
++	end
++end
++
++-- ── the test switch ─────────────────────────────────────────────────────────
++
++--[[ FL_DebugTest "Stairs", and "Stairs:new", which puts everybody who is here on the first step and whoever comes. ]]
++function StairsService:test(_key: string, argument: string?): (string, string)
++	local how = string.lower(argument or "")
++	if how ~= "" and how ~= "new" then
++		return "refused", "it is Stairs, or Stairs:new"
++	end
++	if not StairsConfig.Enabled then
++		return "refused", "StairsConfig.Enabled is false"
++	end
++	if how == "new" then
++		everybody = true
++		for _, player in Players:GetPlayers() do
++			climbers[player] = nil
++			begin(player)
++			onMenu(player)
++		end
++	end
++	local lines = {}
++	for _, player in Players:GetPlayers() do
++		local climber = climbers[player]
++		local where = if climber
++			then string.format("%d of %d, %s", climber.at, #STEPS, string.upper(STEPS[climber.at]))
++			else "not counted, " .. (others[player] or "their profile is not here yet")
++		table.insert(lines, string.format("%s: %s", player.Name, where))
++	end
++	return "done", if #lines > 0 then table.concat(lines, "; ") else "nobody is here"
++end
++
++-- ── lifecycle ───────────────────────────────────────────────────────────────
++
++function StairsService:init() end
++
++function StairsService:start()
++	if not StairsConfig.Enabled then
++		return
++	end
++	local profiles = Registry.find("ProfileService")
++	local book = Registry.find("RoundBook")
++	if not profiles or not book then
++		warn("[StairsService] no ProfileService or no RoundBook; nobody's first steps are counted")
++		return
++	end
++	serviceTrove:add(profiles.loaded:connect(begin))
++	for _, player in Players:GetPlayers() do
++		begin(player)
++	end
++	serviceTrove:add(book.written:connect(onWritten))
++
++	serviceTrove:connect(Remotes.Event.MenuSeen.OnServerEvent, onMenu)
++	serviceTrove:connect(Remotes.Event.RequestMode.OnServerEvent, function(player: Player, mode: any)
++		if typeof(mode) == "string" and MODES[mode] then
++			onPlay(player)
++		end
++	end)
++	serviceTrove:connect(Remotes.Event.QuickMatch.OnServerEvent, function(player: Player, on: any)
++		if on == true then
++			onPlay(player)
++		end
++	end)
++	serviceTrove:connect(Remotes.Event.PartyLaunch.OnServerEvent, onPlay)
++
++	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
++		-- After RoundBook has said how their round went, which it does as their profile is let go of.
++		task.defer(function()
++			climbers[player], early[player], others[player] = nil, nil, nil
++		end)
++	end)
++
++	local since = 0
++	serviceTrove:connect(RunService.Heartbeat, function(dt: number)
++		since += dt
++		if since >= LOOK_EVERY then
++			since = 0
++			lookAround()
++		end
++	end)
++end
++
++function StairsService:destroy()
++	serviceTrove:destroy()
++end
++
++Registry.register("StairsService", StairsService)
++
++return StairsService
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/Campaign/Intro.lua /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/server/Round/Campaign/Intro.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/Campaign/Intro.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/server/Round/Campaign/Intro.lua	2026-12-29 06:35:07.519455719 +0000
+@@ -10,6 +10,7 @@
+ 	before the round says it is starting, so a screen knows in the frame its menu goes. By
+ 	UserId, so that dropping out and coming back does not show it twice. Somebody who comes
+ 	in later than that has missed it, and has it with their next Campaign round.
++	Somebody in their very first round has it or not by IntroConfig.FirstRound.
+ 
+ 	── HOW LONG THE GATE WAITS ─────────────────────────────────────────────────
+ 	The round stands at its READY gate meanwhile, as it would without a film. The gate has a
+@@ -42,6 +43,8 @@
+ local Remotes = require(Shared.Net.Remotes)
+ local RigUtil = require(Shared.Util.RigUtil)
+ 
++local FirstRound = require(script.Parent.Parent.FirstRound)
++
+ local GA = Attributes.Game
+ local PA = Attributes.Player
+ 
+@@ -145,6 +148,20 @@
+ 
+ -- ── the gate ────────────────────────────────────────────────────────────────
+ 
++--[[ Whether this round has no film because the only ones who have it still to see are in their first round, and
++     IntroConfig.FirstRound gives it to them later. They are not written down as having seen it. ]]
++local function goesWithout(roster: { Player }): boolean
++	if IntroConfig.FirstRound ~= "Later" then
++		return false
++	end
++	for _, player in roster do
++		if not seen[player.UserId] and not FirstRound.isNew(player) then
++			return false
++		end
++	end
++	return true
++end
++
+ --[[ The prep of a Campaign round is opening for `roster`. Returns by how many seconds the
+      gate's cap is to be longer: none when nobody here has it still to see. ]]
+ function Intro.begin(roster: { Player }): number
+@@ -157,6 +174,9 @@
+ 		return 0
+ 	end
+ 	Intro.prepare()
++	if goesWithout(roster) then
++		return 0
++	end
+ 	for _, player in roster do
+ 		if player.Parent == Players and not seen[player.UserId] and not watching[player] then
+ 			seen[player.UserId] = true
+@@ -271,13 +291,17 @@
+ 		)
+ end
+ 
+--- FL_DebugTest "Intro": the film.
+-function Intro.show(): (string, string)
++-- FL_DebugTest "Intro": the film. And "Intro:BigSkip": as somebody in their first round has it with that word.
++function Intro.show(how: string?): (string, string)
++	local big = how ~= nil and string.lower(how) == "bigskip"
++	if how and how ~= "" and not big then
++		return "refused", "it is Intro, or Intro:BigSkip"
++	end
+ 	-- (The bodies first: they have to be on every screen by the time it is built.)
+ 	if IntroConfig.Enabled and left == 0 and #Players:GetPlayers() > 0 then
+ 		Intro.prepare()
+ 	end
+-	local names, why = tell("Test")
++	local names, why = tell(if big then "Test:BigSkip" else "Test")
+ 	if not names then
+ 		return "refused", why :: string
+ 	end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/FirstRound.lua /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/server/Round/FirstRound.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/FirstRound.lua	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/server/Round/FirstRound.lua	2026-12-29 06:34:47.883970565 +0000
+@@ -0,0 +1,52 @@
++--!nonstrict
++--[[
++	FirstRound: who has never finished a round yet, and whether the round that is on is one player's first and
++	nobody else's.
++
++	Two things ask. The film before a Campaign round, which a first round can go without (Round/Campaign/Intro,
++	IntroConfig.FirstRound); and the round's own clock, which waits for somebody new and alone no longer than they
++	need (GameModeConfig.FirstRound, RoundService).
++
++	By the finished rounds in their profile, and only where that is known for certain: a profile that is late, or
++	that could not be read, is anybody's, and an old player is never treated as a new one by mistake. UI/PlayNow goes
++	by the same number on their own screen.
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local GameModeConfig = require(Shared.Config.GameModeConfig)
++local Registry = require(Shared.Util.Registry)
++
++local FIRST = GameModeConfig.FirstRound
++local MODES = GameModeConfig.Modes
++
++local FirstRound = {}
++
++-- Whether this player has never finished a round, and that is known.
++function FirstRound.isNew(player: Player): boolean
++	local profiles = Registry.find("ProfileService")
++	return profiles ~= nil
++		and profiles:isReady(player)
++		and not profiles:isDegraded(player)
++		and profiles:getLifetime(player).rounds == 0
++end
++
++--[[ Whether this round is a first one that nobody else is in, so that its clock can be the short one. Asked again at
++	 every step of the wait, because a friend may come: from then on everything is a team's. ]]
++function FirstRound.isAlone(mode: string): boolean
++	if not FIRST.Enabled or (mode ~= MODES.Classic and mode ~= MODES.Campaign) then
++		return false
++	end
++	local survivors = Registry.find("SurvivorService")
++	if not survivors then
++		return false
++	end
++	local ok, alone = pcall(function()
++		local inIt = survivors:getAliveSurvivors()
++		return #inIt == 1 and FirstRound.isNew(inIt[1])
++	end)
++	return ok and alone
++end
++
++return FirstRound
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/RoundService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/server/Round/RoundService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/RoundService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/server/Round/RoundService.lua	2026-12-29 06:34:47.914693119 +0000
+@@ -68,6 +68,8 @@
+ local Ladder = require(script.Parent.Campaign.Ladder)
+ -- And who the ready gate waits for because the film before it is still on their screen.
+ local Intro = require(script.Parent.Campaign.Intro)
++-- And whether this one is somebody's first, with nobody else in it.
++local FirstRound = require(script.Parent.FirstRound)
+ 
+ local CLASSIC = GameModeConfig.Classic
+ --[[ The third mode. Every Campaign line in this file sits behind
+@@ -953,6 +955,31 @@
+ 	return needed == 0 or ready >= needed
+ end
+ 
++--[[ Somebody's first round, alone: the gate, the prep and the first wave's quiet are the short ones of
++     GameModeConfig.FirstRound. Settled as the prep opens, and over for good as soon as they are not alone. ]]
++local short = false
++
++-- How long the gate waits, and how long the prep behind it is.
++local function readyCap(): number
++	return if short then GameModeConfig.FirstRound.ReadyCap else CLASSIC.ReadyCap
++end
++
++local function prepSeconds(): number
++	return if short then GameModeConfig.FirstRound.Prep else CLASSIC.PrepDuration
++end
++
++-- Whether it still is. Somebody who comes while the gate is up has a team's time to choose in, and so has whoever was here.
++local function stillShort(): boolean
++	if short and not FirstRound.isAlone(mode) then
++		short = false
++		if holdUntil > 0 then
++			holdUntil += CLASSIC.ReadyCap - GameModeConfig.FirstRound.ReadyCap
++			setGameAttribute(Attributes.Game.WaveEndsAt, holdUntil)
++		end
++	end
++	return short
++end
++
+ --[[ The film before a Campaign round (Campaign/Intro): how much longer the gate may wait for whoever has
+      it still to see. It costs the round nothing more than that, so a fault in there is none here. ]]
+ local function introTime(): number
+@@ -983,8 +1010,9 @@
+ 	     round is on anybody's screen; _stepHold takes that off again. ]]
+ 	clearReady()
+ 	local rivals = everyMan()
++	short = FirstRound.isAlone(mode)
+ 	holdSince = serverNow()
+-	holdUntil = holdSince + CLASSIC.ReadyCap + film
++	holdUntil = holdSince + readyCap() + film
+ 	if rivals then
+ 		-- Nobody waits for anybody there: fifteen seconds, and it begins.
+ 		holdSince, holdUntil = 0, 0
+@@ -1095,7 +1123,13 @@
+ 		local director = Registry.find("DirectorService")
+ 		if director and typeof(director.beginShape) == "function" then
+ 			local longer = if mode == CAMPAIGN then CampaignConfig.Ladder.Longer else 1
+-			director:beginShape(wave.duration, wave.shape, entry.finale ~= nil, longer)
++			local shape = wave.shape
++			if entry.index == 1 and stillShort() then
++				-- They have had their quiet: a film, a page and the prep.
++				shape = table.clone(shape or {})
++				shape.stalk = GameModeConfig.FirstRound.Quiet
++			end
++			director:beginShape(wave.duration, shape, entry.finale ~= nil, longer)
+ 		end
+ 	end
+ 
+@@ -2501,8 +2535,9 @@
+ 	local now = serverNow()
+ 	--[[ The last of the films is over, or the longest there can be is: the cap is what it always was,
+ 	     and whole, because it is time to choose in and nobody could until now. ]]
+-	if Intro.step(now >= holdUntil - CLASSIC.ReadyCap) then
+-		holdUntil = now + CLASSIC.ReadyCap
++	stillShort()
++	if Intro.step(now >= holdUntil - readyCap()) then
++		holdUntil = now + readyCap()
+ 		setGameAttribute(Attributes.Game.WaveEndsAt, holdUntil)
+ 	end
+ 	if readySatisfied() or now >= holdUntil then
+@@ -2542,6 +2577,13 @@
+ 	if not entry then
+ 		return
+ 	end
++	if stillShort() then
++		-- The whole clock is moved, as skipTo does it, so that everything counted from the start stays together.
++		local shift = math.max(CLASSIC.PrepDuration - prepSeconds(), 0)
++		startedAt -= shift
++		roundEndsAt -= shift
++		setGameAttribute(Attributes.Game.RoundEndsAt, roundEndsAt)
++	end
+ 	phaseEndsAt = startedAt + entry.endsAt
+ 	setGameAttribute(Attributes.Game.WaveEndsAt, phaseEndsAt)
+ 	if mode == CAMPAIGN then
+@@ -2549,7 +2591,7 @@
+ 		lastLine = { "release" }
+ 		setObjective(campaignLine("release", nil))
+ 	else
+-		setObjective(string.format("Gear up — first wave in %d seconds", math.floor(CLASSIC.PrepDuration)))
++		setObjective(string.format("Gear up — first wave in %d seconds", math.floor(prepSeconds())))
+ 	end
+ 	say("", "Move out.", SAY_ANNOUNCE)
+ end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/TestSwitches.lua /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/server/Round/TestSwitches.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/TestSwitches.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/server/Round/TestSwitches.lua	2026-12-29 06:35:30.877765055 +0000
+@@ -96,7 +96,12 @@
+ 	                Neither writes a mark, and neither pays anything
+ 	  Intro         the film a Campaign round opens with, now, on every screen in
+ 	                the server, in any mode and in the lobby too
+-	                (Round/Campaign/Intro). Nothing waits for it
++	                (Round/Campaign/Intro). Nothing waits for it. Intro:BigSkip
++	                with the large SKIP a first round can have (IntroConfig.FirstRound)
++	  Stairs        where everybody stands on the first steps that are counted for
++	                Roblox (Economy/StairsService), and why somebody is not on them.
++	                Stairs:new counts everybody here as new from now on, in the
++	                Output, to see the steps come
+ 	  Voices        the voices the TV in that film could have, one after another,
+ 	                with their numbers on the screen (the client's
+ 	                Effects/Intro/VoiceTryout); Voices:Newsreader, Voices:Dana
+@@ -190,6 +195,7 @@
+ 	stage = "StageService",
+ 	gold = "FindService",
+ 	morning = "AtmosphereService",
++	stairs = "StairsService", -- (Not Classic's, and it answers the same way.)
+ }) :: { [string]: string }
+ 
+ local TestSwitches = {}
+@@ -1466,8 +1472,8 @@
+ 		return "done"
+ 	end
+ 	-- The film before a Campaign round, which the clients play and Round/Campaign/Intro asks them for.
+-	if not tail and key == "intro" then
+-		local status, text = require(script.Parent.Campaign.Intro).show()
++	if key == "intro" then
++		local status, text = require(script.Parent.Campaign.Intro).show(argument)
+ 		if status == "refused" then
+ 			return refuse(value, text)
+ 		end
+@@ -1503,7 +1509,7 @@
+ 			"not a test switch; the values are Book, Book:<%s>, Special, Special:<%s>, Tank, LastLight, Dark, Restock, LootRoom, God (God:on, "
+ 				.. "God:off), Calm (Calm:on, Calm:off), Smith (Smith:on, Smith:off), Season:<watts> (Season:off), Guns:<percent>, TankHealth:<percent>, Hard:<Easy, Medium, Hard, Devil> (Hard:off), Badge:<id>, Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
+ 				.. "(Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, "
+-				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, "
++				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro (Intro:BigSkip), Stairs (Stairs:new), "
+ 				.. "Job:<Signal, Power, Nest>, Boards:<n>, Stage:<n>, Gold, Morning, Voices (Voices:Dana), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off) and Voice:<moment>",
+ 			enchantNames(),
+ 			listed(specialKinds())
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/init.server.lua /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/server/init.server.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/init.server.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/server/init.server.lua	2026-12-29 06:36:56.494914359 +0000
+@@ -301,6 +301,8 @@
+ 	     who has won it takes, for the reason EconomyService gives above. It writes before anything yields, so the
+ 	     flushes of the services above it carry the row. ]]
+ 	"Economy/RoundBook",
++	-- The first steps of somebody new, for Roblox's own page. It hears of a round's end from the book above.
++	"Economy/StairsService",
+ 	--[[ Name cards, name colors and the badges on them: what is bought, what is worn, and the three attributes
+ 	     everybody else's screen reads. After ProfileService, whose loaded and changed it listens to. ]]
+ 	"Economy/LookService",
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/shared/Config/GameModeConfig.lua /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/shared/Config/GameModeConfig.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/shared/Config/GameModeConfig.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/shared/Config/GameModeConfig.lua	2026-12-29 06:34:47.906829756 +0000
+@@ -1073,6 +1073,28 @@
+ 
+ --[[ Matchmaking. One place, one round per server. See MatchmakingService. ]]
+ --[[
++	Somebody's very first round, when nobody else is in it (server/Round/FirstRound). They have watched a film a minute
++	long and want to play, and what the round waits for after it is there for a team: time to agree on what to buy,
++	time to find each other. Measured from PLAY NOW to a zombie within 40 studs (scenes/stairs_timeline), by somebody
++	who presses nothing else, it was 165 seconds, and 63 of those are the film.
++
++	All three only ever take time off, and only while they are alone. The moment a second one is in the round it is a
++	team's, with a team's numbers. Off, everybody has the same.
++]]
++GameModeConfig.FirstRound = table.freeze({
++	Enabled = true,
++	--[[ How long the round waits for their READY, in place of Classic.ReadyCap (45). What stands on the screen then is
++	     TONIGHT'S JOB, three pictures with ten words under them. READY ends it at once, as ever. ]]
++	ReadyCap = 25,
++	--[[ And from there to wave 1, in place of Classic.PrepDuration (15). There is nobody to find, and the first tips,
++	     how to walk and how to look round, go on into the quiet a wave begins with. ]]
++	Prep = 8,
++	--[[ That quiet, in the first wave, before the howl that says they are coming. It was 8 to 12: 6 to 10 of
++	     DirectorConfig.WaveShape and 2 of Alone. From the howl to the first of them it is 3.5 seconds as always. ]]
++	Quiet = 2,
++})
++
++--[[
+ 	LAST LIGHT — the extraction at the end of the final wave. See
+ 	Round/ExtractionService.
+ 
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/shared/Config/IntroConfig.lua /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/shared/Config/IntroConfig.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/shared/Config/IntroConfig.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/shared/Config/IntroConfig.lua	2026-12-29 06:35:07.516845390 +0000
+@@ -30,6 +30,19 @@
+ 
+ IntroConfig.Enabled = true
+ 
++--[[ What somebody gets who has never finished a round (server/Round/FirstRound). They have come to shoot zombies, and
++     the film is the longest thing between PLAY NOW and the first of them. One of three words, and it changes nothing
++     for anybody who has a round behind them:
++
++       "Film"     the film, as everybody has it
++       "BigSkip"  the film, and SKIP is large and lit, at the top of the picture, from its first second to its last
++       "Later"    no film. Their first round starts at the READY gate, and they have the film with the next Campaign
++                  round after one they have finished. In a team where somebody else has it still to see they see it
++                  with them all the same: the gate waits for that one either way, and it is better than a page.
++
++     In Studio, FL_DebugTest "Intro:BigSkip" plays it with the large SKIP to whoever is there. ]]
++IntroConfig.FirstRound = "Film"
++
+ -- ── the clock ───────────────────────────────────────────────────────────────
+ 
+ IntroConfig.PressAt = 8 -- the clock stands still here, for the remote...
+@@ -500,6 +513,8 @@
+ 	Night = "THE LAST QUIET NIGHT",
+ 	Press = "TURN ON THE TV",
+ 	Skip = "SKIP",
++	-- On the large one, for a key or a button, which is held (SkipHold).
++	SkipHeld = "HOLD TO SKIP",
+ 	-- Under the title on a FIND THE WAY OUT map, which has no towers; everywhere else it is CampaignConfig.Copy.FilmLine.
+ 	WayOutLine = "Turn on the lights. Open the exit door. Get out.",
+ 	Show = "COUNTY NEWS",
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/shared/Config/StairsConfig.lua /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/shared/Config/StairsConfig.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/shared/Config/StairsConfig.lua	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/shared/Config/StairsConfig.lua	2026-12-29 06:36:56.492649811 +0000
+@@ -0,0 +1,39 @@
++--!strict
++--[[
++	StairsConfig: the first steps of somebody new, counted, so that it can be seen on which of them people turn back.
++
++	The numbers go to Roblox and nowhere else: Creator Hub, Analytics, Funnel, the tab Onboarding. Roblox draws there how
++	many of the people who came in got to each step. How each round ended for everybody is an event of its own, RoundEnd,
++	under Custom events. Nothing of it is kept by the game (server/Economy/StairsService).
++
++	── WHAT A STEP IS CALLED ───────────────────────────────────────────────────
++	Is what stands under its bar on that page. A step whose name or place is changed starts a new line there, and the days
++	before and after cannot be compared any more, so change nothing here without a reason.
++]]
++
++local StairsConfig = {}
++
++-- Off, nothing is counted and nothing is sent.
++StairsConfig.Enabled = true
++
++StairsConfig.Steps = table.freeze({
++	"Came in", -- their profile was read, and it has no finished round
++	"Sees the menu", -- the loading screen is gone
++	"Pressed PLAY", -- a mode, PLAY NOW, QUICK MATCH or a party's START
++	"In the round", -- they have a body (the film may be over it)
++	"First wave",
++	"First kill",
++	"First round over", -- won or lost, and they were still in it
++	"Pressed PLAY again",
++	"Second round over",
++})
++
++-- The event for each player at the end of each round. Its value is the wave it got to.
++StairsConfig.RoundEvent = "RoundEnd"
++
++--[[ Somebody who came on another day and finished their first round then has the last two steps still to go. They are
++     known by that round being in their history, and by its being finished since this is counted: seconds of universal
++     time, 29 December 2026, noon. Of a round from before nobody knows the first seven steps. ]]
++StairsConfig.Since = 1798545600
++
++return table.freeze(StairsConfig)
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/shared/Net/Remotes.lua /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/shared/Net/Remotes.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/shared/Net/Remotes.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/shared/Net/Remotes.lua	2026-12-29 06:36:56.495347373 +0000
+@@ -83,6 +83,9 @@
+ 	     It takes its sender off the list the READY gate waits for, and from anybody
+ 	     who is not on it, it does nothing (Round/Campaign/Intro). ]]
+ 	"IntroDone", -- C->S ()
++	--[[ The loading screen has gone and the menu is there. Sent once a visit, and it does nothing but be counted, for
++	     somebody who has never finished a round (Economy/StairsService). ]]
++	"MenuSeen", -- C->S ()
+ 	--[[ The player's own comfort setting. Sent from the options panel, validated
+ 	     against SettingsConfig on arrival, and applied only to damage that
+ 	     reaches the sender. ]]
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/core/env.luau /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/core/env.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/core/env.luau	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/core/env.luau	2026-12-29 06:35:45.986973829 +0000
+@@ -203,6 +203,10 @@
+ 		elseif path then
+ 			source, name = readfile(E.root .. "/" .. path), "=" .. path
+ 			assert(source, "cannot read " .. path)
++			-- A scenario's own word in a config that is frozen: `E.patch = function(path, source) ... end`, before a boot.
++			if E.patch then
++				source = E.patch(path, source) or source
++			end
+ 			if string.find(path, "%.json$") then
+ 				local value = jsondecode(source)
+ 				return function()
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/stairs_film.luau /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/scenes/stairs_film.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/stairs_film.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/scenes/stairs_film.luau	2026-12-29 06:39:42.938488916 +0000
+@@ -0,0 +1,133 @@
++--[[
++	stairs_film — the large SKIP of the film (IntroConfig.FirstRound = "BigSkip"), as FL_DebugTest "Intro:BigSkip" shows
++	it: large enough, on the glass, on nothing that is read, all the way from the black to the title; one touch, one click,
++	or a key held ends the film, and a key let go too soon does not. And beside it the usual one, which is as it was.
++
++		how=usual      the usual SKIP all the way, for its pictures
++]]
++
++menu()
++local Film = Registry.find("IntroController")
++local GA = require(moduleAt("shared/Net/Attributes")).Game
++local Intro = require(moduleAt("shared/Config/IntroConfig"))
++local w, h = ui.viewport()
++
++local function begin(word: string): any
++	me:SetAttribute(PA.Intro, nil)
++	workspace:SetAttribute(GA.IntroAt, workspace:GetServerTimeNow())
++	me:SetAttribute(PA.Intro, word)
++	for _ = 1, 20 do
++		run(0.1)
++		if Film:isRunning() then
++			break
++		end
++	end
++	expect(Film:isRunning(), "%s: the film is on", word)
++	return playerGui:FindFirstChild("FL_Intro")
++end
++-- Everything that is written on the film now, without SKIP's own.
++local function lines(gui: any, skip: any): { any }
++	local out = {}
++	for _, each in words(gui) do
++		if not each.object:IsDescendantOf(skip) then
++			table.insert(out, each)
++		end
++	end
++	return out
++end
++local function apart(gui: any, tag: string)
++	local skip = gui.Scaled.Skip
++	if not expect(skip.Visible, "%s: SKIP is there", tag) then
++		return
++	end
++	local at, size = skip.AbsolutePosition, skip.AbsoluteSize
++	expect(size.Y >= 44 and size.X >= 100, "%s: it is %d x %d", tag, size.X, size.Y)
++	expect(
++		at.X >= 0 and at.Y >= 0 and at.X + size.X <= w and at.Y + size.Y <= h,
++		"%s: it is on the glass",
++		tag
++	)
++	for _, each in lines(gui, skip) do
++		local p, s = each.object.AbsolutePosition, each.object.TextBounds
++		local a = each.object.AbsoluteSize
++		-- Where the words are and not their box: the title's is as wide as the picture.
++		local left = p.X
++			+ (
++				if each.object.TextXAlignment == Enum.TextXAlignment.Center
++					then (a.X - s.X) / 2
++					elseif each.object.TextXAlignment == Enum.TextXAlignment.Right then a.X - s.X
++					else 0
++			)
++		local top = p.Y + (a.Y - s.Y) / 2
++		local over = left < at.X + size.X and left + s.X > at.X and top < at.Y + size.Y and top + s.Y > at.Y
++		expect(not over, "%s: SKIP lies on %q", tag, each.text)
++	end
++end
++local function skipNow(gui: any, how: string)
++	local skip = gui.Scaled.Skip
++	if how == "key" then
++		local code = if DEVICE.pad then Enum.KeyCode.ButtonB else Enum.KeyCode.Space
++		key(code, 0.2)
++		run(0.2)
++		expect(Film:isRunning(), "a key let go too soon ends nothing")
++		SHOT("let_go")
++		key(code, Intro.SkipHold + 0.3)
++		run(0.1)
++	else
++		input.down(
++			skip.AbsolutePosition.X + skip.AbsoluteSize.X / 2,
++			skip.AbsolutePosition.Y + skip.AbsoluteSize.Y / 2
++		)
++		run(0.07)
++		input.up()
++	end
++	run(0.2)
++	expect(not Film:isRunning(), "%s ends the film", how)
++	run(1.5)
++	expect(playerGui:FindFirstChild("FL_Intro") == nil, "and nothing of it is left")
++end
++
++local usual = CFG.extra.how == "usual"
++local gui = begin(if usual then "Test" else "Test:BigSkip")
++run(1)
++apart(gui, "in the black")
++SHOT("black")
++local shown = { street = 2.5, remote = 11, dana = 29, outside = 40, title = 61.5 }
++local from: number? = nil
++for _ = 1, 90 * 5 do
++	run(0.2)
++	if not Film:isRunning() then
++		break
++	end
++	if not from and gui.Black.BackgroundTransparency > 0.05 then
++		from = os.clock()
++	end
++	local t = if from then os.clock() - from else -1
++	apart(gui, string.format("%.1f s", t))
++	for name, at in shown do
++		if t >= at then
++			shown[name] = nil
++			SHOT(name)
++		end
++	end
++end
++expect(not Film:isRunning() and from ~= nil, "it comes to its end by itself")
++run(1.5)
++
++if not usual then
++	gui = begin("Test:BigSkip")
++	run(3)
++	skipNow(gui, "touch")
++	if not DEVICE.touch then
++		gui = begin("Test:BigSkip")
++		run(3)
++		skipNow(gui, "key")
++	end
++	-- And the usual one is where it always was.
++	gui = begin("Test")
++	run(3)
++	local skip = gui.Scaled.Skip
++	expect(skip.AbsolutePosition.Y > h / 2 and skip.AbsoluteSize.Y < 70, "the usual SKIP is at the foot")
++	expect(skip.AnchorPoint.Y == 1, "and stands on it")
++	skipNow(gui, "touch")
++end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/stairs_timeline.luau /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/scenes/stairs_timeline.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/stairs_timeline.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/scenes/stairs_timeline.luau	2026-12-29 06:37:45.767747697 +0000
+@@ -0,0 +1,202 @@
++--[[
++	stairs_timeline — somebody new, alone, who presses PLAY NOW and nothing else, on the real client with the real server
++	behind it (wire/live.luau): where the time goes from the first frame to the first zombie, second by second. boot=0.
++
++		python3 -I tests/rig/screens.py . stairs_timeline iphone14,pc1080 boot=0
++
++		first=BigSkip       IntroConfig.FirstRound for this run (Film, BigSkip, Later)
++		off=1               GameModeConfig.FirstRound switched off: the clock everybody has
++		map=1               they press the first map on the vote as soon as it is there
++		skip=1              they press SKIP three seconds into the film
++		ready=1             they press READY as soon as they can
++		rounds=3            how many rounds they have finished before (0)
++		most=260            the longest a first zombie may take, from PLAY NOW on; more is a fail
++
++	A press for each row is what a person does; everything else is the game's own time. What a real machine needs to load a
++	map and an avatar is not in it: here both are there at once.
++]]
++
++local X = CFG.extra
++local live = loadchunk(readfile(CFG.rig .. "/wire/live.luau"), "=tests/rig/wire/live.luau")()(E, CFG, {})
++--[[ Another word in two frozen configs, for the server and the screen alike. ]]
++local function patch(path: string, source: string): string?
++	if X.first and string.find(path, "IntroConfig.lua", 1, true) then
++		return (
++			string.gsub(source, 'IntroConfig%.FirstRound = "%a+"', `IntroConfig.FirstRound = "{X.first}"`)
++		)
++	elseif X.off and string.find(path, "GameModeConfig.lua", 1, true) then
++		return (string.gsub(source, "(FirstRound = table%.freeze%({%s+Enabled = )true", "%1false"))
++	end
++	return nil
++end
++E.env.patch = patch
++live.G.core.E.patch = patch
++live.start()
++local profile = nil
++if X.rounds then
++	local life = live.server.lib("Config/LeaderboardConfig").blankLifetime()
++	life.rounds = tonumber(X.rounds)
++	profile = { version = 1, dollars = 500, lifetime = life, tourPaid = true }
++end
++live.join(profile)
++
++local zero = live.wire.now()
++local rows = {}
++local at: { [string]: number } = {}
++local function mark(name: string)
++	if not at[name] then
++		at[name] = live.wire.now() - zero
++		table.insert(rows, name)
++	end
++end
++if not game:GetService("ReplicatedStorage"):FindFirstChild("Assets") then
++	guns()
++end
++expect(E.boot() ~= nil, "the client came up")
++Registry = require(moduleAt("shared/Util/Registry"))
++PA = require(moduleAt("shared/Net/Attributes")).Player
++local Menu, Splash = Registry.find("MainMenuController"), Registry.find("SplashController")
++local Vote, Film = Registry.find("MapVoteController"), Registry.find("IntroController")
++local Brief = Registry.find("BriefController")
++local Ask = Registry.find("RequisitionController")
++local server = live.server
++
++-- The one in front: Wally's first card has a PLAY NOW of its own over the menu's.
++local function button(text: string): any
++	local screens = playerGui:GetChildren()
++	table.sort(screens, function(a, b)
++		return a:IsA("ScreenGui") and b:IsA("ScreenGui") and a.DisplayOrder > b.DisplayOrder
++	end)
++	for _, gui in screens do
++		if gui:IsA("ScreenGui") and gui.Enabled then
++			for _, each in buttons(gui) do
++				for _, word in words(gui) do
++					if word.text == text and word.object:IsDescendantOf(each.object) then
++						return each.object
++					end
++				end
++			end
++		end
++	end
++	return nil
++end
++
++local pressed, drawn = false, {}
++local function shot(name)
++	if not drawn[name] then
++		drawn[name] = true
++		SHOT(string.format("%02d_%s", #rows, name))
++	end
++end
++local filmGui
++local infected = server.service("InfectedService")
++local function look()
++	local now = live.wire.now() - zero
++	if not Splash:isRunning() then
++		mark("the loading screen is over")
++	end
++	if Menu:page() == "Root" and at["the loading screen is over"] then
++		mark("the menu")
++	end
++	if at["the menu"] and not pressed and now - at["the menu"] > 3 then
++		local now_ = button("PLAY NOW") or (X.rounds and button("PLAY"))
++		if now_ then
++			pressed = true
++			mark("PRESSES PLAY NOW")
++			tap(now_)
++			if X.rounds then
++				run(1)
++				tap(Menu:spot("Modes")[1])
++			end
++		end
++	end
++	if Vote:isOpen() then
++		mark("the map vote opens")
++	end
++	if X.map and Vote:isOpen() and not at["PRESSES A MAP"] and now - at["the map vote opens"] > 3 then
++		mark("PRESSES A MAP")
++		tap(buttons(playerGui.FL_MapVote)[1].object)
++	end
++	if server.service("MapVoteService"):hasDecided() then
++		mark("the map is decided")
++	end
++	local state = workspace:GetAttribute("FL_RoundState")
++	if server.service("RoundService"):isRunning() then
++		mark("the lobby's countdown is over")
++	end
++	if state == "Starting" then
++		mark("the round is set up")
++	end
++	if Film:isRunning() then
++		mark("the film: black")
++		filmGui = filmGui or playerGui:FindFirstChild("FL_Intro")
++		if filmGui and filmGui.Black.BackgroundTransparency > 0.05 then
++			mark("the film: first picture")
++			if X.skip and now - at["the film: first picture"] > 3 then
++				local skip = button("SKIP")
++				if skip and not at["PRESSES SKIP"] then
++					mark("PRESSES SKIP")
++					tap(skip)
++				end
++			end
++		end
++	elseif at["the film: black"] then
++		mark("the film is over")
++	end
++	if state == "Starting" and (Brief:isOpen() or Ask:isOpen()) then
++		mark("the page at the gate opens")
++		if X.ready and not at["PRESSES READY"] and now - at["the page at the gate opens"] > 6 then
++			local go = button("READY")
++			if go then
++				mark("PRESSES READY")
++				tap(go)
++			end
++		end
++	end
++	if at["the round is set up"] and workspace:GetAttribute("FL_ReadyHold") ~= true then
++		mark("the gate opens")
++	end
++	if state == "InProgress" then
++		mark("wave 1")
++	end
++	if at["wave 1"] then
++		for _, body in infected:getAlive() do
++			mark("the first zombie is on the map")
++			local root = body.PrimaryPart or body:FindFirstChildWhichIsA("BasePart")
++			if root and (root.Position - live.ana.root().Position).Magnitude < 40 then
++				mark("the first zombie is within 40 studs")
++			end
++		end
++	end
++end
++
++for _ = 1, 420 * 5 do
++	run(0.2)
++	look()
++	for _, row in { "the page at the gate opens", "the film: first picture", "wave 1", "PRESSES PLAY NOW" } do
++		if at[row] and live.wire.now() - zero - at[row] > 2 then
++			shot((string.gsub(row, "[^%w]", "_")))
++		end
++	end
++	if at["the first zombie is within 40 studs"] then
++		break
++	end
++end
++local before = 0
++print("   from the first frame    since the line before")
++for _, name in rows do
++	print(string.format("%10.1f s %20.1f s   %s", at[name], at[name] - before, name))
++	before = at[name]
++end
++local wait = (at["the first zombie is within 40 studs"] or 999) - (at["PRESSES PLAY NOW"] or 0)
++print(
++	string.format(
++		"from PLAY NOW to a zombie within 40 studs: %.1f s, on %s",
++		wait,
++		tostring(workspace:GetAttribute("FL_CurrentMap"))
++	)
++)
++expect(wait <= (tonumber(X.most) or 260), "it took %.1f s", wait)
++for _, line in live.errors() do
++	expect(false, "the server: %s", line)
++end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/server/cloud.luau /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/server/cloud.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/server/cloud.luau	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/server/cloud.luau	2026-12-29 06:36:56.583744773 +0000
+@@ -729,6 +729,35 @@
+ 	for _, name in A.raw.classes.AnalyticsService.m do
+ 		nothing[name] = function() end
+ 	end
++	--[[ What was sent to Roblox's own graphs, in order: { call, player, ... } (X.charts). What Roblox refuses is an error
++	     here: a player who is none, a step that is no whole number, a name that is empty, more than three fields. ]]
++	X.charts = {}
++	local function fieldsOf(fields)
++		local count = 0
++		for key, value in fields or {} do
++			assert(
++				string.match(tostring(key), "^CustomField0[123]$"),
++				"no such custom field: " .. tostring(key)
++			)
++			assert(type(value) == "string", "a custom field is a string")
++			count += 1
++		end
++		return fields
++	end
++	local function chart(call: string, player: any, ...)
++		assert(typeof(player) == "Instance" and player:IsA("Player"), call .. ": Argument 1 is no Player")
++		table.insert(X.charts, { call = call, name = player.Name, at = S.now, ... })
++	end
++	function nothing.LogOnboardingFunnelStepEvent(_, player, step, name, fields)
++		assert(type(step) == "number" and step % 1 == 0 and step >= 1, "a step is a whole number from 1 on")
++		assert(type(name) == "string" and name ~= "", "a step has a name")
++		chart("Onboarding", player, step, name, fieldsOf(fields))
++	end
++	function nothing.LogCustomEvent(_, player, name, value, fields)
++		assert(type(name) == "string" and name ~= "", "an event has a name")
++		assert(type(value) == "number" and value == value, "the value of an event is a number")
++		chart("Custom", player, name, value, fieldsOf(fields))
++	end
+ 	A.define("AnalyticsService", nothing)
+ 
+ 	--[[ Each server has its own listeners; what is in the stores stays. ]]

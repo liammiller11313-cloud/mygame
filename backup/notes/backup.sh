@@ -39,6 +39,11 @@ BT=$ST/backup/beta; mkdir -p $BT/kit $BT/page $BT/sprays $BT/s; cp -f $N/beta/OR
 for f in ideas.txt page/index.html; do sed -E 's/[Cc]ousins/family/g; s/[Cc]ousin/relative/g; s/spacecase201/the owner/Ig' $N/beta/$f > $BT/$f; done; cp -f $N/beta/page/imgs.py $N/beta/page/look.js $N/beta/page/map.json $BT/page/ 2>/dev/null
 for d in road volt clinton blocks sprays sprays/art pages friends rules; do mkdir -p $BT/s/$d; for e in py html js css sh json luau; do for f in $N/beta/s/$d/*.$e; do [ -f "$f" ] && [ $(stat -c %s "$f") -lt 300000 ] && cp -f "$f" $BT/s/$d/; done; done; done
 [ -f $BT/sprays/12-alpha.webp ] || python3 -I $N/backup/sprays.py $N/beta/s/sprays $BT/sprays
+# alpha 80d: the order, what each builder has changed on the common ground, and the tools for the maps (never a map itself)
+mkdir -p $ST/backup/d80 $ST/backup/maps3d; cp -f $N/d80/ORDER.md $N/d80/join.py $ST/backup/d80/ 2>/dev/null
+for d in $N/d80/*/ $N/d80/att/*/; do n=$(basename $d); [ -d $d/tree ] || continue; B=$N/d80/ground; [ -f $d/base ] && B=$N/d80/$(cat $d/base); [ -d $B ] || continue
+  nice -n 10 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' $B $d/tree > $ST/backup/parts/d80-$n.patch; [ -f $d/NOTES.md ] && cp -f $d/NOTES.md $ST/backup/notes/d80-$n.md; done
+[ -d $N/maps3d ] && (cd $N/maps3d && find . -type f \( -name '*.py' -o -name '*.rs' -o -name '*.toml' -o -name '*.md' -o -name '*.sh' \) -not -path '*/target/*' -size -200k -exec cp --parents -f {} $ST/backup/maps3d/ \; 2>/dev/null)
 cat > $ST/backup/README.md <<'R'
 # A backup, not a version to play
 

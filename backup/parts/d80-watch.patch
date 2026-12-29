@@ -1,0 +1,1371 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Combat/PogoService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Combat/PogoService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Combat/PogoService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Combat/PogoService.lua	2026-12-29 06:39:27.478127819 +0000
+@@ -86,6 +86,10 @@
+ 	pcall(function()
+ 		root:SetNetworkOwner(nil)
+ 	end)
++	local watch = Registry.find("MoveWatch")
++	if watch then
++		watch:excuse(player, OWNERSHIP_HOLD + 1, "a pogo shot")
++	end
+ 
+ 	task.delay(OWNERSHIP_HOLD, function()
+ 		if owning[player] ~= mine or not root.Parent then
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Economy/RoundBook.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Economy/RoundBook.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Economy/RoundBook.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Economy/RoundBook.lua	2026-12-29 06:36:51.157534172 +0000
+@@ -36,9 +36,10 @@
+ local HardnessConfig = require(Shared.Config.HardnessConfig)
+ local ProgressionConfig = require(Shared.Config.ProgressionConfig)
+ local Registry = require(Shared.Util.Registry)
+-local Remotes = require(Shared.Net.Remotes)
+ local Trove = require(Shared.Util.Trove)
+ 
++local LeaveMatch = require(script.Parent.Parent.Round.LeaveMatch)
++
+ local MODES = GameModeConfig.Modes
+ local statOf = ProgressionConfig.statOf
+ 
+@@ -301,7 +302,7 @@
+ 		end
+ 	end)
+ 
+-	serviceTrove:connect(Remotes.Event.LeaveMatch.OnServerEvent, onLeft)
++	serviceTrove:connect(LeaveMatch.left, onLeft)
+ 	serviceTrove:add(profiles.leaving:connect(onLeft))
+ 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
+ 		if not twinOf(player) then
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Infected/Specials/Charger.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Infected/Specials/Charger.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Infected/Specials/Charger.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Infected/Specials/Charger.lua	2026-12-29 06:39:27.477754782 +0000
+@@ -400,6 +400,10 @@
+ 		root:SetNetworkOwner(nil)
+ 	end)
+ 	root.AssemblyLinearVelocity = velocity
++	local watch = Registry.find("MoveWatch")
++	if watch then
++		watch:excuse(player, OWNERSHIP_RESTORE_TIME + 1, "knocked aside by a Charger")
++	end
+ 	task.delay(OWNERSHIP_RESTORE_TIME, function()
+ 		local survivors: any = Registry.find("SurvivorService")
+ 		if survivors and survivors:getPinnedBy(player) then
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Infected/Specials/Support.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Infected/Specials/Support.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Infected/Specials/Support.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Infected/Specials/Support.lua	2026-12-29 06:39:27.476932825 +0000
+@@ -42,6 +42,7 @@
+ 	sharing: it is easy to forget once per file.
+ ]]
+ 
++local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local Workspace = game:GetService("Workspace")
+ 
+@@ -725,6 +726,11 @@
+ 		root:SetNetworkOwner(nil)
+ 	end)
+ 	root.AssemblyLinearVelocity = velocity
++	local player = Players:GetPlayerFromCharacter(root.Parent)
++	local watch = Registry.find("MoveWatch")
++	if player and watch then
++		watch:excuse(player, (holdFor or 0.8) + 1, "thrown by a special")
++	end
+ 	task.delay(holdFor or 0.8, function()
+ 		if root.Parent then
+ 			pcall(function()
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Level/PuzzleService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Level/PuzzleService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Level/PuzzleService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Level/PuzzleService.lua	2026-12-29 06:39:27.479938498 +0000
+@@ -1899,6 +1899,10 @@
+ 	character:PivotTo(CFrame.lookAt(at, at + flat.Unit))
+ 	root.AssemblyLinearVelocity = Vector3.zero
+ 	root.AssemblyAngularVelocity = Vector3.zero
++	local watch = Registry.find("MoveWatch")
++	if watch then
++		watch:excuse(player, DOORWAY_OWNERSHIP_TIME + 1.5, "through a doorway")
++	end
+ 
+ 	task.delay(DOORWAY_OWNERSHIP_TIME, function()
+ 		--[[ Not while it is anchored: SurvivorService anchors a body it is
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Level/ShutRoom.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Level/ShutRoom.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Level/ShutRoom.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Level/ShutRoom.lua	2026-12-29 06:39:27.487299589 +0000
+@@ -32,6 +32,7 @@
+ 	`clear` takes everything away again.
+ ]]
+ 
++local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local RunService = game:GetService("RunService")
+ local TweenService = game:GetService("TweenService")
+@@ -442,6 +443,11 @@
+ 	body:PivotTo(CFrame.lookAt(at, at + (if flat.Magnitude > 0.1 then flat.Unit else Vector3.zAxis)))
+ 	root.AssemblyLinearVelocity = Vector3.zero
+ 	root.AssemblyAngularVelocity = Vector3.zero
++	local whose = Players:GetPlayerFromCharacter(body)
++	local moves = Registry.find("MoveWatch")
++	if whose and moves then
++		moves:excuse(whose, 2, "set down outside the loot room")
++	end
+ end
+ 
+ --[[ In front of the gate, side by side. ]]
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/EveryManService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Round/EveryManService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/EveryManService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Round/EveryManService.lua	2026-12-29 06:36:51.165494396 +0000
+@@ -40,6 +40,7 @@
+ local Types = require(Shared.Types)
+ 
+ local LightMarks = require(script.Parent.Parent.Assets.LightMarks)
++local LeaveMatch = require(script.Parent.LeaveMatch)
+ local Spots = require(script.Parent.EveryManSpots)
+ local SupplyDrop = require(script.Parent.Parent.Events.Events.SupplyDrop)
+ 
+@@ -1190,7 +1191,7 @@
+ 		serviceTrove:add(survivors.damaged:connect(onHurt))
+ 		serviceTrove:add(survivors.died:connect(onDied))
+ 	end
+-	serviceTrove:connect(Remotes.Event.LeaveMatch.OnServerEvent, onLeave)
++	serviceTrove:connect(LeaveMatch.left, onLeave)
+ 	serviceTrove:connect(Players.PlayerRemoving, onRemoving)
+ 
+ 	-- Roblox gives every listener the event, so this costs their own services nothing.
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/LeaveMatch.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Round/LeaveMatch.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/LeaveMatch.lua	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Round/LeaveMatch.lua	2026-12-29 06:36:32.808616991 +0000
+@@ -0,0 +1,51 @@
++--!strict
++--[[
++	LeaveMatch — somebody walks out of the match, by their own hand or by the server's.
++
++	LEAVE MATCH is one press and many services hear it: the body goes, the pay is settled, a pause ends, the row is
++	written, the side in VERSUS is given up. They used to listen to the remote itself, so nobody but the player could
++	ever make it happen. They listen to `left` now, which is the remote and one door more: `putOut`, for the server.
++
++	What happens after either is the same thing, handler by handler and in the same order. There is no second way out of
++	a round that could forget something the first one does. It is used by nobody but Security/MoveWatch, and by that only
++	once it is allowed to act (Security/WatchRules).
++]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Remotes = require(ReplicatedStorage:WaitForChild("Shared").Net.Remotes)
++
++local LeaveMatch = {}
++
++type Handler = { fn: (player: Player, ...any) -> (), on: boolean }
++local handlers: { Handler } = {}
++
++--[[ To be connected like any signal of the engine's (Trove.connect takes it), and disconnected like one. ]]
++LeaveMatch.left = {
++	Connect = function(_self: any, fn: (player: Player, ...any) -> ()): any
++		local mine: Handler = { fn = fn, on = true }
++		table.insert(handlers, mine)
++		local remote = Remotes.Event.LeaveMatch.OnServerEvent:Connect(fn)
++		return {
++			Disconnect = function()
++				mine.on = false
++				local index = table.find(handlers, mine)
++				if index then
++					table.remove(handlers, index)
++				end
++				remote:Disconnect()
++			end,
++		}
++	end,
++} :: any
++
++-- As if they had pressed it. Their own screen follows by itself: the menu opens when FL_LeftMatch comes.
++function LeaveMatch.putOut(player: Player)
++	for _, handler in table.clone(handlers) do
++		if handler.on then
++			task.spawn(handler.fn, player)
++		end
++	end
++end
++
++return LeaveMatch
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/MatchmakingService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Round/MatchmakingService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/MatchmakingService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Round/MatchmakingService.lua	2026-12-29 06:36:51.177654182 +0000
+@@ -57,6 +57,7 @@
+ local Trove = require(Shared.Util.Trove)
+ 
+ local QuickSearch = require(script.Parent.QuickSearch)
++local LeaveMatch = require(script.Parent.LeaveMatch)
+ local Teleport = require(script.Parent.Teleport)
+ 
+ local MM = GameModeConfig.Matchmaking
+@@ -2562,7 +2563,7 @@
+ 
+ 	--[[ Who walked out of a round, for pickForParty. `wasRunning` as well, because
+ 	     the last one out can end the round before this hears of it. ]]
+-	serviceTrove:connect(Remotes.Event.LeaveMatch.OnServerEvent, function(player: Player)
++	serviceTrove:connect(LeaveMatch.left, function(player: Player)
+ 		self:stopSearch(player, "")
+ 		if roundIsRunning() then
+ 			leftAt[player] = roundWaveIndex()
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/PauseService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Round/PauseService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/PauseService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Round/PauseService.lua	2026-12-29 06:36:51.173475849 +0000
+@@ -61,6 +61,8 @@
+ local Rivals = require(Shared.Util.Rivals)
+ local Trove = require(Shared.Util.Trove)
+ 
++local LeaveMatch = require(script.Parent.LeaveMatch)
++
+ local GA = Attributes.Game
+ 
+ local PauseService = {}
+@@ -269,7 +271,7 @@
+ 	--[[ Whoever leaves the match takes their pause with them. The game's own menu says that it
+ 	     is over (PauseController), but that is a client's word: without it the round stood still
+ 	     with nobody in it, and a round that stands still never looks whether it is lost. ]]
+-	serviceTrove:connect(Remotes.Event.LeaveMatch.OnServerEvent, function(player: Player)
++	serviceTrove:connect(LeaveMatch.left, function(player: Player)
+ 		if owner == player then
+ 			release()
+ 		end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/RoundService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Round/RoundService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/RoundService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Round/RoundService.lua	2026-12-29 06:36:51.169655274 +0000
+@@ -66,6 +66,7 @@
+ 
+ -- Campaign's wave schedule: Classic's waves 1 to 14, then overtime, then the finale.
+ local Ladder = require(script.Parent.Campaign.Ladder)
++local LeaveMatch = require(script.Parent.LeaveMatch)
+ -- And who the ready gate waits for because the film before it is still on their screen.
+ local Intro = require(script.Parent.Campaign.Intro)
+ 
+@@ -3128,7 +3129,7 @@
+ 		the last one standing, the wipe check on the next step ends it exactly as
+ 		it would have if they had died.
+ 	]]
+-	serviceTrove:connect(Remotes.Event.LeaveMatch.OnServerEvent, function(player: Player)
++	serviceTrove:connect(LeaveMatch.left, function(player: Player)
+ 		--[[
+ 			Marked BEFORE the running check, and that ordering is the whole fix.
+ 
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/StatsService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Round/StatsService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/StatsService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Round/StatsService.lua	2026-12-29 06:36:51.161541744 +0000
+@@ -36,6 +36,8 @@
+ local Trove = require(Shared.Util.Trove)
+ local WeaponConfig = require(Shared.Config.WeaponConfig)
+ 
++local LeaveMatch = require(script.Parent.LeaveMatch)
++
+ local STATE = Enums.SurvivorState
+ 
+ --[[ Pushed to clients on this interval rather than on every kill. A player
+@@ -708,7 +710,7 @@
+ 	     used to be paid the whole of it for watching the rest from the menu. Heard
+ 	     here rather than read off the body going, because somebody back from a
+ 	     dropped connection and waiting for theirs has none to lose. ]]
+-	serviceTrove:connect(Remotes.Event.LeaveMatch.OnServerEvent, function(player: Player)
++	serviceTrove:connect(LeaveMatch.left, function(player: Player)
+ 		if roundRunning() then
+ 			since[known(player)] = nil
+ 			stays[known(player)] = nil
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/TestSwitches.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Round/TestSwitches.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/TestSwitches.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Round/TestSwitches.lua	2026-12-29 06:39:38.345321426 +0000
+@@ -138,6 +138,10 @@
+ 	  TankHealth:<percent>  the same for the health of every Tank that comes from
+ 	                now on. One that is up keeps his
+ 
++	  Watch         what the server has noticed about how everybody here moves (Security/MoveWatch), a line
++	                each. Watch:act puts back whoever it notices from now on, as it will once that is
++	                switched on; Watch:on only counts again, Watch:off looks at nobody
++
+ 	God, Calm, Guns, TankHealth and Puzzle stay set, and Smith and Season until they are switched off or
+ 	the session ends (Economy/GunsmithService, which gives it to whoever joins as
+ 	well). They are plain values in this file, off when every Play session
+@@ -1483,6 +1487,15 @@
+ 		report(value, text)
+ 		return status
+ 	end
++	-- What Security/MoveWatch has noticed about everybody here, and its two switches.
++	if key == "watch" then
++		local status, text = Registry.get("MoveWatch"):test(key, argument)
++		if status == "refused" then
++			return refuse(value, text)
++		end
++		report(value, text)
++		return status
++	end
+ 	-- What Classic has besides its waves: each service says itself what it did (`test`), or why not.
+ 	local classic = CLASSIC[key]
+ 	if classic then
+@@ -1504,7 +1517,7 @@
+ 				.. "God:off), Calm (Calm:on, Calm:off), Smith (Smith:on, Smith:off), Season:<watts> (Season:off), Guns:<percent>, TankHealth:<percent>, Hard:<Easy, Medium, Hard, Devil> (Hard:off), Badge:<id>, Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
+ 				.. "(Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, "
+ 				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, "
+-				.. "Job:<Signal, Power, Nest>, Boards:<n>, Stage:<n>, Gold, Morning, Voices (Voices:Dana), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off) and Voice:<moment>",
++				.. "Job:<Signal, Power, Nest>, Boards:<n>, Stage:<n>, Gold, Morning, Voices (Voices:Dana), Watch (Watch:act, Watch:on, Watch:off), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off) and Voice:<moment>",
+ 			enchantNames(),
+ 			listed(specialKinds())
+ 		)
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/MoveWatch.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/MoveWatch.lua	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua	2026-12-29 06:38:39.238502489 +0000
+@@ -0,0 +1,820 @@
++--!nonstrict
++--[[
++	MoveWatch — whether a body goes where legs could have taken it.
++
++	In Roblox a player's own machine moves their body and tells everybody where it is. That is what makes it feel
++	immediate, and it is why a changed client can fly, run three times as fast or stand on the other side of a wall.
++	This looks at every living survivor of a round a few times a second and notices four things:
++
++	  Fast   further than their legs and everything that moves them honestly could take them in that time
++	  Far    in another place between two looks
++	  Air    in the air for long and not coming down
++	  Wall   on the other side of something nobody walks through
++
++	What it notices goes into the Watchbook, with how bad it was. That is all it does (WatchRules.Act = false), until
++	enough evenings of real people have shown that nobody honest stands in there.
++
++	── WHOSE BODY IT IS ────────────────────────────────────────────────────────
++	Nearly everything in this game that throws, carries or puts down a survivor takes their body away from their machine
++	first (SetNetworkOwner(nil)), because nothing else works, and gives it back afterwards. So the first question of each
++	look is not where the body is but whose it is. Anchored, held by the server, in a seat, pinned, hanging, on its
++	back in a Charger's arms: then it is moved by us, and nothing about it is its player's doing. A new way for a boss
++	to throw somebody is known here without a word, as long as it does it that way.
++	For the rest there is `excuse`. Whoever moves a body on purpose calls it; it costs nothing to call it as well.
++
++	── A LINE THAT HANGS ───────────────────────────────────────────────────────
++	A body that stands for three seconds because its player's line hangs, and then is thirty studs further, has walked
++	them. So nothing here is measured from one look to the next. What somebody may have gone is reckoned from when their
++	body last came to where it stood, and a whole way over six seconds. Two things tell the one from the other: whether
++	other messages came from that player meanwhile (a dead line sends none), and whether it goes on and on.
++	And when the server itself is late, everybody starts anew.
++
++	── WHAT GETS AWAY ──────────────────────────────────────────────────────────
++	Somebody a fifth faster than allowed. Somebody who stands still for seconds, sends nothing, and is then where they
++	could have walked to. Somebody who flies within arm's reach of a wall. That is meant: an honest player who is
++	pulled about is worse than a cheat who gains a little.
++
++	The numbers are WatchRules'. The scenarios are watch_honest, watch_lines, watch_cheats, watch_acts and watch_off.
++]]
++
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++local Workspace = game:GetService("Workspace")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Attributes = require(Shared.Net.Attributes)
++local Enums = require(Shared.Enums)
++local GameConfig = require(Shared.Config.GameConfig)
++local Registry = require(Shared.Util.Registry)
++local Remotes = require(Shared.Net.Remotes)
++local RigUtil = require(Shared.Util.RigUtil)
++local Trove = require(Shared.Util.Trove)
++
++local LeaveMatch = require(script.Parent.Parent.Round.LeaveMatch)
++local SpawnApart = require(script.Parent.Parent.Survivors.SpawnApart)
++local Watchbook = require(script.Parent.Watchbook)
++local WatchRules = require(script.Parent.WatchRules)
++
++local FAST, FAR, HEARD, AIR, WALL = WatchRules.Fast, WatchRules.Far, WatchRules.Heard, WatchRules.Air, WatchRules.Wall
++local KINDS = Watchbook.Kinds
++local PA = Attributes.Player
++local STATE = Enums.SurvivorState
++local FLAT = Vector3.new(1, 0, 1)
++local UP = Vector3.yAxis
++
++--[[ On their own legs, or down on the floor. Everybody else is held by something, or not in it. ]]
++local THEIRS = table.freeze({
++	[STATE.Healthy] = true,
++	[STATE.Hurt] = true,
++	[STATE.Incapacitated] = true,
++})
++
++--[[ What the hands of somebody whose line is alive send. Only that something came, and when. ]]
++local HANDS = table.freeze({
++	"FireWeapon",
++	"SwingMelee",
++	"Shove",
++	"ReloadWeapon",
++	"SetAimState",
++	"SetSprintState",
++	"SetCrouchState",
++	"SwitchSlot",
++	"UseItem",
++	"ThrowItem",
++	"BeginInteract",
++	"CancelInteract",
++	"PingLocation",
++	"WalrusInput",
++})
++
++-- One look at a body. The three sums run on for as long as it is watched without a break.
++type Look = {
++	t: number,
++	at: Vector3,
++	-- How far it has gone over the ground, how far it may have, and how long it was too quick.
++	way: number,
++	may: number,
++	quick: number,
++}
++
++type Watch = {
++	player: Player,
++	body: Model,
++	root: BasePart,
++	humanoid: Humanoid,
++	nextLook: number,
++	looks: { Look }, -- the newest last
++	way: number,
++	may: number,
++	quick: number,
++	-- Where it is, since when, and what it was credited with for having stood there before this trail began.
++	at: Vector3,
++	movedAt: number,
++	credit: number,
++	-- Where it was when somebody else took it, and when.
++	before: Vector3?,
++	beforeAt: number,
++	excusedTill: number,
++	thrown: boolean,
++	thrownAt: number,
++	downed: boolean,
++	peak: number,
++	peakTill: number,
++	slidTill: number,
++	-- Seconds in the air: moving there, and hanging there without moving at all.
++	air: number,
++	hung: number,
++	floor: boolean,
++	heard: { number },
++	-- Since when the line has been even.
++	evenFrom: number,
++	flungAt: number,
++	-- Through a wall, a look ago: from where, and to where.
++	past: { from: Vector3, how: number }?,
++	-- The last place where they stood on a floor with nothing against them.
++	good: CFrame?,
++}
++
++local MoveWatch = {}
++
++local serviceTrove = Trove.new()
++local watches: { [Player]: Watch } = {}
++-- How often each account was noticed in this round. By account, because a dropped line is no way to be new.
++local times: { [number]: number } = {}
++local restTill = 0 -- the server was late: nobody is looked at before this
++local frame = 1 / 60 -- how long a frame takes, on average
++
++local rayParams = RaycastParams.new()
++rayParams.FilterType = Enum.RaycastFilterType.Exclude
++rayParams.RespectCanCollide = true
++local boxParams = OverlapParams.new()
++boxParams.FilterType = Enum.RaycastFilterType.Exclude
++boxParams.RespectCanCollide = true
++boxParams.MaxParts = 1
++local wallParams = RaycastParams.new()
++wallParams.FilterType = Enum.RaycastFilterType.Include
++wallParams.RespectCanCollide = true
++
++--[[ Where a body is. Asked for here and nowhere else, so that a test can put a bad line in between. ]]
++function MoveWatch.placeOf(root: BasePart): Vector3
++	return root.Position
++end
++
++local function flatly(way: Vector3): number
++	return (way * FLAT).Magnitude
++end
++
++-- How far it is to there on foot at the least. Down is no way: whoever falls is not walking.
++local function onFoot(from: Vector3, to: Vector3): number
++	local d = to - from
++	return Vector3.new(d.X, math.max(d.Y - FAR.Hop, 0), d.Z).Magnitude
++end
++
++-- ── a trail ─────────────────────────────────────────────────────────────────
++
++--[[ From here on, and nothing of what was before. What a body that has not moved yet is owed for standing there is
++     kept, or a line that hung through all of it would be asked for its walk at once. ]]
++local function start(w: Watch, at: Vector3, now: number)
++	table.clear(w.looks)
++	if at ~= w.at then
++		w.at, w.movedAt = at, now
++	end
++	w.way, w.may, w.quick = 0, 0, 0
++	w.credit = math.min(now - w.movedAt, FAST.Window)
++	w.air, w.hung = 0, 0
++	w.past = nil
++	table.insert(w.looks, { t = now, at = at, way = 0, may = 0, quick = 0 })
++end
++
++local function lookAgo(w: Watch, now: number, seconds: number): Look
++	local looks = w.looks
++	for index = #looks, 1, -1 do
++		if now - looks[index].t >= seconds then
++			return looks[index]
++		end
++	end
++	return looks[1]
++end
++
++--[[ Somebody else has it, or had it until now. ]]
++local function letBe(w: Watch, at: Vector3, now: number, seconds: number, thrown: boolean)
++	if now >= w.excusedTill and not w.thrown then
++		w.before, w.beforeAt = w.at, w.movedAt
++	end
++	w.excusedTill = math.max(w.excusedTill, now + seconds)
++	if thrown then
++		w.thrown, w.thrownAt = true, w.excusedTill
++	end
++	start(w, at, now)
++end
++
++-- ── what they may ───────────────────────────────────────────────────────────
++
++local function speedOf(w: Watch, now: number): number
++	local walk = w.humanoid.WalkSpeed
++	if walk >= w.peak or now > w.peakTill then
++		w.peak, w.peakTill = walk, now + WatchRules.SpeedLasts
++	end
++	if w.player:GetAttribute(PA.IsSliding) == true then
++		w.slidTill = now + WatchRules.SlideLasts
++	end
++	local speed = math.max(w.peak, WatchRules.SpeedLeast)
++	return if now < w.slidTill then math.max(speed, GameConfig.Slide.SpeedMax) else speed
++end
++
++--[[ Whether nobody but their own machine moves this body just now. ]]
++local function isTheirs(w: Watch): boolean
++	local root, humanoid = w.root, w.humanoid
++	if root.Anchored or humanoid.SeatPart ~= nil or humanoid.Sit or humanoid.PlatformStand then
++		return false
++	end
++	local ok, owner = pcall(root.GetNetworkOwner, root)
++	return ok and owner == w.player
++end
++
++--[[ How long ago the server last had a sign of life of them while their body stood still, or nil when there was none:
++     then the line may have hung as long as the body stood. ]]
++local function quietFor(w: Watch, now: number): number?
++	local first, last = nil, nil
++	for _, t in w.heard do
++		if t > w.movedAt and t < now - HEARD.NotLast then
++			first = first or t
++			last = t
++		end
++	end
++	return if first and last and last - first >= HEARD.Apart then now - last else nil
++end
++
++-- ── what is under them ──────────────────────────────────────────────────────
++
++--[[ Whether there is something to stand on, hold on to or lean on, and what is right under them. ]]
++local function footing(w: Watch, at: Vector3): (boolean, RaycastResult?)
++	local mine: { Instance } = { w.body }
++	rayParams.FilterDescendantsInstances = mine
++	rayParams.CollisionGroup = w.root.CollisionGroup
++	local under = Workspace:Raycast(at, UP * -AIR.Below, rayParams)
++	if under then
++		return true, under
++	end
++	boxParams.FilterDescendantsInstances = mine
++	boxParams.CollisionGroup = w.root.CollisionGroup
++	return #Workspace:GetPartBoundsInBox(CFrame.new(at - UP * 1.5), AIR.Beside, boxParams) > 0, nil
++end
++
++--[[ Water carries as well, and no part of it is under them. Asked before somebody is said to fly, not at every look. ]]
++local function inWater(at: Vector3): boolean
++	local terrain = Workspace.Terrain
++	if not terrain then
++		return false
++	end
++	local params = RaycastParams.new()
++	params.FilterType = Enum.RaycastFilterType.Include
++	params.FilterDescendantsInstances = { terrain }
++	params.IgnoreWater = false
++	local hit = Workspace:Raycast(at + UP * 60, UP * -(60 + AIR.Below), params)
++	return hit ~= nil and hit.Material == Enum.Material.Water
++end
++
++-- ── through a wall ──────────────────────────────────────────────────────────
++
++local function clear(from: Vector3, to: Vector3): boolean
++	return Workspace:Raycast(from, to - from, wallParams) == nil
++end
++
++--[[ A way from the one side to the other that is no longer than `most`. First straight over it or past its end, which is
++     what a corner is; and when there is none, square by square. Out of rays, there is one: who cannot be sure says so. ]]
++local function wayRound(from: Vector3, to: Vector3, most: number): boolean
++	local flat = (to - from) * FLAT
++	local far = flat.Magnitude
++	if far >= most then
++		return false
++	end
++	local along = if far > 0.01 then flat.Unit else Vector3.xAxis
++	local side = along:Cross(UP)
++	local reach = math.sqrt(most * most - far * far) / 2
++	local middle = (from + to) / 2
++	for _, way in { side, -side, UP } do
++		for share = 1, 3 do
++			local off = way * (reach * share / 3)
++			if way == UP and off.Y > FAR.Hop then
++				break
++			end
++			if clear(from, middle + off) and clear(middle + off, to) then
++				return true
++			end
++			-- And round the end of a thick one.
++			if clear(from, from + off) and clear(from + off, to + off) and clear(to + off, to) then
++				return true
++			end
++		end
++	end
++
++	local cell, rays = WALL.Cell, 0
++	local wide = math.ceil(most / 2 / cell) + 1
++	local seen: { [number]: boolean } = { [0] = true }
++	local ring = { { x = 0, z = 0, gone = 0 } }
++	while #ring > 0 do
++		local nextRing = {}
++		for _, spot in ring do
++			local at = from + along * (spot.x * cell) + side * (spot.z * cell)
++			if flatly(to - at) <= cell * 1.6 and clear(at, to) then
++				return true
++			end
++			for _, step in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
++				local x, z = spot.x + step[1], spot.z + step[2]
++				local key = x * 4096 + z
++				local gone = spot.gone + cell
++				if seen[key] or math.abs(z) > wide or math.abs(x) > wide * 2 then
++					continue
++				end
++				local on = from + along * (x * cell) + side * (z * cell)
++				-- (On squares every slanting way is longer than it is, by two fifths at the most.)
++				if gone + flatly(to - on) > most * 1.4 then
++					continue
++				end
++				rays += 1
++				if rays > WALL.Rays then
++					return true
++				end
++				if clear(at, on) then
++					seen[key] = true
++					table.insert(nextRing, { x = x, z = z, gone = gone })
++				end
++			end
++		end
++		ring = nextRing
++	end
++	return false
++end
++
++--[[ Whether the way from the last place to this one goes through the map. ]]
++local function pastWall(w: Watch, from: Vector3, to: Vector3, speed: number, gap: number): boolean
++	local way = to - from
++	local far = flatly(way)
++	if far < WALL.Least or way.Y > WALL.Rise + far or way.Y < WALL.Drop then
++		return false
++	end
++	local maps = Registry.find("MapService")
++	local map = maps and maps:getCurrentRoot()
++	if not map then
++		return false
++	end
++	wallParams.FilterDescendantsInstances = { map }
++	wallParams.CollisionGroup = w.root.CollisionGroup
++	local hit = Workspace:Raycast(from, way, wallParams)
++	-- Both ways: a look that begins inside a thing does not see it, and whoever stands in one has not come through it.
++	if not hit or not hit.Instance.Anchored or clear(to, from) then
++		return false
++	end
++	local most = math.min(speed * FAR.Share * (gap + WALL.Late) + WALL.Spare, WALL.Longest)
++	return not wayRound(from, to, math.max(most, far + WALL.Spare))
++end
++
++-- ── what is done about it ───────────────────────────────────────────────────
++
++local function service(name: string): any
++	return Registry.find(name)
++end
++
++--[[ Back to where they last stood with nothing against them, on the ground and with no speed. Taken from their machine
++     first, as every move of a body in this game is, and given back when it has heard. False when there is no such
++     place any more. ]]
++local function putBack(w: Watch, now: number): boolean
++	local good, root = w.good, w.root
++	if not good then
++		return false
++	end
++	rayParams.FilterDescendantsInstances = { w.body }
++	rayParams.CollisionGroup = root.CollisionGroup
++	if not Workspace:Raycast(good.Position, UP * -AIR.Below, rayParams) then
++		w.good = nil
++		return false
++	end
++	pcall(root.SetNetworkOwner, root, nil)
++	w.body:PivotTo(SpawnApart.beside(good, w.player))
++	root.AssemblyLinearVelocity = Vector3.zero
++	root.AssemblyAngularVelocity = Vector3.zero
++	letBe(w, root.Position, now, WatchRules.Keep + WatchRules.Rest, false)
++	task.delay(WatchRules.Keep, function()
++		if root.Parent and not root.Anchored then
++			-- Not out of the arms of something that has taken them meanwhile: that gives them back itself.
++			local survivors = service("SurvivorService")
++			if not survivors or not survivors:getPinnedBy(w.player) then
++				pcall(root.SetNetworkOwnershipAuto, root)
++			end
++		end
++	end)
++	return true
++end
++
++--[[ Into the book, and, once that is allowed, put right. ]]
++local function notice(w: Watch, kind: string, how: number, now: number)
++	local counted = Watchbook.note(w.player, kind, how)
++	if not counted or not WatchRules.Act then
++		return
++	end
++	local id = w.player.UserId
++	times[id] = (times[id] or 0) + 1
++	if times[id] >= WatchRules.OutAfter then
++		times[id] = 0
++		watches[w.player] = nil
++		LeaveMatch.putOut(w.player)
++	else
++		putBack(w, now)
++	end
++end
++
++-- ── one look ────────────────────────────────────────────────────────────────
++
++--[[ Whether they could have come here on foot, from anywhere they were in these last seconds. Nil when they could, and
++     otherwise how many times too far it is. ]]
++local function tooFar(w: Watch, to: Vector3, speed: number, now: number): number?
++	local quiet = quietFor(w, now)
++	local most = if quiet then quiet + HEARD.Spare else math.huge
++	local ok, ping = pcall(w.player.GetNetworkPing, w.player)
++	local spare = FAR.Spare + speed * math.clamp(if ok then ping else 0, 0, 1)
++	local best = math.huge
++	local function from(place: Vector3, since: number): boolean
++		local reach = speed * FAR.Share * math.min(now - since, most) + spare
++		local share = onFoot(place, to) / reach
++		best = math.min(best, share)
++		return share <= 1
++	end
++	if from(w.at, w.movedAt) then
++		return nil
++	end
++	for _, look in w.looks do
++		if from(look.at, look.t) then
++			return nil
++		end
++	end
++	-- Where somebody else took them from: their machine may not have heard of it yet.
++	if w.before and now - w.beforeAt < WatchRules.Remember + 60 and now - w.excusedTill < WatchRules.Remember then
++		if from(w.before, w.beforeAt) then
++			return nil
++		end
++	end
++	return best
++end
++
++local function look(w: Watch, state: string, now: number)
++	local at = MoveWatch.placeOf(w.root)
++	if at ~= at then
++		return -- a place that is no number is nowhere, and DamageService and the void know what to do about it
++	end
++	local downed = state == STATE.Incapacitated
++	if downed ~= w.downed then
++		w.downed = downed
++		letBe(w, at, now, WatchRules.Rest, false)
++	end
++	if not THEIRS[state] or not isTheirs(w) then
++		letBe(w, at, now, WatchRules.Rest, true)
++		return
++	end
++	if now < w.excusedTill then
++		start(w, at, now)
++		return
++	end
++	local last = w.looks[#w.looks]
++	local gone = at - last.at
++	local moved = gone.Magnitude > 0.02
++	local under: RaycastResult? = nil
++	if moved or not w.floor then
++		w.floor, under = footing(w, at)
++	end
++	if w.thrown then
++		if w.floor or now - w.thrownAt > WatchRules.ThrownMost then
++			w.thrown = false
++		end
++		start(w, at, now)
++		return
++	end
++
++	local dt = math.max(now - last.t, 1e-3)
++	local speed = speedOf(w, now)
++	local step = flatly(gone)
++
++	-- On something that moves by itself, a boss's back or whatever a map has, they are carried and do not run.
++	if under and under.Instance.AssemblyLinearVelocity.Magnitude > 4 then
++		start(w, at, now)
++		return
++	end
++
++	-- Far
++	local gap = now - w.movedAt
++	if onFoot(last.at, at) >= FAR.Step + speed * math.max(dt - 0.3, 0) then
++		local how = tooFar(w, at, speed, now)
++		if how then
++			local flung = w.root.AssemblyLinearVelocity.Magnitude >= onFoot(last.at, at) / dt * FAR.Flung
++			if flung and now - w.flungAt > FAR.FlungAgain then
++				w.flungAt = now
++				letBe(w, at, now, WatchRules.Rest, true)
++				return
++			end
++			start(w, at, now)
++			notice(w, KINDS.Far, how, now)
++			return
++		end
++		-- They have walked it. It is no speed they had in this look.
++		step = 0
++	end
++
++	-- Wall
++	if gap > WALL.Gap and moved then
++		w.evenFrom = now + WALL.Even
++	end
++	local past = w.past
++	w.past = nil
++	if past then
++		-- Still there a look later, and not back again by the way they came?
++		if not clear(past.from, at) then
++			start(w, at, now)
++			notice(w, KINDS.Wall, past.how, now)
++			return
++		end
++	elseif moved and step > 0 and now >= w.evenFrom and pastWall(w, last.at, at, speed, gap) then
++		w.past = { from = last.at, how = 1 }
++	end
++
++	-- the sums
++	w.way += step
++	w.may += speed * dt
++	local quick = step / dt > speed * FAST.QuickAt and dt < FAST.LongLook and w.air < 0.9
++	if quick then
++		w.quick += dt
++	end
++	if moved then
++		w.at, w.movedAt = at, now
++	end
++	local looks = w.looks
++	table.insert(looks, { t = now, at = at, way = w.way, may = w.may, quick = w.quick })
++	while #looks > 2 and now - looks[1].t > WatchRules.Remember do
++		table.remove(looks, 1)
++	end
++
++	-- Fast
++	if quick then
++		local lately = lookAgo(w, now, FAST.Lately)
++		if w.quick - lately.quick >= FAST.Quick then
++			local then_ = lookAgo(w, now, FAST.Window)
++			local way, may = w.way - then_.way, w.may - then_.may
++			if then_ == looks[1] then
++				may += speed * w.credit
++			end
++			if way > may * FAST.Share + FAST.Spare then
++				local how = (w.way - lately.way) / math.max(w.may - lately.may, 1)
++				start(w, at, now)
++				notice(w, KINDS.Fast, how, now)
++				return
++			end
++		end
++	end
++
++	-- Air
++	if w.floor then
++		w.air, w.hung = 0, 0
++	elseif moved then
++		w.air += math.min(dt, 0.3)
++		w.hung = 0
++	else
++		w.hung += dt
++	end
++	if w.air >= AIR.Most and moved then
++		local second = lookAgo(w, now, 1)
++		-- (Of the places in that second enough are new ones: on a line that jerks this says nothing.)
++		local places = 0
++		for index = #looks, 2, -1 do
++			if looks[index].t < second.t then
++				break
++			elseif looks[index].at ~= looks[index - 1].at then
++				places += 1
++			end
++		end
++		if places >= 4 and second.at.Y - at.Y < AIR.Fall and not inWater(at) then
++			notice(w, KINDS.Air, w.air / AIR.Most, now)
++			return
++		end
++	elseif w.hung >= AIR.Still then
++		local quiet = quietFor(w, now)
++		if (quiet and quiet < AIR.Still) or w.hung >= AIR.Silent then
++			if not inWater(at) then
++				notice(w, KINDS.Air, w.hung / AIR.Still, now)
++				return
++			end
++		end
++	end
++
++	-- And a place to go back to, when there is nothing against them.
++	if
++		under
++		and not w.past
++		and not downed
++		and under.Normal.Y > 0.7
++		and under.Instance.Anchored
++		and w.quick == lookAgo(w, now, FAST.Lately).quick
++	then
++		w.good = CFrame.new(at) * CFrame.Angles(0, math.rad(w.root.Orientation.Y), 0)
++	end
++end
++
++-- ── everybody ───────────────────────────────────────────────────────────────
++
++local function watchOf(player: Player, now: number): Watch?
++	local body = player.Character
++	local w = watches[player]
++	if w and w.body == body and w.root.Parent then
++		return w
++	end
++	local root = body and RigUtil.getRoot(body)
++	local humanoid = body and body:FindFirstChildOfClass("Humanoid")
++	if not body or not root or not humanoid or not body:IsDescendantOf(Workspace) then
++		watches[player] = nil
++		return nil
++	end
++	local at = MoveWatch.placeOf(root)
++	local fresh: Watch = {
++		player = player,
++		body = body,
++		root = root,
++		humanoid = humanoid,
++		nextLook = now,
++		looks = {},
++		way = 0,
++		may = 0,
++		quick = 0,
++		at = at,
++		movedAt = now,
++		credit = 0,
++		before = nil,
++		beforeAt = 0,
++		excusedTill = now + WatchRules.NewBody,
++		thrown = true,
++		thrownAt = now + WatchRules.NewBody,
++		downed = false,
++		peak = 0,
++		peakTill = 0,
++		slidTill = 0,
++		air = 0,
++		hung = 0,
++		floor = false,
++		heard = {},
++		evenFrom = 0,
++		flungAt = -math.huge,
++		past = nil,
++		good = nil,
++	}
++	start(fresh, at, now)
++	watches[player] = fresh
++	Watchbook.played(player)
++	return fresh
++end
++
++local function isOn(): boolean
++	local round = service("RoundService")
++	return WatchRules.Enabled
++		and round ~= nil
++		and round:isRunning()
++		and Workspace:GetAttribute(Attributes.Game.Paused) ~= true
++end
++
++local wasOn = false
++local function step(dt: number)
++	local on = isOn()
++	if not on then
++		if wasOn then
++			table.clear(watches)
++		end
++		wasOn = false
++		return
++	end
++	wasOn = true
++	local now = os.clock()
++	frame += (dt - frame) * math.min(dt, 1)
++	if dt > WatchRules.Hitch then
++		restTill = now + WatchRules.HitchRest
++	elseif frame > WatchRules.SlowFrame then
++		restTill = math.max(restTill, now + 0.1)
++	end
++	local survivors = service("SurvivorService")
++	if not survivors then
++		return
++	end
++	for _, player in Players:GetPlayers() do
++		local known = watches[player]
++		if known and now < known.nextLook then
++			continue
++		end
++		local state = survivors:getState(player)
++		if state == STATE.Spectating or state == STATE.Dead then
++			watches[player] = nil
++			continue
++		end
++		local w = watchOf(player, now)
++		if not w then
++			continue
++		end
++		w.nextLook = now + WatchRules.Every
++		if now < restTill then
++			letBe(w, MoveWatch.placeOf(w.root), now, 0, false)
++			continue
++		end
++		look(w, state, now)
++	end
++end
++
++--[[ The server is about to move this body, or lets it be moved: nothing it does counts for so many seconds, nor for as
++     long as it is still in the air from it after that. `why` is for whoever reads the call. ]]
++function MoveWatch:excuse(player: Player, seconds: number, _why: string?)
++	local w = watches[player]
++	if not w or w.body ~= player.Character then
++		return -- a new body is excused by itself
++	end
++	letBe(w, MoveWatch.placeOf(w.root), os.clock(), seconds, true)
++end
++
++--[[ Where everybody stands, a line each, for the tester (FL_DebugTest = "Watch"). `argument` is On, Off or Act, which
++     set the two switches of this server until it closes. ]]
++function MoveWatch:test(_key: string, argument: string?): (string, string)
++	local ask = string.lower(argument or "")
++	if ask == "act" then
++		WatchRules.Enabled, WatchRules.Act = true, true
++	elseif ask == "on" then
++		WatchRules.Enabled, WatchRules.Act = true, false
++	elseif ask == "off" then
++		WatchRules.Enabled, WatchRules.Act = false, false
++	elseif ask ~= "" then
++		return "refused", "it is Watch, Watch:on, Watch:act or Watch:off"
++	end
++	local lines = {
++		string.format(
++			"the watch is %s, and %s",
++			if WatchRules.Enabled then "on" else "off",
++			if WatchRules.Act then "puts back whoever it notices" else "only counts"
++		),
++	}
++	for _, player in Players:GetPlayers() do
++		local w = watches[player]
++		local words = {}
++		for kind, entry in Watchbook.of(player) or {} do
++			table.insert(words, string.format("%s x%d (worst %.1f)", kind, entry.count, entry.worst))
++		end
++		table.sort(words)
++		table.insert(
++			lines,
++			string.format(
++				"%s: %s; %s",
++				player.Name,
++				if not w
++					then "not looked at"
++					elseif os.clock() < w.excusedTill or w.thrown then "excused just now"
++					else string.format("looked at, may go %.0f studs a second", speedOf(w, os.clock())),
++				if #words > 0 then table.concat(words, ", ") else "nothing noted"
++			)
++		)
++	end
++	return "done", table.concat(lines, "\n    ")
++end
++
++function MoveWatch:init() end
++
++function MoveWatch:start()
++	-- Whoever goes takes their page along, whether anybody is watched or not: others write into the book as well.
++	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
++		watches[player] = nil
++		Watchbook.forget(player)
++	end)
++	serviceTrove:connect(Workspace:GetAttributeChangedSignal(Attributes.Game.RoundState), function()
++		if Workspace:GetAttribute(Attributes.Game.RoundState) == Enums.RoundState.Starting then
++			table.clear(times)
++		end
++	end)
++	for _, name in HANDS do
++		serviceTrove:connect(Remotes.Event[name].OnServerEvent, function(player: Player)
++			local w = watches[player]
++			if not w then
++				return
++			end
++			local now, heard = os.clock(), w.heard
++			-- Five a second are as good as fifty, and a flood costs nothing.
++			if #heard > 0 and now - heard[#heard] < 0.2 then
++				return
++			end
++			table.insert(heard, now)
++			if #heard > 40 then
++				table.remove(heard, 1)
++			end
++		end)
++	end
++	serviceTrove:connect(RunService.Heartbeat, step)
++end
++
++function MoveWatch:destroy()
++	serviceTrove:destroy()
++	table.clear(watches)
++	table.clear(times)
++end
++
++Registry.register("MoveWatch", MoveWatch)
++
++return MoveWatch
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/WatchRules.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/WatchRules.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/WatchRules.lua	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/WatchRules.lua	2026-12-29 06:39:27.474446033 +0000
+@@ -0,0 +1,148 @@
++--!strict
++--[[
++	WatchRules — the numbers of Security/MoveWatch, which looks at how the bodies of players move.
++
++	They lie on the server and nowhere else. A number a client can read is a number a cheat stays one below.
++
++	── TWO SWITCHES ────────────────────────────────────────────────────────────
++	`Enabled` false: nobody is looked at, nothing is written down, nothing costs anything. `Act` false: it looks and
++	writes into the Watchbook, and moves nobody. That is how it goes out first, for a week of real people with real
++	connections; the owner's page of the day says what it would have done. When that week shows nobody honest in the
++	book, Act = true is all there is to change.
++
++	── WHICH WAY THEY LEAN ─────────────────────────────────────────────────────
++	To the player's side, every one of them. A cheat who stays just under all this has won a fifth more speed. Somebody
++	honest who is called a cheat has lost their evening. So before a number here is made tighter, run watch_honest and
++	watch_lines, and look at what real days say.
++]]
++
++local WatchRules = {}
++
++-- The whole of it, on or off.
++WatchRules.Enabled = true
++-- Whether what was noticed is put right as well: back to where they last stood, and after OutAfter times out.
++WatchRules.Act = false
++
++-- ── how often ───────────────────────────────────────────────────────────────
++
++-- Seconds between two looks at one body. Each is a ray or two.
++WatchRules.Every = 0.15
++-- What is remembered of somebody's way, in seconds.
++WatchRules.Remember = 8
++
++-- ── when nobody is accused ──────────────────────────────────────────────────
++
++--[[ A frame of the server longer than this, or frames of `SlowFrame` on average, and the server is the one that is
++     late: what came in meanwhile is looked at as if it had come at once. Everybody starts anew after it. ]]
++WatchRules.Hitch = 0.4
++WatchRules.SlowFrame = 0.12
++WatchRules.HitchRest = 1.5
++--[[ After somebody else had the body (thrown, carried, seated, held at a ledge, put down): so long until it is theirs
++     beyond doubt. Their own machine hears of the change a moment later than this server does. ]]
++WatchRules.Rest = 0.75
++-- A body that has just been made: the map may still be on its way to them (SurvivorService's _holdUntilReady).
++WatchRules.NewBody = 3
++--[[ Whoever was thrown goes on through the air at the speed they were thrown with. Until they have had a floor under
++     them, and for no longer than this, nothing they do counts. The highest throw there is comes down in half of it. ]]
++WatchRules.ThrownMost = 6
++
++-- ── how fast legs are ───────────────────────────────────────────────────────
++
++--[[ WalkSpeed is the server's own word (SurvivorService._computeWalkSpeed), with everything in it: running, limping,
++     adrenaline, the gun, the walrus, a drag. When it falls, their machine hears of it later and has run on. ]]
++WatchRules.SpeedLasts = 1.5
++-- And never less than this: down, or slowed to nothing, a body is still pushed about by a horde.
++WatchRules.SpeedLeast = 12
++--[[ A slide goes by GameConfig.Slide.SpeedMax while WalkSpeed says crouch, and on in the air for a moment. So long
++     after the last one it still counts. ]]
++WatchRules.SlideLasts = 1.2
++
++-- ── Fast ────────────────────────────────────────────────────────────────────
++
++--[[ Two things have to be true at once. Of the last `Window` seconds, the whole way they have gone is longer than
++     legs could have made it, by `Share` and `Spare` studs: that is what a line that hangs never does, because a body
++     that stood for four seconds has four seconds of walking to its credit. And of the last `Lately` seconds, `Quick`
++     were spent faster than `QuickAt` times what they may: that is what a body never does that jumps back and forth
++     between where the server thought it was going and where it really was. ]]
++WatchRules.Fast = table.freeze({
++	Window = 6,
++	Share = 1.2,
++	Spare = 14,
++	Lately = 2,
++	Quick = 1,
++	QuickAt = 1.3,
++	-- A look after a longer gap than this says nothing about speed.
++	LongLook = 0.5,
++})
++
++-- ── Far ─────────────────────────────────────────────────────────────────────
++
++--[[ Between two looks so many studs. Then it is asked whether they could have walked there: from anywhere they were
++     in the last seconds, in the time since. A body that stood still for five seconds could be 150 studs on, and is
++     believed, unless its player was heard from meanwhile (see Heard). ]]
++WatchRules.Far = table.freeze({
++	Step = 25,
++	Share = 1.15,
++	Spare = 18,
++	--[[ Going so fast by its own speed as well, it did not jump, it was flung: two bodies that got into each other come
++	     apart like that, now and then, in every game on Roblox. Believed once in `FlungAgain` seconds. ]]
++	Flung = 0.6,
++	FlungAgain = 20,
++	-- Up as high as this is a jump and no way they have gone.
++	Hop = 8,
++})
++
++--[[ While a player's messages go on coming in (shots, reloads, a key), their line does not hang, and a body that stands
++     still meanwhile stands still. Two messages at least, so far apart. What came in last does not count: when a
++     hang is over everything arrives at once, and the messages may be a little ahead of the body. ]]
++WatchRules.Heard = table.freeze({
++	Apart = 1,
++	NotLast = 1.5,
++	Spare = 0.75,
++})
++
++-- ── Air ─────────────────────────────────────────────────────────────────────
++
++--[[ In the air is: nothing solid within a body's length under them and none beside them, so whoever climbs, leans or
++     stands on an edge is not. After `Most` seconds of that everybody is coming down, however hard they jumped: in the
++     last second by a good deal more than `Fall` studs. A body that hangs there without moving at all is what a dead line
++     looks like: it counts after `Still` seconds with messages coming in, and after `Silent` without any. ]]
++WatchRules.Air = table.freeze({
++	Most = 2.2,
++	Fall = 20,
++	Still = 2.5,
++	Silent = 45,
++	Below = 8,
++	Beside = Vector3.new(5, 9, 5),
++})
++
++-- ── Wall ────────────────────────────────────────────────────────────────────
++
++--[[ From one look to the next past something of the map that stands still, with no way round it that is short enough to
++     have been taken meanwhile. Only on a line that has been even for a while, only on the level or upwards (whoever
++     falls through a floor has not got it yet), and only if they are still on the other side a look later. ]]
++WatchRules.Wall = table.freeze({
++	Least = 0.5,
++	Rise = 4,
++	Drop = -2,
++	-- A gap longer than this in what the body does is a line that hangs, and so long after one nothing counts.
++	Gap = 0.6,
++	Even = 1.5,
++	-- What is added to the time they had, because a packet can be late, and to the way.
++	Late = 0.3,
++	Spare = 3,
++	-- A way round is looked for in squares of this size, on no more than so many of them, with no more rays than this.
++	Cell = 2,
++	Longest = 24,
++	Rays = 360,
++})
++
++-- ── what is done about it, once Act is true ─────────────────────────────────
++
++--[[ After so many times in one round they are out of it, the way LEAVE MATCH does it. (They can take part in the next
++     one.) To be banned is a person's decision and never this file's. ]]
++WatchRules.OutAfter = 5
++-- How long the server keeps a body it has put back, for the place to reach its player.
++WatchRules.Keep = 0.5
++
++return WatchRules
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/Watchbook.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/Watchbook.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/Watchbook.lua	2026-12-29 06:27:34.232007562 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/Watchbook.lua	2026-12-29 06:39:27.474907488 +0000
+@@ -127,10 +127,30 @@
+ 	return out
+ end
+ 
++--[[ Somebody has been in a round today, noticed or not: what `takeDay` is out of. MoveWatch says it of everybody it
++     begins to look at, as often as it likes. ]]
++local playedOn: { [Player]: number } = {}
++local unplayed = 0
++function Watchbook.played(player: Player)
++	local day = math.floor(os.time() / 86400)
++	if playedOn[player] ~= day and player.Parent == Players then
++		playedOn[player] = day
++		unplayed += 1
++	end
++end
++
++-- How many that were since this was last asked. Whoever plays on two servers in a day is two.
++function Watchbook.takePlayed(): number
++	local out = unplayed
++	unplayed = 0
++	return out
++end
++
+ -- Whoever goes takes their page with them.
+ function Watchbook.forget(player: Player)
+ 	pages[player] = nil
+ 	counted[player] = nil
++	playedOn[player] = nil
+ end
+ 
+ return Watchbook
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Survivors/NativeToolService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Survivors/NativeToolService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Survivors/NativeToolService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Survivors/NativeToolService.lua	2026-12-29 06:39:27.478659108 +0000
+@@ -610,6 +610,11 @@
+ 	]]
+ 	toolTroveFor(player):connect(tool.Activated, function()
+ 		lastShot[player] = { at = os.clock(), weaponId = weaponId }
++		-- Its own scripts throw whoever fires it, on their machine and with no word to us. A rocket has to land first.
++		local watch = Registry.find("MoveWatch")
++		if watch and definition.pogo then
++			watch:excuse(player, 2.5, "a pogo shot of a Tool's own")
++		end
+ 		-- And in EVERY MAN FOR THEMSELVES whoever shoots can be hurt again.
+ 		local rivals = Registry.find("EveryManService")
+ 		if rivals then
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Survivors/SurvivorService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Survivors/SurvivorService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Survivors/SurvivorService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Survivors/SurvivorService.lua	2026-12-29 06:39:27.482504264 +0000
+@@ -955,6 +955,10 @@
+ 		local facing = if pose then pose.Rotation else CFrame.identity
+ 		root.CFrame = CFrame.new(recovery) * facing
+ 	end
++	local watch = Registry.find("MoveWatch")
++	if watch then
++		watch:excuse(record.player, 1.5, "off the ledge")
++	end
+ 	--[[ Back to the client that owns it. An anchored part is server-simulated,
+ 	     and a character left that way feels laggy to the person playing it. ]]
+ 	pcall(function()
+@@ -2669,6 +2673,10 @@
+ 			root.AssemblyLinearVelocity = Vector3.zero
+ 			root.AssemblyAngularVelocity = Vector3.zero
+ 			root.CFrame = CFrame.new(recovery) * (if pose then pose.Rotation else CFrame.identity)
++			local watch = Registry.find("MoveWatch")
++			if watch then
++				watch:excuse(player, SPAWN_OWNERSHIP_TIME + 1, "stood back on the ledge")
++			end
+ 			record.charTrove:add(task.delay(SPAWN_OWNERSHIP_TIME, function()
+ 				if root.Parent and not root.Anchored then
+ 					pcall(function()
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/init.server.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/init.server.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/init.server.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/init.server.lua	2026-12-29 06:39:27.475319848 +0000
+@@ -405,6 +405,9 @@
+ 	"Events/JobService",
+ 	-- The cars' alarms. After DestructionService, which tells it what has been hit.
+ 	"Level/AlarmService",
++	--[[ Whether bodies go where legs could take them (Security/WatchRules has the switches). After everything that
++	     moves a survivor; whoever does it on purpose tells it, by registry name. ]]
++	"Security/MoveWatch",
+ 	--[[ The Studio test switches (FL_DebugTest): a book, a Tank or a Last Light
+ 	     on demand, and God and Calm. Last because it calls into services above
+ 	     it, and SurvivorService, InfectedService and DirectorService ask it
