@@ -95,6 +95,12 @@ And in "How to write a scenario": `S.G.core.E.patch = function(path, source) ret
 4. **The same with a friend who joins while TONIGHT'S JOB is up:** the number jumps up by 20.
 5. **The day after: Creator Hub > Analytics > Funnel > Onboarding** has nine bars with the names of `StairsConfig.Steps`, and Custom events has `RoundEnd` with three fields to split by.
 
+# Tested
+- `all` (signals=immediate): 148 of 148 ok, `stairs_*` among them; the four `stairs_*` also with signals=deferred. The other scenarios were not run deferred here.
+- Scenes: stairs_film on pc1080, pcpad, ipad9, ipad10, iphone14, e17, small, half; stairs_whose; stairs_timeline with every option; boot on all nine; alone_play_now, att_wire_play_now, menu, vote, first_round, joined_evening, hud on iphone14 (and pc1080).
+- Check scripts: all but `pad_glyph_previz`, as before. selene 0 errors, 7 old warnings.
+- Is a first round harder by it? 30 whole Classic rounds by a new bot alone (EASY, skill 0.2, the same seeds): 18 won before, 20 now, nobody out before wave 9 in either. No.
+
 # Not proven
 - Whether Roblox takes an event for a player who is just leaving (RoundEnd of somebody who closes the game). It is in a pcall; at worst that one is missing.
 - What the funnel's page looks like with these names.
