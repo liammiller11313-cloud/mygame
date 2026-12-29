@@ -151,7 +151,7 @@ if REAL4:
         for zz in (.18,1.06):
             for q in (-1,1): box(q*.48,-.075,zz,.72,.03,.72,mat((214,166,36),.55),par=d,bev=.02)
         ball(.85,-.13,1.0,.09,mat((200,200,200),.25,1),par=d)
-    light('AREA',(X,y0,TB+2.2),(X,y0,0),30,(255,226,110),2.2)
+    light('AREA',(X-1.6,y0+.6,TB+1.5),(X,y0,TB),float(c4.get('light',9)),(255,226,110),.8)
     for x,y,h in [(-2.2,1.65,.8),(-1.5,1.78,.6),(2.15,1.6,.85),(1.45,1.75,.55)]: pine(X+x,Y+y,TB,h,k=G[2])
 else:
     for x,y,sx,sy in [(X-(B+hw)/2,Y,B-hw,2*BY),(X+(B+hw)/2,Y,B-hw,2*BY),(X,Y-(BY+hh)/2,2*hw,BY-hh),(X,Y+(BY+hh)/2,2*hw,BY-hh)]: box(x,y,.12,sx,sy,H,soil,bev=.0); box(x,y,.12+H,sx,sy,.1,grass,bev=.0)

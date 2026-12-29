@@ -4015,8 +4015,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/bouncer_page.luau /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenes/bouncer_page.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/bouncer_page.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenes/bouncer_page.luau	2026-12-29 06:48:55.149473171 +0000
-@@ -0,0 +1,374 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenes/bouncer_page.luau	2026-12-29 07:14:46.607879710 +0000
+@@ -0,0 +1,371 @@
 +--[[
 +	bouncer_page — REMOVED AND BANNED, the owner's page (run with boot=0): empty, with those who have just left and those
 +	who are banned, with two hundred bans, with a list that could not be read, in Studio, and with no answer at all. A
@@ -4247,16 +4247,13 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +tap(shownButtons()[1])
 +run(0.3)
 +expect(#acts("Back") == 1 and acts("Back")[1].id == 3001, "the right one comes back")
-+hear(
-+	"BouncerNews",
-+	{
-+		kind = "Done",
-+		what = "Back",
-+		id = 3001,
-+		ok = false,
-+		line = "ROBLOX DID NOT LIFT THE BAN. PLAYERS > BANNINGENABLED HAS TO BE ON IN STUDIO.",
-+	}
-+)
++hear("BouncerNews", {
++	kind = "Done",
++	what = "Back",
++	id = 3001,
++	ok = false,
++	line = "ROBLOX DID NOT LIFT THE BAN. PLAYERS > BANNINGENABLED HAS TO BE ON IN STUDIO.",
++})
 +hear("BouncerNews", news)
 +run(0.6)
 +expect(has("DID NOT LIFT"), "and what Roblox said is there")

@@ -301,7 +301,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/SplashController.lua /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/client/UI/SplashController.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/SplashController.lua	2026-12-28 22:17:48.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/client/UI/SplashController.lua	2026-12-29 06:36:56.495810201 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/client/UI/SplashController.lua	2026-12-29 07:13:07.053517715 +0000
 @@ -67,6 +67,7 @@
  local GameModeConfig = require(Shared.Config.GameModeConfig)
  local LessonConfig = require(Shared.Config.LessonConfig)
@@ -310,11 +310,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  local TipConfig = require(Shared.Config.TipConfig)
  local Trove = require(Shared.Util.Trove)
  local UITheme = require(Shared.Config.UITheme)
-@@ -274,6 +275,10 @@
+@@ -274,6 +275,11 @@
  		end
  	end
  
 +	if not inRound() then
++		-- Only counted (server/Economy/StairsService).
 +		Remotes.Event.MenuSeen:FireServer()
 +	end
 +
@@ -805,7 +806,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/FirstRound.lua /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/server/Round/FirstRound.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/FirstRound.lua	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/server/Round/FirstRound.lua	2026-12-29 06:34:47.883970565 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/src/server/Round/FirstRound.lua	2026-12-29 07:12:26.452685847 +0000
 @@ -0,0 +1,52 @@
 +--!nonstrict
 +--[[
@@ -842,7 +843,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +end
 +
 +--[[ Whether this round is a first one that nobody else is in, so that its clock can be the short one. Asked again at
-+	 every step of the wait, because a friend may come: from then on everything is a team's. ]]
++     every step of the wait, because a friend may come: from then on everything is a team's. ]]
 +function FirstRound.isAlone(mode: string): boolean
 +	if not FIRST.Enabled or (mode ~= MODES.Classic and mode ~= MODES.Campaign) then
 +		return false

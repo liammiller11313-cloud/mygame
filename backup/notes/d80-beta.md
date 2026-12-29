@@ -107,3 +107,13 @@ The chapter "The day Beta goes out" becomes:
 
 - The stand-in for Roblox measures the typewriter's and Oswald's letters like a browser does. If a real iPad 9 draws them wider, the strip has 16 px to spare on either side.
 - Nobody but Roblox can show that its own badge goes to somebody who comes back months later. The call is the one that works today.
+
+## Last results (29 December)
+
+- `beta_worlds`: 1946 right, 0 wrong, with immediate and with deferred events. `saving_worlds` 797/0, `att_money_worlds` 162/0, `newguns_worlds` 305/0, `special_worlds` 242/0, all twice.
+- `watts_worlds` with `a80=rel80a`: 2600 right, 1 wrong, "a80 knows nothing of it". That checks the build that was given as a80, and rel80a has a season already; it wants the older a80
+  of its own head. Not from here.
+- `beta_day`, `saving`, `saving_rounds`, `badges_rounds`, `badges_roblox`: 0 fails both ways. `beta_menu` on nine devices, `beta_off` with and without `beta=1`, `menu`, `touch`,
+  `badges_menu`, `feedback_tell`, `alone_play_now`, `first_career`, `boot`, `fix_cards_aside`, `fix_thumbs_cards`: 0 fails.
+- All check scripts but `pad_glyph_previz`. selene 0 errors, 7 warnings.
+- `tests/badges_rules.luau` fails 23 of its checks on the ground as well (its stand-in for the round has no `getElapsed`); the output is the same with and without this change. Not mended.

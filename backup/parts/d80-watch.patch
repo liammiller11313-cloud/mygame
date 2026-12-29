@@ -536,8 +536,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		)
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/MoveWatch.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/MoveWatch.lua	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua	2026-12-29 07:07:07.603852425 +0000
-@@ -0,0 +1,863 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua	2026-12-29 07:16:50.067337903 +0000
+@@ -0,0 +1,879 @@
 +--!nonstrict
 +--[[
 +	MoveWatch — whether a body goes where legs could have taken it.
@@ -606,6 +606,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +local PA = Attributes.Player
 +local STATE = Enums.SurvivorState
 +local FLAT = Vector3.new(1, 0, 1)
++-- A body that has gone less than this from one look to the next stands.
++local STILL = 0.02
 +local UP = Vector3.yAxis
 +
 +--[[ On their own legs, or down on the floor. Everybody else is held by something, or not in it. ]]
@@ -731,7 +733,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +     kept, or a line that hung through all of it would be asked for its walk at once. ]]
 +local function start(w: Watch, at: Vector3, now: number)
 +	table.clear(w.looks)
-+	if at ~= w.at then
++	if (at - w.at).Magnitude > STILL then
 +		w.at, w.movedAt = at, now
 +	end
 +	w.way, w.may, w.quick = 0, 0, 0
@@ -778,10 +780,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	return if now < w.slidTill then math.max(speed, GameConfig.Slide.SpeedMax) else speed
 +end
 +
-+--[[ Whether nobody but their own machine moves this body just now. ]]
++--[[ Whether nobody but their own machine moves this body just now. (Not asked of the Humanoid's Sit and PlatformStand:
++     a changed client sets both on itself, to fly by. Whoever really sits has a seat, and whom a Charger carries is the
++     server's.) ]]
 +local function isTheirs(w: Watch): boolean
-+	local root, humanoid = w.root, w.humanoid
-+	if root.Anchored or humanoid.SeatPart ~= nil or humanoid.Sit or humanoid.PlatformStand then
++	local root = w.root
++	if root.Anchored or w.humanoid.SeatPart ~= nil then
 +		return false
 +	end
 +	local ok, owner = pcall(root.GetNetworkOwner, root)
@@ -903,6 +907,13 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	return false
 +end
 +
++--[[ A door can be shut behind somebody in the very moment they are through it, by whatever a map has for that. ]]
++local function isDoor(part: BasePart): boolean
++	local parent = part.Parent
++	return string.find(string.lower(part.Name), "door", 1, true) ~= nil
++		or (parent ~= nil and string.find(string.lower(parent.Name), "door", 1, true) ~= nil)
++end
++
 +--[[ Whether the way from the last place to this one goes through the map; and whether it ends in the middle of something,
 +     which is no answer yet: then it is asked again from the same place at the next look. ]]
 +local function pastWall(w: Watch, from: Vector3, to: Vector3, speed: number, gap: number): (boolean, boolean)
@@ -919,7 +930,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	wallParams.FilterDescendantsInstances = { map }
 +	wallParams.CollisionGroup = w.root.CollisionGroup
 +	local hit = Workspace:Raycast(from, way, wallParams)
-+	if not hit or not hit.Instance.Anchored then
++	if not hit or not hit.Instance.Anchored or isDoor(hit.Instance) then
 +		return false, false
 +	end
 +	-- Both ways: a look that begins inside a thing does not see it, and whoever is in one has not come through it.
@@ -1035,7 +1046,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	end
 +	local last = w.looks[#w.looks]
 +	local gone = at - last.at
-+	local moved = gone.Magnitude > 0.02
++	local moved = gone.Magnitude > STILL
 +	local under: RaycastResult? = nil
 +	if moved or not w.floor then
 +		w.floor, under = footing(w, at)
@@ -1081,6 +1092,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	     straight on at one speed, may be what the server makes of a line that hangs. A leap may be the end of one. ]]
 +	local went = gone / dt
 +	local leapt = gone.Magnitude > speed * FAR.Share * dt + WALL.Leap
++	local swung = (went - w.went).Magnitude > speed * WALL.Swing
 +	local new = moved and not leapt and (went - w.went).Magnitude > math.max(went.Magnitude * 0.02, 0.3)
 +	w.went = went
 +	if new then
@@ -1093,9 +1105,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	end
 +	local past = w.past
 +	if past then
-+		--[[ Still behind it a moment later, on a line that is alive? A body the server had only thought on leaps back to
-+		     where it is as soon as the next word of it comes in. ]]
-+		if leapt or now - past.t > WALL.Forget then
++		--[[ Still behind it a moment later, on a line that is alive? A body the server had only thought on is back where it
++		     is as soon as the next word of it comes in: in a leap, or, after a short hang, with a jerk. ]]
++		if leapt or swung or now - past.t > WALL.Forget then
 +			w.past = nil
 +		elseif now - past.t >= WALL.Sure and w.newAt > past.t then
 +			w.past = nil
@@ -1105,13 +1117,17 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				return
 +			end
 +		end
-+	elseif
-+		moved
-+		and step > 0
-+		and now >= w.evenFrom
-+		and pastWall(w, last.at, at, speed, math.min(gap, WALL.Gap))
-+	then
-+		w.past = { from = last.at, t = now }
++	elseif new and step > 0 and now >= w.evenFrom then
++		local from, since = last.at, now - math.min(gap, WALL.Gap)
++		local within = w.within
++		if within and now - within.t <= WALL.Within then
++			from, since = within.from, within.t
++		end
++		local through, inside = pastWall(w, from, at, speed, now - since)
++		w.within = if inside then { from = from, t = since } else nil
++		if through then
++			w.past = { from = from, t = now }
++		end
 +	end
 +
 +	-- the sums
@@ -1403,8 +1419,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +return MoveWatch
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/WatchRules.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/WatchRules.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/WatchRules.lua	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/WatchRules.lua	2026-12-29 06:49:21.741495764 +0000
-@@ -0,0 +1,161 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/WatchRules.lua	2026-12-29 07:13:49.655848291 +0000
+@@ -0,0 +1,163 @@
 +--!strict
 +--[[
 +	WatchRules — the numbers of Security/MoveWatch, which looks at how the bodies of players move.
@@ -1532,8 +1548,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +-- ── Wall ────────────────────────────────────────────────────────────────────
 +
 +--[[ From one look to the next past something of the map that stands still, with no way round it that is short enough to
-+     have been taken meanwhile. Only on a line that has been even for a while, only on the level or upwards (whoever
-+     falls through a floor has not got it yet), and only if they are still on the other side a moment later. ]]
++     have been taken meanwhile. Only on a line that has been even for a while and in a look in which they did something
++     new, only on the level or upwards (whoever falls through a floor has not got it yet), and only if they are still on the other side a moment later. ]]
 +WatchRules.Wall = table.freeze({
 +	Least = 0.5,
 +	Rise = 4,
@@ -1548,6 +1564,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	Forget = 15,
 +	-- So many studs more in a look than they can go is a leap: the end of a hang.
 +	Leap = 2,
++	-- And a change of their speed between two looks by so much of what they may is a jerk, which ends a short one.
++	Swing = 0.8,
 +	-- What is added to the time they had, because a packet can be late, and to the way.
 +	Late = 0.15,
 +	Spare = 2,
@@ -1848,8 +1866,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_cheats.luau /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_cheats.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_cheats.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_cheats.luau	2026-12-29 06:53:27.077478887 +0000
-@@ -0,0 +1,275 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_cheats.luau	2026-12-29 07:13:49.661468257 +0000
+@@ -0,0 +1,276 @@
 +--[[
 +	watch_cheats — a changed client in a round (Security/MoveWatch): twice and three times the speed, straight on and round
 +	in circles, flying, hovering, standing in the air over a crowd and shooting, jumping across the map from a walk and
@@ -2099,8 +2117,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			end)
 +			local began_ = L.move(ana, 1.5, function(t)
 +				-- and at a walk straight through it, and on to the side behind it.
++				-- (Nobody's thumb goes quite straight.)
 +				local at = floors[1]:Lerp(floors[-1], math.min(t * 18 / 12, 1))
-+				return at + aside * math.max(t - 0.8, 0) * 5
++				return at + aside * (math.sin(t * 5) * 0.8 + math.max(t - 0.8, 0) * 5)
 +			end)
 +			S.wait(0.7)
 +			noticed("through " .. wall:GetFullName(), "Wall", began_, 2)

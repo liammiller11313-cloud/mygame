@@ -323,7 +323,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  --[[ Something on a prop that a Sound can hang off. AudioService:playOn wants a
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/Campaign/TowerPuzzles.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Round/Campaign/TowerPuzzles.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/Campaign/TowerPuzzles.lua	2026-12-28 22:17:48.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Round/Campaign/TowerPuzzles.lua	2026-12-29 07:08:35.455039335 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Round/Campaign/TowerPuzzles.lua	2026-12-29 07:17:28.753637095 +0000
 @@ -128,6 +128,7 @@
  local Trove = require(Shared.Util.Trove)
  
@@ -344,17 +344,17 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	-- 5. The act fits the prop and the kind.
  	local fit = FITS[act]
  	if row.role ~= fit.role or not fit.kinds[puzzle.kind] then
-@@ -1709,6 +1715,10 @@
- 		if act == "take" or act == "fit" or act == "open" then
- 			notice(player, COPY.ReplyStepUp)
- 		end
+@@ -1705,6 +1711,10 @@
+ 
+ 	-- 6. On their feet, and in reach of the prop.
+ 	if not atMachine(player, target, if act == "take" then PUZZLES.FuseClaimRange else REACH) then
 +		local root = Kit.rootOf(player)
 +		if root and target:IsA("PVInstance") then
 +			Habits.reach(player, (root.Position - target:GetPivot().Position).Magnitude, REACH)
 +		end
- 		return
- 	end
- 
+ 		sendResult(player, act, index, false, COPY.ReplyStepUp)
+ 		if act == "take" or act == "fit" or act == "open" then
+ 			notice(player, COPY.ReplyStepUp)
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/LobbyService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Round/LobbyService.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/LobbyService.lua	2026-12-28 22:17:48.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Round/LobbyService.lua	2026-12-29 06:41:09.225514394 +0000
@@ -544,8 +544,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		else
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/GateRules.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Security/GateRules.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/GateRules.lua	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Security/GateRules.lua	2026-12-29 06:52:57.133495288 +0000
-@@ -0,0 +1,67 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Security/GateRules.lua	2026-12-29 07:20:00.106017695 +0000
+@@ -0,0 +1,69 @@
 +--!strict
 +--[[
 +	GateRules — the numbers of what is noticed about messages (Security/Habits, Security/GateService). On the server
@@ -593,7 +593,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	--[[ "I have bought this pass" is a word any client can say, and it has its weapon at once all the same, because
 +	     Roblox can be late with its own answer. So Roblox is asked again so many seconds later, each time only if it
 +	     said no the time before, and a no to the last of them is noted. Nothing is ever taken away for it. An answer
-+	     that does not come is no answer: it is asked for again `Retry` seconds later. An empty list asks nothing. ]]
++	     that does not come is no answer: it is asked for again `Retry` seconds later. An empty list asks nothing.
++	     Roblox may remember its first no for a while, for somebody it was asked about before they paid. How long is not
++	     known, so this line in the book is a reason to look at the sales page, and never one to send somebody away. ]]
 +	Pass = { Ask = { 240, 720 }, Retry = 90 },
 +
 +	--[[ How many answers in words a client gets out of one button: `Burst` at once and `Every` second another. Past that
