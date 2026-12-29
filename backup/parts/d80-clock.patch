@@ -1,0 +1,98 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/vote/tree/tests/rig/scenarios/zz_probe.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/clock//tree/tests/rig/scenarios/zz_probe.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/vote/tree/tests/rig/scenarios/zz_probe.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/clock//tree/tests/rig/scenarios/zz_probe.luau	2026-12-29 15:45:25.859115678 +0000
+@@ -0,0 +1,94 @@
++return {
++	seconds = 9000,
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local only, first = S.opt("case", nil), true
++		local function clock() return S.world():GetServerTimeNow() end
++		local t0 = 0
++		local function rel(x) return if x and x > 0 then string.format("%.1f", x - t0) else "-" end
++		local function join(name, rounds, options)
++			local c = S.join(name, options)
++			c.opened = 0
++			local function note(f, ...) S.log("   %5.1f %s: " .. f, clock() - t0, name, ...) end
++			local vote, lob
++			c.on("MapVoteStarted", function(s) c.opened += 1; vote = s.endsAt; note("vote opened, ends %s", rel(vote)) end)
++			c.on("MapVoteUpdated", function(s) if vote and math.abs(s.endsAt - vote) > 0.05 then vote = s.endsAt; note("vote now ends %s", rel(vote)) end end)
++			c.on("MapVoteResult", function() note("VOTE RESULT (said %s)%s", rel(vote), if vote and clock() < vote - 0.5 then "  <<<<< CUT SHORT" else "") end)
++			c.on("LobbyStateChanged", function(s) if not lob or math.abs(s.endsAt - lob) > 0.3 then lob = s.endsAt; note("lobby ends %s (%s)", rel(lob), tostring(s.mode)) end end)
++			c.on("DifficultyVoteState", function(s) if s.open ~= c.dopen then c.dopen = s.open; note("difficulty open=%s ends %s", tostring(s.open), rel(s.endsAt)) end end)
++			if rounds then
++				S.till(function() return c.loaded and S.service("ProfileService"):isReady(c.player) end, 60, name)
++				S.service("ProfileService"):getLifetime(c.player).rounds = rounds
++			end
++			return c
++		end
++		local function at(t) while clock() < t0 + t do S.wait(0.05) end end
++		local function begins()
++			S.till(function() return S.attr(GA.RoundState) ~= "Lobby" end, 90, "the round begins")
++			S.log("   %5.1f ROUND BEGINS", clock() - t0)
++		end
++		local function case(name, f)
++			if only and not string.find(name, only, 1, true) then return end
++			if not first then S.restart() end
++			first = false
++			S.log("== %s", name)
++			f()
++		end
++		local function start(c, mode) t0 = clock(); c.fire("RequestMode", mode or "Campaign") end
++
++		for _, t in { 4, 9 } do
++			case("switch then friend " .. t, function()
++				local a = join("Ana", 0); start(a); at(t); a.fire("RequestMode", "Classic"); at(t + 2); join("Bea"); begins()
++			end)
++			case("friend and away, then switch " .. t, function()
++				local a = join("Ana", 0); start(a); at(1); local b = join("Bea"); at(2); S.leave(b); at(t); a.fire("RequestMode", "Classic"); begins()
++			end)
++			case("menu and back " .. t, function()
++				local a = join("Ana", 0); start(a); at(t); a.fire("LeaveMatch"); at(t + 1.5); a.fire("RequestMode", "Campaign"); begins()
++			end)
++		end
++		case("menu, friend comes in it, and back", function()
++			local a = join("Ana", 0); start(a); at(2); a.fire("LeaveMatch"); at(3); join("Bea"); at(5); a.fire("RequestMode", "Campaign"); begins()
++		end)
++		case("menu, friend comes and goes in it, and back", function()
++			local a = join("Ana", 0); start(a); at(2); a.fire("LeaveMatch"); at(3); local b = join("Bea"); at(4); S.leave(b); at(5); a.fire("RequestMode", "Campaign"); begins()
++		end)
++		case("an old one's vote is still open", function()
++			local b = join("Bea", 9); local a = join("Ana", 0); start(b); at(3); S.leave(b); at(5); a.fire("RequestMode", "Campaign"); begins()
++		end)
++		for _, m in { "Campaign", "Classic" } do
++			case("every man first, then " .. m, function()
++				local a = join("Ana", 0); start(a, "EveryMan"); at(4); a.fire("RequestMode", m); begins()
++			end)
++		end
++		case("search in it", function()
++			local a = join("Ana", 0); start(a); at(3); a.fire("QuickMatch", true); at(5); a.fire("QuickMatch", false); at(6); a.fire("RequestMode", "Campaign"); begins()
++		end)
++		case("a round that does not begin", function()
++			S.allow("startRound threw"); S.allow("no round today")
++			local a = join("Ana", 0)
++			local R = S.service("RoundService"); local real = R.startRound; local n = 0
++			R.startRound = function(self, ...) n += 1; if n == 1 then S.service("MapVoteService"):consumeDecision(); S.service("DifficultyVoteService"):consume(); error("no round today") end; return real(self, ...) end
++			start(a); begins(); R.startRound = real
++		end)
++		for _, t in { 9.7, 9.8, 9.9, 9.95, 10, 10.05, 10.1, 10.2, 10.3 } do
++			case("friend at " .. t, function()
++				local a = join("Ana", 0); start(a); at(t); local b = join("Bea"); S.log("   joined %.2f %s", clock() - t0, S.attr(GA.RoundState)); begins(); S.wait(1); S.expect(b.player.Parent ~= nil, "Bea")
++			end)
++		end
++		case("profile ready between", function()
++			local a = join("Ana", 5); local L = S.service("ProfileService"):getLifetime(a.player)
++			start(a); S.till(function() return S.service("MatchmakingService"):getLobbyState().countdown > 0 end, 2, "claimed"); L.rounds = 0; begins()
++		end)
++		case("friends in and out", function()
++			local a = join("Ana", 0); start(a)
++			for i = 1, 12 do at(i * 1.5); local b = join("Bea" .. i); S.wait(0.6); S.leave(b) end
++			begins()
++		end)
++		case("left the first round, and again", function()
++			local a = join("Ana", 0); start(a, "Classic"); begins(); S.wait(8); a.fire("LeaveMatch"); S.wait(2)
++			S.log("rounds %s", tostring(S.service("ProfileService"):getLifetime(a.player).rounds)); t0 = clock(); a.fire("RequestMode", "Classic")
++			S.till(function() return S.attr(GA.RoundState) == "Lobby" end, 60, "lobby"); S.log("   %5.1f lobby state", clock() - t0); begins()
++		end)
++	end,
++}

@@ -1,0 +1,820 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/docs/ARCHITECTURE.md /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/docs/ARCHITECTURE.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/docs/ARCHITECTURE.md	2026-12-29 11:56:43.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/docs/ARCHITECTURE.md	2026-12-29 15:42:31.523381575 +0000
+@@ -2731,7 +2731,9 @@
+ round's end from `RoundBook.written(player, row, left, again)`, and that the loading screen is gone from the remote `MenuSeen`.
+ `Round/FirstRound.lua`, a plain module, says who has never finished a round, and whether the round that is on is one player's
+ first and nobody else's. RoundService takes the short gate, prep and first quiet of `GameModeConfig.FirstRound` by it, and
+-`Round/Campaign/Intro` the film (`IntroConfig.FirstRound`). For the owner: docs/FIRST_STEPS.md.
++`Round/Campaign/Intro` the film (`IntroConfig.FirstRound`). Before there is a round `MatchmakingService:isFirstAlone()` asks it: the
++countdown and the vote for the map are `FirstRound.Vote` seconds then, and whoever comes while they run brings the twenty back, counted
++from when it was opened (`MapVoteService`, `lengthen`). It is the one case in which a vote's end moves later. For the owner: docs/FIRST_STEPS.md.
+ 
+ ### The gunsmith
+ 
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/docs/BACKLOG.md /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/docs/BACKLOG.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/docs/BACKLOG.md	2026-12-29 11:56:43.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/docs/BACKLOG.md	2026-12-29 15:43:03.144262698 +0000
+@@ -165,11 +165,11 @@
+ little enough. They could come out of a ModuleScript in the place's ServerStorage that is not in the repository, or the
+ repository could be made private. The owner decides.
+ 
+-### 11. A first round alone still votes for the map
++### 11. Small things about a first round
+ 
+-Twenty seconds of it for somebody who presses nothing, about four maps they have never seen. It could have a shorter clock, like
+-the three others in `GameModeConfig.FirstRound`, or no vote at all. Left as it is: it is a choice. And the funnel cannot say
+-"lost without a kill": Roblox fills in the step. SHOP at TONIGHT'S JOB is a page on which somebody new can buy nothing yet.
++The funnel cannot say "lost without a kill": Roblox fills in the step. SHOP at TONIGHT'S JOB is a page on which somebody new can
++buy nothing yet. The vote for the map is ten seconds for them since the second build of alpha 80d (`GameModeConfig.FirstRound.Vote`,
++decided by the owner). A first round could still go without a vote at all.
+ 
+ ### 12. No pause while a stranger stands in the menu
+ 
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/docs/FIRST_STEPS.md /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/docs/FIRST_STEPS.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/docs/FIRST_STEPS.md	2026-12-29 11:56:43.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/docs/FIRST_STEPS.md	2026-12-29 15:42:31.520424145 +0000
+@@ -45,15 +45,16 @@
+ 
+ ## 3. What a first round waits for
+ 
+-Only for somebody who is new **and** alone in the round, in Classic and Campaign. As soon as a second one is in it, everything is as it always was.
++Only for somebody who is new **and** alone, in Classic and Campaign. As soon as a second one is there, everything is as it always was. The vote asks whether anybody else is on the server, in the menu too: a friend who joins while it runs brings the 20 seconds back.
+ 
+ | | Everybody | New and alone |
+ |---|---|---|
++| the vote for the map | 20 s | 10 s |
+ | READY waits | 45 s | 25 s |
+ | from there to wave 1 | 15 s | 8 s |
+ | quiet before the first howl | 8 to 12 s | 2 s |
+ 
+-READY ends the first one at once, as ever. The numbers are in `GameModeConfig.FirstRound`, and `Enabled = false` takes all three back.
++Picking a map ends the vote a moment later, and READY ends the wait at once, as ever. The numbers are in `GameModeConfig.FirstRound`, and `Enabled = false` takes all four back.
+ 
+ ### Measured
+ 
+@@ -61,7 +62,7 @@
+ 
+ | | before | now | with the film skipped after 3 s | without the film |
+ |---|---|---|---|---|
+-| presses PLAY NOW and nothing else | 165 s | 128 s | | |
+-| picks a map after 3 s and presses READY after 6 s | 118 s | 101 s | 41 s | 36 s |
++| presses PLAY NOW and nothing else | 165 s | 118 s | | |
++| picks a map after 3 s and presses READY after 6 s | 118 s | 100 s | 39 s | 35 s |
+ 
+-63 seconds of it are the film, the longest single thing. The next is the vote for the map: 20 seconds for somebody who does not pick one.
++63 seconds of it are the film, the longest single thing. The next is READY, 25 seconds for somebody who does not press it.
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/docs/PLAYTEST_ALPHA_80D.md /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/docs/PLAYTEST_ALPHA_80D.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/docs/PLAYTEST_ALPHA_80D.md	2026-12-29 11:56:43.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/docs/PLAYTEST_ALPHA_80D.md	2026-12-29 15:42:31.521249253 +0000
+@@ -25,7 +25,7 @@
+ |---|---|---|
+ | **BETA IS COMING** | the main menu, at the top | a strip of paper with the picture of ALPHA SURVIVOR. On a phone a press unfolds it. New players do not see it until their first round is over |
+ | **SKIP** | the film, only in somebody's very first round | large, in amber, at the top on the right. Everybody else has the small one |
+-| **A shorter wait** | the first round of somebody new who is alone | READY 25 seconds instead of 45, then 8 instead of 15 |
++| **A shorter wait** | the first round of somebody new who is alone | the vote for the map 10 seconds instead of 20, READY 25 instead of 45, then 8 instead of 15 |
+ | **The wheel** | hold PING | the same eight lines without `!`, and ten seconds between two of them. Roblox asks for both |
+ | **REMOVE and BAN** | WHO IS HERE, a name, only for the owner | each asks twice |
+ | **REMOVED AND BANNED** | the head of WHO IS HERE, only for the owner | who has just left, who is banned, LET BACK IN |
+@@ -90,10 +90,10 @@
+ 
+ ## 3. Somebody new (the published game, 10 minutes, an account that has never played, on a phone)
+ 
+-- [ ] PLAY NOW, then nothing at all. The vote for the map, the film with the large SKIP, TONIGHT'S JOB with STARTS IN 25, wave 1 eight seconds after it. Write down when the first zombie came.
++- [ ] PLAY NOW, then nothing at all. The vote for the map with 10 seconds, the film with the large SKIP, TONIGHT'S JOB with STARTS IN 25, wave 1 eight seconds after it. Write down when the first zombie came.
+ - [ ] The same with another new account, and SKIP as soon as it is there: the film is gone at once.
+ - [ ] With the sound off, SKIP, then do nothing: WALK stands on the left before WAVE 1, and BEHIND, LEFT, RIGHT or AHEAD at the foot before the first zombie is near.
+-- [ ] A friend joins while TONIGHT'S JOB is up: the number jumps up by 20.
++- [ ] A friend joins while the vote for the map is up: its number jumps up by 10. A friend joins while TONIGHT'S JOB is up: that number jumps up by 20.
+ - [ ] No strip at the top of the menu before the first round. After it, it is there as soon as the cards that come up by themselves are gone.
+ 
+ ## 4. With a friend (the published game, 15 minutes)
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/docs/TEST_EVENING.md /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/docs/TEST_EVENING.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/docs/TEST_EVENING.md	2026-12-29 11:56:43.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/docs/TEST_EVENING.md	2026-12-29 15:42:31.520812937 +0000
+@@ -264,7 +264,7 @@
+ - [ ] YES
+ - [ ] NO
+ 
+-From PLAY NOW to the first zombie: ____ seconds (About 130 is right. A phone needs a little more to load the map.)
++From PLAY NOW to the first zombie: ____ seconds (About 120 is right. A phone needs a little more to load the map.)
+ 
+ Where did they not know what to do? ________________
+ 
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/src/client/UI/MapVoteController.lua /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/src/client/UI/MapVoteController.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/src/client/UI/MapVoteController.lua	2026-12-29 11:56:43.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/src/client/UI/MapVoteController.lua	2026-12-29 15:36:56.838812452 +0000
+@@ -75,7 +75,8 @@
+ 	The Registry name and isOpen, dismiss and getDecided; the menu told through
+ 	setVoteOpen on every show and hide; the vote's own FreeCursor claim; the
+ 	pad captured on show and released on hide; the 0.4 s trailing send; a
+-	deadline that only ever moves earlier; the close 0.35 s after the map
++	deadline that only ever moves earlier, but for somebody who comes into the
++	short vote of a first round (onVoteUpdated); the close 0.35 s after the map
+ 	reports Ready or at RESULT_HOLD; HIDE lasting until the next vote; MAIN
+ 	MENU hiding and then opening the menu; and processed input, and input
+ 	after the result, ignored. One RenderStepped drives all of it.
+@@ -1258,9 +1259,8 @@
+ 	state.tally = payload.tally
+ 	state.voters = tonumber(payload.voters) or 0
+ 	--[[ The deadline can MOVE: the server collapses the clock the moment the
+-	     result can no longer change. Only ever accepted EARLIER than what we
+-	     hold — a later one would be the vote appearing to extend itself. A
+-	     real shortening says DECIDED and burns the fuse down to it. ]]
++	     result can no longer change. A real shortening says DECIDED and burns the
++	     fuse down to it. ]]
+ 	local moved = tonumber(payload.endsAt)
+ 	if moved and (state.endsAt <= 0 or moved < state.endsAt) then
+ 		local earlier = state.endsAt - moved
+@@ -1272,6 +1272,13 @@
+ 			state.shortenT = 0
+ 			refreshDecided()
+ 		end
++	elseif moved and not state.settled and moved - state.endsAt >= BOARD.SettledBy then
++		--[[ And LATER in one case: somebody new was alone and had the short vote, and a friend has come
++		     (GameModeConfig.FirstRound). The fuse grows back to what a team's would have left by now. ]]
++		state.duration += moved - state.endsAt
++		state.endsAt = moved
++		state.shortenFrom = state.fuseFraction
++		state.shortenT = 0
+ 	end
+ 	refreshTallies()
+ 	refreshWords()
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/src/server/Round/FirstRound.lua /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/src/server/Round/FirstRound.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/src/server/Round/FirstRound.lua	2026-12-29 11:56:43.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/src/server/Round/FirstRound.lua	2026-12-29 15:36:56.836655117 +0000
+@@ -3,9 +3,10 @@
+ 	FirstRound: who has never finished a round yet, and whether the round that is on is one player's first and
+ 	nobody else's.
+ 
+-	Two things ask. The film before a Campaign round, which a first round can go without (Round/Campaign/Intro,
+-	IntroConfig.FirstRound); and the round's own clock, which waits for somebody new and alone no longer than they
+-	need (GameModeConfig.FirstRound, RoundService).
++	Three things ask. The film before a Campaign round, which a first round can go without (Round/Campaign/Intro,
++	IntroConfig.FirstRound); the round's own clock, which waits for somebody new and alone no longer than they
++	need (GameModeConfig.FirstRound, RoundService); and the lobby before it, for the same reason (MatchmakingService,
++	isFirstAlone, which the vote for the map goes by as well).
+ 
+ 	By the finished rounds in their profile, and only where that is known for certain: a profile that is late, or
+ 	that could not be read, is anybody's, and an old player is never treated as a new one by mistake. UI/PlayNow goes
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/src/server/Round/MapVoteService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/src/server/Round/MapVoteService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/src/server/Round/MapVoteService.lua	2026-12-29 11:56:43.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/src/server/Round/MapVoteService.lua	2026-12-29 15:36:56.838541604 +0000
+@@ -4,6 +4,7 @@
+ 
+ 	Runs while the scoreboard is already on screen, so it costs no extra dead
+ 	time. Twenty seconds, one vote each, changeable until the clock runs out.
++	(Ten for somebody in their very first round who is alone: GameModeConfig.FirstRound.)
+ 
+ 	Two rules that matter more than they look:
+ 
+@@ -44,6 +45,9 @@
+ 
+ local active = false
+ local endsAt = 0
++-- Since when it is open, and whether it is the short one of somebody new who is alone (GameModeConfig.FirstRound.Vote).
++local openedAt = 0
++local short = false
+ local tieRandom = Random.new()
+ --[[ The cards of the vote that is open, kept so a player who joins during it
+      is shown the same vote everybody else is looking at. ]]
+@@ -188,6 +192,28 @@
+ 		return
+ 	end
+ 	endsAt = soon
++	short = false -- it ends because it is decided now, whoever comes
++end
++
++-- Whether the lobby's own countdown is the short one. Only in the lobby: the vote after a round is everybody's.
++local function isFirstAlone(): boolean
++	local state = roundState()
++	local matchmaking = Registry.find("MatchmakingService")
++	return (state == "Lobby" or state == "")
++		and matchmaking ~= nil
++		and matchmaking.started == true
++		and matchmaking:isFirstAlone()
++end
++
++--[[ Somebody has come while one who was new and alone was being asked: it is a team's vote from here on, as long as one
++     would be that was opened then. True when that has moved its end. ]]
++local function lengthen(): boolean
++	if not active or not short or isFirstAlone() then
++		return false
++	end
++	short = false
++	endsAt = math.max(endsAt, openedAt + VOTE.DurationSeconds)
++	return true
+ end
+ 
+ --[[ Resolves the vote. See the header for why a tie deliberately moves away from
+@@ -294,7 +320,9 @@
+ 	end
+ 
+ 	active = true
+-	endsAt = serverNow() + VOTE.DurationSeconds
++	openedAt = serverNow()
++	short = isFirstAlone()
++	endsAt = openedAt + (if short then GameModeConfig.FirstRound.Vote else VOTE.DurationSeconds)
+ 
+ 	local cards = {}
+ 	for _, id in options do
+@@ -509,6 +537,9 @@
+ 			return
+ 		end
+ 	end
++	if lengthen() then
++		broadcastTally()
++	end
+ 	if serverNow() >= endsAt then
+ 		self:_finish(resolve())
+ 	end
+@@ -541,7 +572,12 @@
+ 		if not active then
+ 			return
+ 		end
++		local longer = lengthen()
+ 		Remotes.Event.MapVoteStarted:FireClient(player, { options = currentCards, endsAt = endsAt })
++		if longer then
++			broadcastTally()
++			return
++		end
+ 		Remotes.Event.MapVoteUpdated:FireClient(
+ 			player,
+ 			{ tally = tally(), voters = countVoters(), endsAt = endsAt }
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/src/server/Round/MatchmakingService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/src/server/Round/MatchmakingService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/src/server/Round/MatchmakingService.lua	2026-12-29 11:56:43.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/src/server/Round/MatchmakingService.lua	2026-12-29 15:36:56.838268810 +0000
+@@ -56,6 +56,7 @@
+ local Remotes = require(Shared.Net.Remotes)
+ local Trove = require(Shared.Util.Trove)
+ 
++local FirstRound = require(script.Parent.FirstRound)
+ local QuickSearch = require(script.Parent.QuickSearch)
+ local LeaveMatch = require(script.Parent.LeaveMatch)
+ local Teleport = require(script.Parent.Teleport)
+@@ -161,6 +162,8 @@
+      used to be twenty more seconds for everybody, for as long as they liked. ]]
+ local countingSince = 0
+ local LOBBY_LONGEST = 60
++-- Whether what is counted is the short one of somebody new who is alone (isFirstAlone).
++local countsShort = false
+ local lobbyHoldUntil = 0 -- the post-round scoreboard window; no countdown until then
+ --[[ Set as a round that sends its team home ends (every Campaign round, and a
+      wipe in the other modes), to the end of its post-round window. Until then
+@@ -1174,6 +1177,31 @@
+ 	Remotes.Event.LobbyStateChanged:FireClient(player, payload)
+ end
+ 
++--[[ Whether the only one here has never finished a round, is going into one, and nobody is on the way to them. Nobody has
++     to be waited for then, and the vote for the map is as short as this countdown (GameModeConfig.FirstRound.Vote):
++     MapVoteService asks as well. A party's own server fills up one loading screen at a time, and a search may bring
++     somebody any moment: those are never alone, whoever is here so far. ]]
++function MatchmakingService:isFirstAlone(): boolean
++	local here = Players:GetPlayers()
++	if
++		not GameModeConfig.FirstRound.Enabled
++		or #here ~= 1
++		or (claimedMode ~= MODES.Classic and claimedMode ~= MODES.Campaign)
++		or (IS_PRIVATE and not begunHere)
++		or next(searching) ~= nil
++	then
++		return false
++	end
++	local parties = Registry.find("LobbyService")
++	return not (parties and parties:isSending()) and FirstRound.isNew(here[1])
++end
++
++-- When a countdown that begins at `from` is over, for whoever is here now.
++local function countFrom(from: number): number
++	countsShort = MatchmakingService:isFirstAlone()
++	return from + (if countsShort then GameModeConfig.FirstRound.Vote else MM.LobbyCountdown)
++end
++
+ --[[ Recomputes which mode this server's lobby belongs to, resetting the clock
+      only when the answer actually changed, and not without end (LOBBY_LONGEST). Never runs during a round: the mode
+      is settled the moment the first wave lands. ]]
+@@ -1196,10 +1224,10 @@
+ 		local from = math.max(serverNow(), lobbyHoldUntil)
+ 		if first then
+ 			countingSince = from
+-			countdownEndsAt = from + MM.LobbyCountdown
++			countdownEndsAt = countFrom(from)
+ 		else
+ 			countdownEndsAt =
+-				math.max(countdownEndsAt, math.min(from + MM.LobbyCountdown, countingSince + LOBBY_LONGEST))
++				math.max(countdownEndsAt, math.min(countFrom(from), countingSince + LOBBY_LONGEST))
+ 		end
+ 	else
+ 		countdownEndsAt = 0
+@@ -2380,7 +2408,7 @@
+ 	-- own end-of-round stats.
+ 	if now < lobbyHoldUntil then
+ 		countingSince = lobbyHoldUntil
+-		countdownEndsAt = lobbyHoldUntil + MM.LobbyCountdown
++		countdownEndsAt = countFrom(lobbyHoldUntil)
+ 		return
+ 	end
+ 
+@@ -2394,10 +2422,17 @@
+ 		-- server ends up running fifteen minutes of waves for an empty map.
+ 		countingSince = now
+ 		countdownEndsAt = now + MM.LobbyCountdown
++		countsShort = false
+ 		return
+ 	end
+ 	table.clear(along.toldAlone)
+ 
++	-- Somebody has come while one who was new and alone was being asked: it is a team's countdown from here on.
++	if countsShort and not MatchmakingService:isFirstAlone() then
++		countsShort = false
++		countdownEndsAt = math.max(countdownEndsAt, countingSince + MM.LobbyCountdown)
++	end
++
+ 	-- A full server has nothing left to wait for, so it stops waiting.
+ 	if players >= maxPlayersFor(mode) then
+ 		countdownEndsAt = math.min(countdownEndsAt, now + MM.LobbyCountdownWithFullServer)
+@@ -2407,6 +2442,7 @@
+ 	local rest = if #Players:GetPlayers() == 1 then MM.LobbyCountdownAlone else MM.LobbyCountdownDecided
+ 	if now + rest < countdownEndsAt and nothingOpen(mode) then
+ 		countdownEndsAt = now + rest
++		countsShort = false
+ 	end
+ 
+ 	if now >= countdownEndsAt and not isHeld(mode) then
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/src/shared/Config/GameConfig.lua /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/src/shared/Config/GameConfig.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/src/shared/Config/GameConfig.lua	2026-12-29 11:56:46.598326308 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/src/shared/Config/GameConfig.lua	2026-12-29 15:42:31.524791754 +0000
+@@ -27,7 +27,7 @@
+ 	none. If it is stale, the log says so honestly: the code in Studio is at least
+ 	as new as this date, and no newer than the push that set it.
+ ]]
+-GameConfig.BuildStamp = "2026-12-29-alpha80d"
++GameConfig.BuildStamp = "2026-12-29-alpha80d2"
+ 
+ --[[
+ 	What the game calls itself, on screen.
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/src/shared/Config/GameModeConfig.lua /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/src/shared/Config/GameModeConfig.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/src/shared/Config/GameModeConfig.lua	2026-12-29 11:56:43.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/src/shared/Config/GameModeConfig.lua	2026-12-29 15:36:56.836273717 +0000
+@@ -1074,15 +1074,20 @@
+ --[[ Matchmaking. One place, one round per server. See MatchmakingService. ]]
+ --[[
+ 	Somebody's very first round, when nobody else is in it (server/Round/FirstRound). They have watched a film a minute
+-	long and want to play, and what the round waits for after it is there for a team: time to agree on what to buy,
+-	time to find each other. Measured from PLAY NOW to a zombie within 40 studs (scenes/stairs_timeline), by somebody
+-	who presses nothing else, it was 165 seconds, and 63 of those are the film.
++	long and want to play, and what the round waits for before and after it is there for a team: time to agree on a map
++	and on what to buy, time to find each other. Measured from PLAY NOW to a zombie within 40 studs
++	(scenes/stairs_timeline), by somebody who presses nothing else, it was 165 seconds, and 63 of those are the film.
+ 
+-	All three only ever take time off, and only while they are alone. The moment a second one is in the round it is a
++	All four only ever take time off, and only while they are alone. The moment a second one is there it is a
+ 	team's, with a team's numbers. Off, everybody has the same.
+ ]]
+ GameModeConfig.FirstRound = table.freeze({
+ 	Enabled = true,
++	--[[ How long the vote for the map is open and the lobby counts, in place of MapConfig.Vote.DurationSeconds and
++	     Matchmaking.LobbyCountdown (both 20). They look at four places they have never seen, and have nobody to agree
++	     with. Picking one ends it a moment later, as ever. Not while somebody else is on the server, in its menu too,
++	     or on the way to it; and whoever comes while it runs brings the twenty seconds back. ]]
++	Vote = 10,
+ 	--[[ How long the round waits for their READY, in place of Classic.ReadyCap (45). What stands on the screen then is
+ 	     TONIGHT'S JOB, three pictures with ten words under them. READY ends it at once, as ever. ]]
+ 	ReadyCap = 25,
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/tests/rig/README.md /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/tests/rig/README.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/tests/rig/README.md	2026-12-29 11:56:43.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/tests/rig/README.md	2026-12-29 15:42:31.524434002 +0000
+@@ -256,6 +256,7 @@
+ | `company_round` | a whole round by eight bots with the watch allowed to act, a REMOVE, a BAN and a LEAVE MATCH in it (`mode=`, `map=`, `help=1`) |
+ | `newcomer_friend` | a friend who joins somebody's first round at another second each time (19 of them, Campaign and Classic): the gate, the prep, the steps (`case=`, `friend=0`) |
+ | `newcomer_ways` | what strangers do instead: leave in the film, close the app, press three times, leave in wave 1 and come back (`case=`) |
++| `first_vote` | for how long the vote for the map is open and the lobby counts: ten seconds for somebody new and alone, twenty for everybody else, and twenty again as soon as somebody comes; a party's server, another mode, the menu and back, the round after it (`case=` `mode=`) |
+ | `saves_requests` | how often eight players and a round of Classic ask the stores, by store and kind of key (runs on an older tree as well) |
+ | `truth_pass` | somebody who has paid for a pass stands in no book, though Roblox goes on saying no until they come back |
+ | `papers_cheat` | "The cheat" of docs/PLAYTEST_ALPHA_80D.md as it is written there: a jump of 200 studs is noticed while a hand is on the mouse, not after ten still seconds without a word, and with Watch:act they are put back (`map=`) |
+@@ -514,6 +515,7 @@
+ | `screens_often` | (alpha 80d) the fifth invitation: why it was not sent can be read |
+ | `company_live` | (alpha 80d, boot=0; `open=wheel`, `pause`, `list`) what somebody said goes with them; NOT SENT after three seconds; put out by the server and in the menu |
+ | `newcomer_evening` | (alpha 80d, boot=0) every word that comes onto the glass with its second, real client and real server; `skip= skips= map= ready= shop= mode= friend= invite= rounds= until=fight every=5`; fails when WALK or the howl's words come too late |
++| `first_vote` | (alpha 80d) the clock and the fuse of the short vote on the glass, and how they grow when a friend comes |
+ | `truth_locale` | (alpha 80d, boot=0) the day on REMOVED AND BANNED in a language that has no dates |
+ | `weld_tool` | (alpha 80d) every way a Classic Tool leaves the hand and comes back: the first press fires, and a tap may |
+ | `cost_phone` | (alpha 80d) a measuring: what a second of the menu, of a fight and of a Classic Tool costs a client, and the share of what 80d added |
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/tests/rig/scenarios/alone_first.luau /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/tests/rig/scenarios/alone_first.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/tests/rig/scenarios/alone_first.luau	2026-12-29 11:56:43.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/tests/rig/scenarios/alone_first.luau	2026-12-29 15:40:30.610839804 +0000
+@@ -67,7 +67,9 @@
+ 			local from = S.now()
+ 			pick(a)
+ 			local clock = said()
+-			S.expect(math.abs(clock - (20 - (S.now() - from))) < 1.5, "the clock says %.1f s", clock)
++			-- Ten for whoever is new and alone, since alpha 80d (GameModeConfig.FirstRound).
++			local whole = (S.lib("Config/GameModeConfig").FirstRound or {}).Vote or 20
++			S.expect(math.abs(clock - (whole - (S.now() - from))) < 1.5, "the clock says %.1f s", clock)
+ 			a.fire("CastMapVote", "Crossroads")
+ 			S.wait(3.5)
+ 			S.expect(not S.service("MapVoteService"):isActive(), "one press settles the map")
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/tests/rig/scenarios/first_vote.luau /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/tests/rig/scenarios/first_vote.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/tests/rig/scenarios/first_vote.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/tests/rig/scenarios/first_vote.luau	2026-12-29 15:39:35.529611688 +0000
+@@ -0,0 +1,280 @@
++--[[
++	first_vote — for how long the vote for the map is open and the lobby counts: ten seconds for somebody who has never
++	finished a round and is alone on the server (GameModeConfig.FirstRound.Vote), twenty for everybody else. Whoever comes
++	while it runs brings the twenty back, counted from when it was opened, on every screen and in the round's own start.
++	`case=` runs one of them, `mode=` in Classic or Campaign.
++]]
++
++return {
++	seconds = 6000,
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local Modes = S.lib("Config/GameModeConfig")
++		local only, first = S.opt("case", nil), true
++		local MODE = S.opt("mode", "Campaign")
++		local SHORT, WHOLE = Modes.FirstRound.Vote, S.lib("Config/MapConfig").Vote.DurationSeconds
++		local function case(name: string, f: () -> ())
++			if only and not string.find(name, only, 1, true) then
++				return
++			end
++			if not first then
++				S.restart()
++			end
++			first = false
++			S.log("== %s", name)
++			f()
++		end
++		local function clock(): number
++			return S.world():GetServerTimeNow()
++		end
++		local function join(name: string, rounds: number?): any
++			local c = S.join(name)
++			c.ends, c.lobby, c.opened = {}, {}, 0
++			c.on("MapVoteStarted", function(said)
++				c.opened += 1
++				table.insert(c.ends, said.endsAt)
++			end)
++			c.on("MapVoteUpdated", function(said)
++				if said.endsAt ~= c.ends[#c.ends] then
++					table.insert(c.ends, said.endsAt)
++				end
++			end)
++			c.on("LobbyStateChanged", function(said)
++				if said.endsAt > 0 and math.abs(said.endsAt - (c.lobby[#c.lobby] or 0)) > 0.3 then
++					table.insert(c.lobby, said.endsAt)
++				end
++			end)
++			if rounds then
++				S.till(function()
++					return c.loaded and S.service("ProfileService"):isReady(c.player)
++				end, 60, name .. " is here")
++				S.service("ProfileService"):getLifetime(c.player).rounds = rounds
++			end
++			return c
++		end
++		-- They pick, and the vote opens: when that was.
++		local function pick(c: any, mode: string?): number
++			local votes = c.opened
++			c.fire("RequestMode", mode or MODE)
++			S.till(function()
++				return c.opened > votes
++			end, 5, "the vote opens")
++			return clock()
++		end
++		-- What a screen holds for the end of the vote and of the lobby's count, from `at` on.
++		local function told(c: any, at: number, vote: number, lobby: number?)
++			local ends = (c.ends[#c.ends] or 0) - at
++			S.expect(
++				math.abs(ends - vote) < 0.6,
++				"%s: the vote ends after %.1f s and not %.1f",
++				c.name,
++				ends,
++				vote
++			)
++			if lobby then
++				local count = (c.lobby[#c.lobby] or 0) - at
++				S.expect(
++					math.abs(count - lobby) < 0.9,
++					"%s: the lobby counts %.1f s and not %.1f",
++					c.name,
++					count,
++					lobby
++				)
++			end
++		end
++		-- And when the round really begins.
++		local function begins(at: number, after: number, most: number?)
++			S.till(function()
++				return S.attr(GA.RoundState) ~= "Lobby"
++			end, 60, "the round begins")
++			local took = clock() - at
++			S.expect(
++				took > after - 0.6 and took < (most or after + 1.2),
++				"the round begins after %.1f s and not %.1f",
++				took,
++				after
++			)
++		end
++		-- With somebody who is not new the difficulty is voted for as well: only that nobody is robbed of time counts.
++		local LATER = 60
++
++		for _, mode in { MODE, if MODE == "Campaign" then "Classic" else "Campaign" } do
++			case("new and alone, " .. mode, function()
++				local a = join("Ana", 0)
++				local at = pick(a, mode)
++				S.wait(1)
++				told(a, at, SHORT, SHORT)
++				begins(at, SHORT)
++				S.expect(a.opened == 1 and #a.ends == 1, "the clock was moved: %d ends", #a.ends)
++			end)
++		end
++		case("somebody with rounds behind them", function()
++			local a = join("Ana", 3)
++			local at = pick(a)
++			S.wait(1)
++			told(a, at, WHOLE)
++			begins(at, WHOLE, LATER)
++		end)
++		case("new and alone, and picks one", function()
++			local a = join("Ana", 0)
++			local at = pick(a)
++			S.wait(2)
++			a.fire("CastMapVote", a.last.MapVoteStarted[1].options[2].id)
++			S.wait(1)
++			told(a, at, 5)
++			begins(at, SHORT, SHORT + 1)
++			S.expect(S.attr(GA.CurrentMap) ~= nil, "a map")
++		end)
++		for _, after in { 0.3, 4, 9.4 } do
++			for _, rounds in { 9, 0 } do
++				case(
++					string.format("a friend %s after %.1f s", if rounds == 0 then "who is new" else "", after),
++					function()
++						local a = join("Ana", 0)
++						local at = pick(a)
++						while clock() < at + after do
++							S.wait(0.05)
++						end
++						local b = join("Bea")
++						S.wait(0.6)
++						told(a, at, WHOLE)
++						told(b, at, WHOLE)
++						S.till(function()
++							return b.loaded and S.service("ProfileService"):isReady(b.player)
++						end, 30, "Bea is here")
++						S.service("ProfileService"):getLifetime(b.player).rounds = rounds
++						if S.attr(GA.RoundState) == "Lobby" then
++							b.fire("RequestMode", MODE)
++						end
++						begins(at, WHOLE, LATER)
++						S.expect(a.opened == 1 and b.opened == 1, "the vote was opened again")
++					end
++				)
++			end
++		end
++		case("a friend after it is decided", function()
++			local a = join("Ana", 0)
++			local at = pick(a)
++			S.wait(2)
++			a.fire("CastMapVote", a.last.MapVoteStarted[1].options[1].id)
++			S.wait(1)
++			local b = join("Bea")
++			S.wait(0.6)
++			-- What she picked stands, as in every vote that is settled; and there is time for the other one to get ready.
++			told(a, at, 5)
++			begins(at, WHOLE, LATER)
++			S.expect(b.player.Parent ~= nil, "Bea is here")
++		end)
++		case("two who are new", function()
++			local a, b = join("Ana", 0), join("Bea", 0)
++			local at = pick(a)
++			S.wait(1)
++			told(a, at, WHOLE)
++			told(b, at, WHOLE)
++			-- One goes: what is on the clock stays.
++			S.wait(3)
++			S.leave(b)
++			S.wait(2)
++			told(a, at, WHOLE)
++			begins(at, WHOLE)
++		end)
++		case("another mode in the middle of it", function()
++			local a = join("Ana", 0)
++			local at = pick(a, "Campaign")
++			S.wait(4)
++			at = pick(a, "Classic")
++			S.wait(1)
++			told(a, at, SHORT, SHORT)
++			begins(at, SHORT)
++		end)
++		case("back to the menu and in again", function()
++			local a = join("Ana", 0)
++			local at = pick(a)
++			S.wait(3)
++			a.fire("LeaveMatch")
++			S.wait(1.5)
++			a.fire("RequestMode", MODE)
++			begins(at, SHORT, WHOLE + SHORT + 2)
++		end)
++		case("versus with one, which is Classic then", function()
++			local a = join("Ana", 0)
++			local at = pick(a, "Versus")
++			S.wait(1)
++			told(a, at, SHORT, SHORT)
++			begins(at, SHORT)
++		end)
++		case("every man with one", function()
++			-- Held at whole until there are two, and it does not begin.
++			local a = join("Ana", 0)
++			a.fire("RequestMode", "EveryMan")
++			S.wait(32)
++			S.expect(S.attr(GA.RoundState) == "Lobby", "a round for two began with one")
++			local vote = a.ends[1]
++			S.expect(vote == nil or a.lobby[1] == nil or vote - a.lobby[1] > -1, "the vote is the short one")
++		end)
++		case("a party's own server", function()
++			S.config.private = "party"
++			S.restart()
++			local a = join("Ana", 0)
++			local at = pick(a)
++			S.wait(1)
++			told(a, at, WHOLE)
++			while clock() < at + 13 do
++				S.wait(0.1)
++			end
++			S.expect(S.attr(GA.RoundState) == "Lobby", "it began while her friends were still on their way")
++			local b = join("Bea", 0)
++			begins(at, WHOLE, LATER)
++			S.expect(b.player.Parent ~= nil, "Bea is here")
++			S.config.private = nil
++		end)
++		case("a profile that cannot be read", function()
++			S.allow("could not load a profile")
++			S.E.dataDown = true
++			local a = join("Ana")
++			S.till(function()
++				return S.service("ProfileService"):isDegraded(a.player)
++			end, 200, "it is a makeshift one")
++			local at = pick(a)
++			S.wait(1)
++			told(a, at, WHOLE)
++			S.E.dataDown = false
++		end)
++		case("the round after it", function()
++			local a = join("Ana", 0)
++			local clients = S.round({ mode = "Classic", map = "Clinton", clients = { a } })
++			S.ready(clients)
++			S.till(function()
++				return S.attr("FL_WavePhase") == "Active"
++			end, 120, "the first wave")
++			S.service("RoundService"):endRound("TeamWipe")
++			S.till(function()
++				return S.attr(GA.RoundState) == "Lobby"
++			end, 120, "the menu")
++			S.wait(3)
++			S.expect(
++				S.service("ProfileService"):getLifetime(a.player).rounds == 1,
++				"it was a round (%s)",
++				tostring(S.service("ProfileService"):getLifetime(a.player).rounds)
++			)
++			local at = pick(a, "Classic")
++			S.wait(1)
++			told(a, at, WHOLE)
++		end)
++		case("switched off", function()
++			S.G.core.E.patch = function(path, source)
++				return if string.find(path, "GameModeConfig.lua", 1, true)
++					then (string.gsub(source, "(FirstRound = table%.freeze%({%s+Enabled = )true", "%1false"))
++					else nil
++			end
++			S.restart()
++			S.expect(S.lib("Config/GameModeConfig").FirstRound.Enabled == false, "it is off")
++			local a = join("Ana", 0)
++			local at = pick(a)
++			S.wait(1)
++			told(a, at, WHOLE)
++			begins(at, WHOLE)
++			S.G.core.E.patch = nil
++		end)
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/tests/rig/scenarios/newcomer_friend.luau /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/tests/rig/scenarios/newcomer_friend.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/tests/rig/scenarios/newcomer_friend.luau	2026-12-29 11:56:43.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/tests/rig/scenarios/newcomer_friend.luau	2026-12-29 15:39:35.530051730 +0000
+@@ -55,10 +55,11 @@
+ 			end,
+ 		}
+ 		local PLAN = {
++			-- (Ten seconds, and twenty from the moment they come.)
+ 			{ "vote", 0.5 },
+-			{ "vote", 10 },
+-			{ "vote", 18.5 },
+-			{ "vote", 19.7 },
++			{ "vote", 5 },
++			{ "vote", 8.5 },
++			{ "vote", 9.7 },
+ 			{ "film", 0 },
+ 			{ "film", 0.4 },
+ 			{ "film", 3 },
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/tests/rig/scenes/first_vote.luau /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/tests/rig/scenes/first_vote.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/rel80d/tests/rig/scenes/first_vote.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/vote//tree/tests/rig/scenes/first_vote.luau	2026-12-29 15:40:50.031702961 +0000
+@@ -0,0 +1,98 @@
++--[[
++	first_vote — the vote for the map of somebody new who is alone (GameModeConfig.FirstRound.Vote), on the glass: ten
++	seconds beside the fuse. When a friend comes the number goes up to what a team's vote would have left, the fuse grows
++	with it, nothing says DECIDED, and both burn down from there. One that was settled first stays as short as it was made.
++]]
++
++menu({ rounds = 0 })
++local Vote = Registry.find("MapVoteController")
++local function now(): number
++	return workspace:GetServerTimeNow()
++end
++local function lobby(ends: number, players: number)
++	hear("LobbyStateChanged", {
++		mode = "Campaign",
++		countdown = math.ceil(ends - now()),
++		endsAt = ends,
++		players = players,
++		starring = { { me.UserId, me.DisplayName } },
++		maxPlayers = 8,
++		canStart = true,
++		awaitingChoice = false,
++		inProgress = false,
++		waveIndex = 0,
++		joinable = false,
++		pickedBy = me.Name,
++	})
++end
++local screen = playerGui.FL_MapVote
++local function seconds(): number
++	local label = screen:FindFirstChild("Seconds", true)
++	return if label.Visible then tonumber(label.Text) or -1 else -1
++end
++-- How much of the fuse is left.
++local function fuse(): number
++	return screen:FindFirstChild("Fuse", true).Size.X.Offset
++		/ screen:FindFirstChild("FuseTrack", true).Size.X.Offset
++end
++local function decided(): boolean
++	for _, each in words(screen) do
++		if each.text == "DECIDED" then
++			return true
++		end
++	end
++	return false
++end
++local function near(value: number, wanted: number, by: number, what: string)
++	expect(math.abs(value - wanted) <= by, "%s: %.2f and not %.2f", what, value, wanted)
++end
++
++-- ── a friend comes after four seconds ───────────────────────────────────────
++
++local from = now()
++lobby(from + 10, 1)
++local ids = votes(10)
++run(3)
++expect(Vote:isOpen(), "the vote is open")
++near(seconds(), 7, 1, "alone, after three seconds")
++near(fuse(), 0.7, 0.06, "and the fuse")
++checkGlass(screen, "alone")
++SHOT("alone")
++run(1)
++E.addPlayer("Bea_Bea", 3001, "Bea_Bea")
++hear("MapVoteUpdated", { tally = {}, voters = 0, endsAt = from + 20 })
++lobby(from + 20, 2)
++run(0.1)
++expect(not decided(), "nothing is decided by it")
++run(1)
++near(seconds(), 15, 1, "a second after she has come")
++near(fuse(), 0.745, 0.05, "and the fuse has grown")
++expect(not decided(), "still nothing is decided")
++checkGlass(screen, "a friend")
++SHOT("friend")
++run(5)
++near(seconds(), 10, 1, "and it burns down from there")
++near(fuse(), 0.495, 0.05, "the fuse as well")
++-- Settled now: it says so, and a later end is nobody's any more.
++hear("MapVoteUpdated", { tally = { [ids[1]] = 2 }, voters = 2, endsAt = now() + 3 })
++run(0.6)
++expect(decided(), "both have picked: DECIDED")
++local left = fuse()
++hear("MapVoteUpdated", { tally = { [ids[1]] = 2 }, voters = 2, endsAt = from + 40 })
++run(0.5)
++expect(decided() and fuse() <= left + 0.01, "a settled vote does not grow again")
++hear("MapVoteResult", { winner = ids[1], tally = { [ids[1]] = 2 } })
++run(9.5)
++expect(not Vote:isOpen(), "and the vote is gone")
++
++-- ── and with nobody coming ──────────────────────────────────────────────────
++
++from = now()
++lobby(from + 10, 1)
++votes(10)
++run(8.5)
++near(seconds(), 2, 1, "the last seconds of a short one")
++near(fuse(), 0.15, 0.06, "with the end of the fuse")
++hear("MapVoteResult", { winner = ids[2], tally = {} })
++run(9.5)
++expect(not Vote:isOpen(), "gone as well")
