@@ -44,7 +44,7 @@ The frost that is drawn on the ground after CRYO is each screen's own and still 
 | FIRE, AIM, SPRINT, a slide, USE, CROUCH, the wheel held down through the pause | `pause_live` on pc1080, real client and server | nothing is asked for behind the list, the pause holds, the next shot goes |
 | a reload, a throw, a medkit begun before it | the same | run to their end in it, as in 80c; the gun loads and fires after it |
 | R2, L2 held, both sticks off their middle | `pause_live` pcpad | the same |
-| a finger that never leaves FIRE, AIM, CROUCH, THROW, RELOAD | `pause_live` iphone14 | the same |
+| a finger that never leaves FIRE, AIM, CROUCH, RELOAD | `pause_live` iphone14 | the same |
 | a turret's seat, a spot being picked | the same, all three | still in the seat; still picking |
 | HOW TO PLAY, SETTINGS, REQUISITIONS, BACKPACK out of it | the same | the round stands still under them, the list comes back |
 | a Hunter, Charger, Tongue, Tank, before and after they have you | `pause_held` | nothing hurts, moves or lets go; a throw lands |

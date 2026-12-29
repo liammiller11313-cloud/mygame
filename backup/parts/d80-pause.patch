@@ -63,17 +63,17 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/client/UI/VaultController.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/client/UI/VaultController.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/client/UI/VaultController.lua	2026-12-29 08:27:18.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/client/UI/VaultController.lua	2026-12-29 08:46:40.985829095 +0000
-@@ -1890,7 +1890,8 @@
- 	     the chat; and the weapon slots on the same keys stay quiet, since
- 	     InputController is switched off while a page is open (setSuppressed). ]]
- 	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
--		if processed or not state.open or state.mode ~= "keypad" then
-+		-- (Nor under the list of PAUSED, which does not draw it: a code sent from there is one nobody answers.)
-+		if processed or not state.open or not gui.Enabled or state.mode ~= "keypad" then
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/client/UI/VaultController.lua	2026-12-29 09:16:45.825909879 +0000
+@@ -1894,7 +1894,8 @@
  			return
  		end
  		local key = TYPED[input.KeyCode]
+-		if key then
++		-- (Not under the list of PAUSED, which does not draw it: a code sent from there is one nobody answers.)
++		if key and gui.Enabled then
+ 			press(key)
+ 		end
+ 	end)
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Abilities/Abilities/Airstrike.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Abilities/Abilities/Airstrike.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Abilities/Abilities/Airstrike.lua	2026-12-29 08:27:18.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Abilities/Abilities/Airstrike.lua	2026-12-29 08:42:50.161548567 +0000

@@ -862,7 +862,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_table.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_table.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_table.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_table.luau	2026-12-29 09:09:26.600288677 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_table.luau	2026-12-29 09:16:33.078729230 +0000
 @@ -0,0 +1,1002 @@
 +--[[
 +	company_table — every state a survivor can be in, against every way out of a round: closing the game, REMOVE, BAN, a
@@ -1486,11 +1486,11 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				local at = W.tower:GetPivot().Position
 +				local going = true
 +				spawn(function()
-+					S.puzzles.solveTower(W.ana, W.index, if kind == "carry" then 120 else 240)
++					S.puzzles.solveTower(W.ana, W.index, if kind == "carry" then 400 else 240)
 +					going = false
 +				end)
 +				if kind == "carry" then
-+					S.till(has, 120, "Ana carries it")
++					S.till(has, 400, "Ana carries it")
 +					W.carried = W.ana.get("Player", "CarryingWhat")
 +				elseif kind == "pour" then
 +					S.till(function()

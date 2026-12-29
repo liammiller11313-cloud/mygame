@@ -1,3 +1,16 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/scripts/campaign_ladder.py /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/scripts/campaign_ladder.py
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/scripts/campaign_ladder.py	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/scripts/campaign_ladder.py	2026-12-29 09:21:49.505603475 +0000
+@@ -1101,7 +1101,8 @@
+     (
+         "local announcement = wave.announcement if mode == CAMPAIGN and entry.finale and wave.signalAnnouncement "
+         "and Workspace:GetAttribute(Attributes.Game.CampaignMastLabel) == CampaignConfig.Copy.PromptSignal then "
+-        'announcement = wave.signalAnnouncement end say("", announcement, SAY_ANNOUNCE)',
++        'announcement = wave.signalAnnouncement end if entry.index ~= 1 or not stillShort() then '
++        'say("", announcement, SAY_ANNOUNCE)',
+         "_enterWave's callout is no longer the wave's own announcement outside a Campaign finale with no "
+         "radio mast (HOLD THE LINE there, as the wave poster says)",
+     ),
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/client/UI/BadgeCard.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/src/client/UI/BadgeCard.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/client/UI/BadgeCard.lua	2026-12-29 08:27:18.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/src/client/UI/BadgeCard.lua	2026-12-29 08:38:52.745532277 +0000
@@ -508,8 +521,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/newcomer_evening.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/tests/rig/scenes/newcomer_evening.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/newcomer_evening.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/tests/rig/scenes/newcomer_evening.luau	2026-12-29 09:13:56.045487679 +0000
-@@ -0,0 +1,331 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/tests/rig/scenes/newcomer_evening.luau	2026-12-29 09:22:34.285487089 +0000
+@@ -0,0 +1,372 @@
 +--[[
 +	newcomer_evening — somebody's first minutes with the real client and the real server behind it (wire/live.luau), as a
 +	stranger spends them: every word that comes onto the screen with its second, and a picture every `every` seconds.
@@ -521,6 +534,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		tv=1                they press TURN ON THE TV as soon as it is asked for
 +		map=1               they press the first map (2, 3 or 4: another one)
 +		ready=6             they press READY so many seconds after the page is up
++		moves=1             they walk and look round by themselves as soon as the gate is open
 +		shop=1              they open the shop at the gate and stay in it
 +		mode=Classic        they ask for this one and not for PLAY NOW's
 +		friend=12           a friend is on the server and joins the round so many seconds after PLAY NOW (friendrounds=9)
@@ -596,6 +610,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +
 +-- What came onto the glass since the last look: numbers that count are one word.
 +local shown: { [string]: boolean } = {}
++local said: { [string]: number } = {} -- the first second of each word
 +local function tell()
 +	local there: { [string]: boolean } = {}
 +	for _, gui in screens() do
@@ -603,6 +618,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		for _, word in words(gui) do
 +			local text = string.gsub(string.gsub(word.text, "%s+", " "), "%d+", "#")
 +			local id = gui.Name .. ":" .. text
++			said[word.text] = said[word.text] or now()
 +			if text ~= "" and text ~= " " and not there[id] then
 +				there[id] = true
 +				if not shown[id] then
@@ -761,6 +777,19 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	if at["the round is set up"] and workspace:GetAttribute("FL_ReadyHold") ~= true then
 +		mark("the gate opens")
 +	end
++	if
++		X.moves
++		and at["the gate opens"]
++		and since("the gate opens") > 0.5
++		and mark("WALKS AND LOOKS ROUND")
++	then
++		live.G.core.S.task.spawn(function()
++			local from = live.ana.root().Position
++			for _, way in { { 12, 0 }, { 12, 12 }, { 0, 12 }, { 0, 0 } } do
++				live.ana.walkTo(from + live.G.core.T.Vector3.new(way[1], 0, way[2]), 3, 2)
++			end
++		end)
++	end
 +	if state == "InProgress" then
 +		mark("wave 1")
 +	end
@@ -821,6 +850,31 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		break
 +	end
 +end
++-- Whoever has never played learns to walk before anything comes, and reads from which side it does.
++if not X.rounds and not X.friend and at["the first zombie is within 40 studs"] then
++	local walk, howl = said["WALK"], nil
++	for text, when in said do
++		if string.find(text, "THE HORDE, FAR OFF", 1, true) then
++			howl = when
++		end
++	end
++	expect(
++		X.moves or (walk ~= nil and walk < at["wave 1"]),
++		"WALK comes before wave 1 (%s, %.1f)",
++		tostring(walk),
++		at["wave 1"]
++	)
++	local badge = said["BADGE EARNED"]
++	expect(badge ~= nil or not X.moves, "whoever knows how has the badge's card in the prep")
++	expect(badge == nil or badge < at["wave 1"], "no badge's card is up as the first of them come")
++	expect(
++		howl ~= nil and howl < at["the first zombie is within 40 studs"],
++		"the howl's words come before they do (%s, %.1f)",
++		tostring(howl),
++		at["the first zombie is within 40 studs"]
++	)
++end
++expect(said["-0"] == nil, "a clock says -0")
 +local steps = {}
 +for _, each in server.E.charts do
 +	if each.call == "Onboarding" and each.name == "Ana" then

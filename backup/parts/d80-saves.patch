@@ -123,8 +123,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/worlds/saves_evenings.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/tests/rig/worlds/saves_evenings.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/worlds/saves_evenings.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/tests/rig/worlds/saves_evenings.luau	2026-12-29 09:11:58.021510980 +0000
-@@ -0,0 +1,970 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/tests/rig/worlds/saves_evenings.luau	2026-12-29 09:16:05.557565139 +0000
+@@ -0,0 +1,1012 @@
 +--[[
 +	saves_evenings — made-up evenings round the day Beta goes out, by the dice, with the laws of a profile looked at
 +	after every step.
@@ -271,6 +271,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	watts: number,
 +	streak: number,
 +	tour: boolean,
++	tier: number,
++	taken: number,
++	active: number,
 +	history: number,
 +	told: number,
 +	name: string,
@@ -294,6 +297,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		watts = 0,
 +		streak = 0,
 +		tour = false,
++		tier = 0,
++		taken = 0,
++		active = 1,
 +		history = 0,
 +		told = 0,
 +		name = "",
@@ -381,6 +387,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	is("scrip", record.scrip, book.scrip)
 +	is("rounds", record.lifetime.rounds or 0, book.rounds)
 +	is("streak", record.loginStreak, book.streak)
++	is("the pass", record.passTier, book.tier)
++	is("the kit in use", record.active, book.active)
 +	is("the tour", record.tourPaid == true, book.tour)
 +	is("a name", record.loadoutNames[2], if book.name ~= "" then book.name else record.loadoutNames[2])
 +	for id, kills in book.kills do
@@ -410,6 +418,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			end
 +			if book.watts > 0 then
 +				is("watts", from.season and from.season.watts, book.watts)
++			end
++			if book.taken > 0 then
++				is("gifts taken", from.season and from.season.taken, book.taken)
 +			end
 +			if book.history > 0 then
 +				is("rounds in the history", from.history and #from.history, book.history)
@@ -531,6 +542,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	is("xp", p:getXp(player), book.xp)
 +	is("scrip", p:getScrip(player), book.scrip)
 +	is("rounds", p:getLifetime(player).rounds or 0, book.rounds)
++	is("the pass", p:getPassTier(player), book.tier)
 +	is("a streak", (p:getLoginStreak(player)), book.streak)
 +	if age < 5 then
 +		return
@@ -543,6 +555,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		is(id, looks.owned[id], true)
 +	end
 +	is("watts", p:getSeason(player).watts, book.watts)
++	is("gifts", p:getSeason(player).taken, book.taken)
 +	is("a history", #p:getHistory(player), book.history)
 +	if age >= 8 then
 +		local has, card = badges[ALPHA] == true, looks.owned[CARD] == true
@@ -793,11 +806,40 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		book.told += 1
 +		return true
 +	end,
++	function(p, player, book)
++		if p:claimNextPassTier(player) then
++			book.tier += 1
++			book.scrip = p:getScrip(player)
++			return true
++		end
++		return false
++	end,
++	function(p, player, book)
++		if not p.takeGift or not p:takeGift(player, dice(1, 5)) then
++			return false
++		end
++		-- What lay there is the season's to say. That it stays is what is looked at.
++		book.scrip, book.taken = p:getScrip(player), p:getSeason(player).taken
++		local profile = p:get(player)
++		for id in profile.looks.owned do
++			book.looks[id] = true
++		end
++		for id in profile.smith.owned do
++			book.bench[id] = true
++		end
++		return true
++	end,
 +	-- And what is no sign that somebody has played.
 +	function(p, player, book)
 +		local name = "KIT " .. dice(1, 99)
 +		p:setLoadoutName(player, 2, name)
 +		book.name = name
++		return false
++	end,
++	function(p, player, book)
++		local kit = dice(1, 3)
++		p:setActiveLoadout(player, kit)
++		book.active = kit
 +		return false
 +	end,
 +	function(p, player, book)
