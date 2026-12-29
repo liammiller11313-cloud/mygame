@@ -42,6 +42,21 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  
  `FL_Bans_v1` holds UserIds. If Roblox ever asks for somebody's data to be deleted their entry has to go out of it: LET BACK IN
  does that, and lifts the ban. REMOVE holds for one server; with only one running, Roblox sends them back to that one, and they stay
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/src/client/Weapon/WeaponController.lua /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/src/client/Weapon/WeaponController.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/src/client/Weapon/WeaponController.lua	2026-12-29 11:24:45.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/src/client/Weapon/WeaponController.lua	2026-12-29 11:30:17.598979487 +0000
+@@ -1554,8 +1554,9 @@
+ end
+ 
+ --[[ Roblox sets off the Tool in the hand by itself as well: with a tap on the world, and with R2 whenever a page is up
+-     and our own binding of it is off. It does not ask whether there is a round in it either. So for as long as this
+-     game would not let it fire, only Tool:Activate() may, and that is what ManualActivationOnly says. ]]
++     and our own binding of it is off. It does not ask whether there is a round in it either. So while there is none, in a
++     reload, behind a page and for somebody who cannot act, only Tool:Activate() may, and that is what ManualActivationOnly
++     says. (FIRE itself asks less for these Tools: pinned or in a turret's seat it still goes through, as it always has.) ]]
+ local function guardNativeTool(definition: any)
+ 	local tool = equippedTool()
+ 	if not tool then
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/tests/rig/README.md /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/tests/rig/README.md
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/tests/rig/README.md	2026-12-29 11:24:45.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/tests/rig/README.md	2026-12-29 11:25:04.952928686 +0000

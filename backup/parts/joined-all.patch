@@ -33372,7 +33372,7 @@ index 5e4cab9..c3bc742 100644
  		local camera = Workspace.CurrentCamera
  		flash:show(muzzle.WorldCFrame, definition, if camera then camera.CFrame else nil)
 diff --git a/src/client/Weapon/WeaponController.lua b/src/client/Weapon/WeaponController.lua
-index 172bab2..f55ae67 100644
+index 172bab2..fdacb89 100644
 --- a/src/client/Weapon/WeaponController.lua
 +++ b/src/client/Weapon/WeaponController.lua
 @@ -987,6 +987,12 @@ local function drawTracers(origin: Vector3, direction: Vector3, seed: number, sp
@@ -33421,13 +33421,14 @@ index 172bab2..f55ae67 100644
  			isCorpse
  		)
  		for _, hit in hits do
-@@ -1537,6 +1553,24 @@ local function activateNativeTool(): boolean
+@@ -1537,6 +1553,25 @@ local function activateNativeTool(): boolean
  	return true
  end
  
 +--[[ Roblox sets off the Tool in the hand by itself as well: with a tap on the world, and with R2 whenever a page is up
-+     and our own binding of it is off. It does not ask whether there is a round in it either. So for as long as this
-+     game would not let it fire, only Tool:Activate() may, and that is what ManualActivationOnly says. ]]
++     and our own binding of it is off. It does not ask whether there is a round in it either. So while there is none, in a
++     reload, behind a page and for somebody who cannot act, only Tool:Activate() may, and that is what ManualActivationOnly
++     says. (FIRE itself asks less for these Tools: pinned or in a turret's seat it still goes through, as it always has.) ]]
 +local function guardNativeTool(definition: any)
 +	local tool = equippedTool()
 +	if not tool then
@@ -33446,7 +33447,7 @@ index 172bab2..f55ae67 100644
  -- `pressed`: a finger has just gone down, and this is not a held trigger or a charge asking again.
  local function fireOnce(pressed: boolean?)
  	--[[ First, above everything. This sat below the consumable branch, which
-@@ -2070,6 +2104,9 @@ function WeaponController:onGunMoved(event: string)
+@@ -2070,6 +2105,9 @@ function WeaponController:onGunMoved(event: string)
  		playLocal(cue(state.definition, "Cock"))
  	elseif event == "Rack" then
  		playLocal(cue(state.definition, "Bolt"))
@@ -33456,7 +33457,7 @@ index 172bab2..f55ae67 100644
  	elseif event == "Shut" or event == "MagIn" then
  		playLocal(cue(state.definition, "MagIn"))
  		if state.reload then
-@@ -2347,6 +2384,10 @@ function WeaponController:start()
+@@ -2347,6 +2385,10 @@ function WeaponController:start()
  		local now = os.clock()
  		local definition = state.definition
  
