@@ -1722,7 +1722,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  				.. "Job:<Signal, Power, Nest>, Boards:<n>, Stage:<n>, Gold, Morning, Voices (Voices:Dana), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off) and Voice:<moment>",
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/BouncerService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/server/Security/BouncerService.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/BouncerService.lua	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/server/Security/BouncerService.lua	2026-12-29 06:34:43.012095332 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/server/Security/BouncerService.lua	2026-12-29 07:10:04.438721482 +0000
 @@ -0,0 +1,780 @@
 +--!nonstrict
 +--[[
@@ -2183,7 +2183,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +end
 +
 +-- Yields while Roblox is asked.
-+local function ban(id: number, span: BouncerConfig.Span): (boolean, string)
++local function banNow(id: number, span: BouncerConfig.Span): (boolean, string)
 +	local called = calledOf(id)
 +	local here = Players:GetPlayerByUserId(id)
 +	local gone = goneOf(id)
@@ -2349,7 +2349,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		elseif what == "Back" then
 +			return letBack(id)
 +		end
-+		return ban(id, span :: any)
++		return banNow(id, span :: any)
 +	end)
 +	busy[id] = nil
 +	if not ran then

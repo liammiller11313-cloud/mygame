@@ -536,8 +536,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		)
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/MoveWatch.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/MoveWatch.lua	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua	2026-12-29 06:49:21.737502203 +0000
-@@ -0,0 +1,858 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua	2026-12-29 07:07:07.603852425 +0000
+@@ -0,0 +1,863 @@
 +--!nonstrict
 +--[[
 +	MoveWatch — whether a body goes where legs could have taken it.
@@ -637,6 +637,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +type Look = {
 +	t: number,
 +	at: Vector3,
++	-- Since when it was there, which can be long before the look.
++	since: number,
 +	-- How far it has gone over the ground, how far it may have, and how long it was too quick.
 +	way: number,
 +	may: number,
@@ -737,7 +739,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	w.air, w.hung = 0, 0
 +	w.past, w.within = nil, nil
 +	w.newAt = now
-+	table.insert(w.looks, { t = now, at = at, way = 0, may = 0, quick = 0, new = false })
++	table.insert(w.looks, { t = now, at = at, since = w.movedAt, way = 0, may = 0, quick = 0, new = false })
 +end
 +
 +local function lookAgo(w: Watch, now: number, seconds: number): Look
@@ -1002,7 +1004,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		return nil
 +	end
 +	for _, look in w.looks do
-+		if from(look.at, look.t) then
++		if from(look.at, look.since) then
 +			return nil
 +		end
 +	end
@@ -1123,7 +1125,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		w.at, w.movedAt = at, now
 +	end
 +	local looks = w.looks
-+	table.insert(looks, { t = now, at = at, way = w.way, may = w.may, quick = w.quick, new = new })
++	table.insert(
++		looks,
++		{ t = now, at = at, since = w.movedAt, way = w.way, may = w.may, quick = w.quick, new = new }
++	)
 +	while #looks > 2 and now - looks[1].t > WatchRules.Remember do
 +		table.remove(looks, 1)
 +	end
@@ -1650,8 +1655,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	     it, and SurvivorService, InfectedService and DirectorService ask it
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_acts.luau /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_acts.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_acts.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_acts.luau	2026-12-29 07:01:09.533519666 +0000
-@@ -0,0 +1,184 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_acts.luau	2026-12-29 07:01:37.515832804 +0000
+@@ -0,0 +1,189 @@
 +--[[
 +	watch_acts — WatchRules.Act = true, which is not how it goes out: whoever is noticed is put back to where they last
 +	stood honestly, on the ground, with no speed, and has their body back half a second later; beside whoever stands there
@@ -1781,7 +1786,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				break
 +			end
 +			cheat(function(t, from)
-+				return if ana.root() then from + V.new(60 * t % 50, 0, 0) else from
++				return if ana.root()
++					then from + V.new(math.sin(t * 14) * 5, 0, 5 - math.cos(t * 14) * 5)
++					else from
 +			end)
 +			if times == 4 then
 +				S.expect(ana.root() ~= nil, "out after four")
@@ -1804,14 +1811,15 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		S.till(function()
 +			return S.attr("FL_RoundState") == "Lobby"
 +		end, 60, "the lobby")
-+		S.round({ map = "Zombieville", clients = clients })
++		S.round({ clients = clients })
 +		S.ready(clients)
 +		S.wait(8)
 +		table.clear(L.notes)
-+		open = L.open(ana.root().Position, 60)
++		-- (On whatever map it is, the Backrooms too: round in a small circle.)
++		open = L.open(ana.root().Position, 14) or ana.root().Position
 +		honest()
 +		cheat(function(t, from)
-+			return from + V.new(60 * t % 50, 0, 0)
++			return from + V.new(math.sin(t * 14) * 5, 0, 5 - math.cos(t * 14) * 5)
 +		end)
 +		S.expect(ana.root() ~= nil, "once in a new round is once")
 +		if ana.root() then
@@ -1826,7 +1834,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			if ana.root() then
 +				honest()
 +				cheat(function(t, from)
-+					return if ana.root() then from + V.new(60 * t % 50, 0, 0) else from
++					return if ana.root()
++						then from + V.new(math.sin(t * 14) * 5, 0, 5 - math.cos(t * 14) * 5)
++						else from
 +				end)
 +			end
 +		end
@@ -2117,8 +2127,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_honest.luau /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_honest.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_honest.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_honest.luau	2026-12-29 06:55:41.929485840 +0000
-@@ -0,0 +1,367 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_honest.luau	2026-12-29 07:10:20.973569236 +0000
+@@ -0,0 +1,379 @@
 +--[[
 +	watch_honest — nobody honest is noticed (Security/MoveWatch).
 +
@@ -2302,8 +2312,20 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			good("rocket jumps")
 +		end
 +
-+		-- A Tool whose scripts throw its owner on their own machine: all the server hears is that it was used.
++		-- Whatever else takes a body to move it, without a word to the watch: as fast and as far as it likes.
 +		fresh(ana)
++		ana.root():SetNetworkOwner(nil)
++		L.move(ana, 5, function(t, from)
++			return from + V.new(math.sin(t * 3) * 25 * x, 6 + math.sin(t * 2), t * 20 * z)
++		end)
++		ana.body():PivotTo(CF.new(open + V.new(20 * x, 0, 0)))
++		S.wait(0.3)
++		ana.root():SetNetworkOwnershipAuto()
++		S.wait(2)
++		good("carried about by the server")
++
++		-- A Tool whose scripts throw its owner on their own machine: all the server hears is that it was used.
++		fresh(ana, high)
 +		local shelf = S.G.services.ReplicatedStorage
 +		for _, name in { "Assets", "Weapons" } do
 +			local folder = shelf:FindFirstChild(name)
@@ -2488,8 +2510,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_lib.luau /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_lib.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_lib.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_lib.luau	2026-12-29 06:53:27.081482400 +0000
-@@ -0,0 +1,236 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_lib.luau	2026-12-29 07:07:07.543852422 +0000
+@@ -0,0 +1,235 @@
 +--[[
 +	watch_lib — (no test itself) what the watch_ scenarios have in common: a list of what Security/MoveWatch has noticed,
 +	a body that is put where a cheat would have it, and a line between a player and the server that hangs, jerks and
@@ -2673,9 +2695,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				local before, since = mine.at, mine.heard
 +				mine.at, mine.heard = real, now
 +				local flat = Vector3.new(real.X - before.X, 0, real.Z - before.Z)
-+				mine.went = if now > since and flat.Magnitude / (now - since) < 45
-+					then flat / (now - since)
-+					else nil
++				-- (How fast it went last: by two places right after each other, and not by the leap after a hang.)
++				mine.went = if now > since and now - since < 0.3 then flat / (now - since) else nil
 +			end
 +			mine.lastAsked = now
 +			return mine.at

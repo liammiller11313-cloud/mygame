@@ -16,7 +16,7 @@ from mathutils.bvhtree import BVHTree
 from mathutils.geometry import convex_hull_2d
 
 DEF = dict(center=None, width=None, yaw=0, outline='round', off=[], cut=None, open='auto', ground=None, hide=[], only=None, edge_walls='auto', studs=None, stud=.21, base='earth',
-           meshes={}, textures={}, colors=[], lit=.22, glow=0, bright=1.0, drop_under=6, lift=1.0, cap=(74, 58, 30), tall=1.0, lamps=1.2, bricks=1.0, fit=(5.8, 4.65), seed=1, keep=[], halves='whole')
+           meshes={}, textures={}, colors=[], lit=.22, glow=0, bright=1.0, drop_under=6, lift=1.0, cap=(74, 58, 30), least=0, tall=1.0, lamps=1.2, bricks=1.0, fit=(5.8, 4.65), seed=1, keep=[], halves='whole')
 HIDE = [r'^FL_', r'spawn', r'^kill', r'hitbox|trigger|invisible|boundary|barrier|killbrick']
 # classic meshes that hundreds of old levels share; the file only holds their number. size = as large as they are at Scale 1
 MESHES = {'1033714': dict(shape='Cone', size=[1, 1.5, 1]), '9856898': dict(shape='Block', size=[1, 1, 1]), '3270017': dict(shape='Ring', size=[2, 2, .3])}
@@ -161,7 +161,7 @@ class Map:
         s.P = P; s.gone = gone; s.shape(); s.level(); s.clusters(); s.window()
     def shape(s):
         "what each part looks like: a shape, how large, and where"
-        P = s.P; n = len(P); s.pos = np.array([p['pos'] for p in P], float); s.rot = np.array([p['rot'] for p in P], float).reshape(-1, 3, 3); s.size = np.array([p['size'] for p in P], float); s.off = np.zeros((n, 3)); s.sh = []; table = {**MESHES, **{digits(k): v for k, v in s.c['meshes'].items()}}; s.guess = {}
+        P = s.P; n = len(P); s.pos = np.array([p['pos'] for p in P], float);  s.rot = np.array([p['rot'] for p in P], float).reshape(-1, 3, 3); s.size = np.array([p['size'] for p in P], float); s.off = np.zeros((n, 3)); s.sh = []; table = {**MESHES, **{digits(k): v for k, v in s.c['meshes'].items()}}; s.guess = {}
         for i, p in enumerate(P):
             sh = p['shape']; m = p.get('mesh')
             if sh == 'Ball': s.size[i] = s.size[i].min()
@@ -201,6 +201,8 @@ class Map:
         s.edge = (long > .3) & (edge < .06) & (thin < .08) & (e[:, 1] > 8) & ~s.gr & (s.ceil is None if s.c['edge_walls'] == 'auto' else not s.c['edge_walls'])
         s.stay = ~s.edge & (s.hi[:, 1] > s.y-s.c['drop_under'])
         if s.cut is not None: s.stay &= s.lo[:, 1] < s.y+s.cut-.3
+        dome = (e[:, 0] > .6*W[0]) & (e[:, 2] > .6*W[2]) & (e[:, 1] > 30) & ~s.gr; s.stay &= ~dome    # a sky or a box of fog around it all
+        if dome.any(): s.gone['a shell around the whole map'] = int(dome.sum())
     def clusters(s):
         "what touches is one building or one tree"
         ids = np.where(s.stay & ~s.gr)[0]; lo, hi = s.lo[ids]-.3, s.hi[ids]+.3; f = np.arange(len(ids))
@@ -220,6 +222,10 @@ class Map:
         if s.width == 'auto':
             # so wide that an ordinary building is as large as the ones of the sketch (0.9 of its units)
             B = [max((c['hi']-c['lo'])[[0, 2]]) for c in s.cl if c['hi'][1]-c['lo'][1] > 7 and min((c['hi']-c['lo'])[[0, 2]]) > 14 and len(c['i']) > 6]; s.width = min(float(max(W[0], W[2])), round(float(np.median(B))*s.c['fit'][0]/.9, -1)) if B else None
+            if s.ceil is not None:
+                # a maze: so wide that its walls can be told apart
+                B = [max((s.hi[i]-s.lo[i])[[0, 2]]) for i in np.where(s.stay & ~s.gr)[0] if s.hi[i, 1]-s.lo[i, 1] > 6]; B = [b for b in B if 6 < b < .5*max(W[0], W[2])]; f = s.c['fit']; w = float(np.median(B))*f[0]/.3 if B else 1e9; s.width = round(w, -1) if w < .85*min(W[0], W[2]*f[0]/f[1]) else None
+            if s.width is None: s.c['width'] = None
         if s.center is None:
             w = s.width or max(W[0], W[2]); m = (s.box[0]+s.box[1])/2; s.center = [float(m[0]), float(m[2])]
             if w < .9*max(W[0], W[2]):
@@ -236,7 +242,7 @@ class Map:
         if s.c['width'] is not None: s.k = fit[0]/s.width; return tuple(fit)
         q = s.stay & ~s.edge & (s.mid[:, [0, 2]] > s.box[0][[0, 2]]-2).all(1) & (s.mid[:, [0, 2]] < s.box[1][[0, 2]]+2).all(1); lo, hi = np.maximum(s.lo[q].min(0), s.box[0]-6), np.minimum(s.hi[q].max(0), s.box[1]+6); lo, hi = np.minimum(lo, s.box[0]), np.maximum(hi, s.box[1])
         if s.c['center'] is None: s.center = [float((lo[0]+hi[0])/2), float((lo[2]+hi[2])/2)]
-        W = (hi-lo)[[0, 2]]+.4; W = W[::-1] if round(s.c['yaw']/90) % 2 else W; s.k = min(fit[0]/W[0], fit[1]/W[1]); return float(W[0]*s.k), float(W[1]*s.k)
+        W = (hi-lo)[[0, 2]]+.4; a = math.radians(s.c['yaw']); u, v = abs(math.cos(a)), abs(math.sin(a)); W = np.array([W[0]*u+W[1]*v, W[0]*v+W[1]*u]); s.k = min(fit[0]/W[0], fit[1]/W[1]); return float(W[0]*s.k), float(W[1]*s.k)
     # ------------------------------------------------------------ building it
     def kind(s, p):
         c = s.c; own = {digits(k): v for k, v in c['textures'].items()}
@@ -264,7 +270,7 @@ class Map:
         return k, lin(col), e
     def build(s, x, y, z, fit=(5.8, 4.6), outline=None):
         c = s.c; s.R = random.Random(c['seed']); fit = s.fitted(fit); k = s.k; o = outline or (rounded(*fit) if c['outline'] == 'round' else rounded(*fit, n=1, r=.02)); cx, cz = s.center; a = math.radians(c['yaw']); Y = np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]]); s.org = np.array([x, y, z], float); BL = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)
-        pos = np.einsum('ij,nj->ni', BL@Y, s.mid-np.array([cx, s.y, cz])); rot = np.einsum('ij,njk->nik', BL@Y, s.rot)    # now x right, y away, z up, in studs
+        s.size = np.maximum(s.size, c['least']/k*(~s.gr[:, None])); pos = np.einsum('ij,nj->ni', BL@Y, s.mid-np.array([cx, s.y, cz])); rot = np.einsum('ij,njk->nik', BL@Y, s.rot)    # now x right, y away, z up, in studs
         ext = np.einsum('nij,nj->ni', np.abs(rot), s.size)/2; lo, hi = pos-ext, pos+ext; s.out = np.array(o)/k
         if c['outline'] == 'round' and c['width'] is not None and c['halves'] == 'whole': s.out, k = s.bulge(s.out, fit, pos, ext); s.k = k
         lo, hi = pos-ext, pos+ext; O = s.out; E = np.roll(O, -1, 0)-O; Nn = np.c_[E[:, 1], -E[:, 0]]; Nn /= np.linalg.norm(Nn, axis=1)[:, None]; Dn = (Nn*O).sum(1)    # outside where N.p > D

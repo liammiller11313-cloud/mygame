@@ -59,6 +59,20 @@ def pict(v, f):
     for p in v: b += struct.pack('<6f4BI2f16x3f16x', *p, 0, 1, 0, 200, 200, 200, 255, 2, 0, 0, 1, 0, 0)
     b += struct.pack('<I', len(f)*3) + b''.join(struct.pack('<3I', *t) for t in f)
     return bytes(x ^ KEY[i % 31] for i, x in enumerate(b))
+def zstd(b):
+    "a zstd frame that holds its bytes as they are"
+    o = b'\x28\xb5\x2f\xfd' + bytes([0b10100000]) + struct.pack('<I', len(b)); parts = [b[i:i+100000] for i in range(0, len(b), 100000)]
+    for i, p in enumerate(parts): o += struct.pack('<I', (len(p) << 3) | (i == len(parts)-1))[:3] + p
+    return o
+def phys8(ms):
+    fr, fa, pr, po = [0], [], [0], []
+    for v, f in ms: fa += [i for t in f for i in t]; fr.append(len(fa)); po += [c for p in v for c in p]; pr.append(len(po))
+    raw = struct.pack(f'<I{len(fr)}I{len(fa)}I', len(fr), *fr, *fa) + struct.pack(f'<I{len(pr)}I{len(po)}f', len(pr), *pr, *po)
+    return b'CSGPHS' + struct.pack('<I', 8) + b'\3\0' + zstd(struct.pack('<9I6f', 0, 0, 0, 0, 0, len(raw), 0, 0, 0, -6, -5, -.5, 6, 5, .5) + raw)
+def pict5(v, f):
+    n = len(v); idx = [i for t in f for i in t]; d = b''; at = 0
+    for i in idx: q = i-at; at = i; d += bytes([q if q >= 0 else q+128]) if -64 <= q < 64 else bytes([128+((q >> 16) & 127), (q >> 8) & 255, q & 255])
+    return bytes(x ^ KEY[i] for i, x in enumerate(b'CSGMDL' + struct.pack('<I', 5))) + struct.pack('<H', n) + b''.join(struct.pack('<3f', *p) for p in v) + struct.pack('<HI', n, n*6) + bytes(n*6) + struct.pack('<H', n) + bytes([200, 60, 60, 255])*n + struct.pack('<H', n) + b'\2'*n + struct.pack('<H', n) + bytes(n*8) + struct.pack('<HI', n, n*6) + bytes(n*6) + struct.pack('<II', len(idx), len(d)) + d + b'\2' + struct.pack('<2I', 0, len(idx))
 def ident_box(c, z):
     v = [(c[0]+a*z[0]/2, c[1]+b*z[1]/2, c[2]+d*z[2]/2) for a in (-1, 1) for b in (-1, 1) for d in (-1, 1)]
     f = [(0, 1, 3), (0, 3, 2), (4, 6, 7), (4, 7, 5), (0, 4, 5), (0, 5, 1), (2, 3, 7), (2, 7, 6), (0, 2, 6), (0, 6, 4), (1, 5, 7), (1, 7, 3)]; return v, f
@@ -75,6 +89,8 @@ def arch(name, pos, col, f, how):
     "a wall 12 x 10 x 1 with a gate 4 x 7 in it, as a union, in one of the ways a file can hold it"
     ms = [ident_box((-4, 0, 0), (4, 10, 1)), ident_box((4, 0, 0), (4, 10, 1)), ident_box((0, 3.5, 0), (4, 3, 1))]; init = v3('InitialSize', (12, 10, 1)); ex = [init]
     if how == 'picture': ex.append(shared('MeshData2', pict(*join(ms))))
+    elif how == 'picture5': ex.append(shared('MeshData2', pict5(*join(ms))))
+    elif how == 'hulls8': ex.append(shared('PhysicalConfigData', phys8(ms)))
     elif how == 'hulls3': ex.append(shared('PhysicalConfigData', phys(ms, 3)))
     elif how == 'hulls7': ex.append(shared('PhysicalConfigData', phys(ms, 7)))
     elif how == 'pieces': ex.append(shared('ChildData2', inside([part('w', (12, 10, 1), (0, 0, 0), col), part('hole', (4, 7, 2), (0, -1.5, 0), col, cls='NegateOperation')])))
@@ -159,7 +175,7 @@ def shapes():
     for i, (n, k) in enumerate(sh): K.append(part(n, (14, 14, 10) if n != 'Truss' else (4, 26, 4), (-90+i*20, 9 if n != 'Truss' else 13, 5), C[i % 6], **{'mat': 'SmoothPlastic', **k}))
     for i, ty in enumerate([0, 1, 2, 3, 4, 6, 7, 8, 11]): K.append(part(f'mesh{ty}', (10, 10, 10), (-90+i*20, 7, 32), C[i % 6], kids=[mesh(ty, (1, 1.2, 1))]))
     K.append(item('Part', [s('Name', 'CylMesh'), cf((90, 7, 32), I), v3('size', (10, 12, 10)), tok('Material', 272)], [item('CylinderMesh', [v3('Scale', (1, 1, 1))])]))
-    f = Frame((0, 0, 60)); K += [arch(f'Union {h}', (22*i-66, 5, 0), (190, 90, 60), f, h) for i, h in enumerate(['picture', 'hulls3', 'hulls7', 'pieces', 'cloud'])]
+    f = Frame((0, 0, 60)); K += [arch(f'Union {h}', (16*i-94, 5, 0), (190, 90, 60), f, h) for i, h in enumerate(['picture', 'picture5', 'hulls3', 'hulls7', 'hulls8', 'pieces', 'cloud'])]
     K.append(part('Statue', (12, 20, 12), (50, 10, 60), (120, 160, 190), cls='MeshPart', extra=[ident('MeshId', 'rbxassetid://777'), v3('InitialSize', (6, 10, 6)), shared('PhysicalConfigData', phys([ident_box((0, -4, 0), (6, 2, 6)), ident_box((0, 1, 0), (2, 8, 2))], 7))])); K.append(part('Bush leaves', (14, 10, 14), (75, 5, 60), (75, 151, 75), cls='MeshPart', extra=[ident('MeshId', 'rbxassetid://778')])); return model('Shapes', K)
 def big():
     "far more than any of the four: some thirteen thousand parts, in folders in folders"
