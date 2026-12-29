@@ -536,8 +536,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		)
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/MoveWatch.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/MoveWatch.lua	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua	2026-12-29 07:16:50.067337903 +0000
-@@ -0,0 +1,879 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua	2026-12-29 07:31:24.961237621 +0000
+@@ -0,0 +1,903 @@
 +--!nonstrict
 +--[[
 +	MoveWatch — whether a body goes where legs could have taken it.
@@ -647,6 +647,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	quick: number,
 +	-- Whether it did something of its own in it (see A LINE THAT HANGS).
 +	new: boolean,
++	-- The most they were allowed for as long as they were there, in studs a second.
++	top: number,
 +}
 +
 +type Watch = {
@@ -663,6 +665,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	at: Vector3,
 +	movedAt: number,
 +	credit: number,
++	top: number,
 +	-- Which way it went in the last look, in studs a second, and when that was last another way than before.
 +	went: Vector3,
 +	newAt: number,
@@ -734,14 +737,17 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +local function start(w: Watch, at: Vector3, now: number)
 +	table.clear(w.looks)
 +	if (at - w.at).Magnitude > STILL then
-+		w.at, w.movedAt = at, now
++		w.at, w.movedAt, w.top = at, now, 0
 +	end
 +	w.way, w.may, w.quick = 0, 0, 0
 +	w.credit = math.min(now - w.movedAt, FAST.Window)
 +	w.air, w.hung = 0, 0
 +	w.past, w.within = nil, nil
 +	w.newAt = now
-+	table.insert(w.looks, { t = now, at = at, since = w.movedAt, way = 0, may = 0, quick = 0, new = false })
++	table.insert(
++		w.looks,
++		{ t = now, at = at, since = w.movedAt, way = 0, may = 0, quick = 0, new = false, top = w.top }
++	)
 +end
 +
 +local function lookAgo(w: Watch, now: number, seconds: number): Look
@@ -795,14 +801,19 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +--[[ How long ago the server last had a sign of life of them while their body did nothing new, which is since `since`; or
 +     nil when there was none: then the line may have hung for all of that. ]]
 +local function quietFor(w: Watch, since: number, now: number): number?
-+	local first, last = nil, nil
-+	for _, t in w.heard do
-+		if t > since and t < now - HEARD.NotLast then
-+			first = first or t
-+			last = t
++	local first, last, many = nil, nil, 0
++	for index = #w.heard, 1, -1 do
++		local t = w.heard[index]
++		if t <= since then
++			break
++		elseif t < now - HEARD.NotLast then
++			if first and first - t > HEARD.Gap then
++				break
++			end
++			first, last, many = t, last or t, many + 1
 +		end
 +	end
-+	return if first and last and last - first >= HEARD.Apart then now - last else nil
++	return if first and last and many >= HEARD.Many and last - first >= HEARD.Long then now - last else nil
 +end
 +
 +-- ── what is under them ──────────────────────────────────────────────────────
@@ -1005,8 +1016,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	local ok, ping = pcall(w.player.GetNetworkPing, w.player)
 +	local spare = FAR.Spare + speed * math.clamp(if ok then ping else 0, 0, 1)
 +	local best = math.huge
++	-- What they were allowed since then, and not what they are now: their wind may have run out on the way.
++	local top = math.max(speed, w.top)
 +	local function from(place: Vector3, since: number): boolean
-+		local reach = speed * FAR.Share * math.min(now - since, most) + spare
++		local reach = top * FAR.Share * math.min(now - since, most) + spare
 +		local share = onFoot(place, to) / reach
 +		best = math.min(best, share)
 +		return share <= 1
@@ -1014,7 +1027,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	if from(w.at, w.movedAt) then
 +		return nil
 +	end
-+	for _, look in w.looks do
++	for index = #w.looks, 1, -1 do
++		local look = w.looks[index]
++		top = math.max(top, look.top)
 +		if from(look.at, look.since) then
 +			return nil
 +		end
@@ -1117,7 +1132,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				return
 +			end
 +		end
-+	elseif new and step > 0 and now >= w.evenFrom then
++	elseif new and last.new and not swung and step > 0 and now >= w.evenFrom then
++		-- (Both ends of it are places they were seen to go to themselves.)
 +		local from, since = last.at, now - math.min(gap, WALL.Gap)
 +		local within = w.within
 +		if within and now - within.t <= WALL.Within then
@@ -1138,13 +1154,20 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		w.quick += dt
 +	end
 +	if moved then
-+		w.at, w.movedAt = at, now
++		w.at, w.movedAt, w.top = at, now, 0
 +	end
++	w.top = math.max(w.top, speed)
 +	local looks = w.looks
-+	table.insert(
-+		looks,
-+		{ t = now, at = at, since = w.movedAt, way = w.way, may = w.may, quick = w.quick, new = new }
-+	)
++	table.insert(looks, {
++		t = now,
++		at = at,
++		since = w.movedAt,
++		way = w.way,
++		may = w.may,
++		quick = w.quick,
++		new = new,
++		top = w.top,
++	})
 +	while #looks > 2 and now - looks[1].t > WatchRules.Remember do
 +		table.remove(looks, 1)
 +	end
@@ -1242,6 +1265,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		at = at,
 +		movedAt = now,
 +		credit = 0,
++		top = 0,
 +		went = Vector3.zero,
 +		newAt = now,
 +		before = nil,
@@ -1419,8 +1443,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +return MoveWatch
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/WatchRules.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/WatchRules.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/WatchRules.lua	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/WatchRules.lua	2026-12-29 07:13:49.655848291 +0000
-@@ -0,0 +1,163 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/WatchRules.lua	2026-12-29 07:25:45.801502678 +0000
+@@ -0,0 +1,167 @@
 +--!strict
 +--[[
 +	WatchRules — the numbers of Security/MoveWatch, which looks at how the bodies of players move.
@@ -1519,11 +1543,15 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	Hop = 8,
 +})
 +
-+--[[ While a player's messages go on coming in (shots, reloads, a key), their line does not hang, and a body that stands
-+     still meanwhile stands still. Two messages at least, so far apart. What came in last does not count: when a
-+     hang is over everything arrives at once, and the messages may be a little ahead of the body. ]]
++--[[ While a player's messages come in one right after the other (shots, reloads, a key), their line does not hang, and a
++     body that stands still meanwhile stands still. It takes several: a poor line lets one through now and then and brings
++     no body with it. What came in last does not count: when a hang is over everything arrives at once, and the messages
++     may be a little ahead of the body. ]]
 +WatchRules.Heard = table.freeze({
-+	Apart = 1,
++	Many = 4,
++	Long = 1,
++	-- No more than so many seconds between two of them.
++	Gap = 0.7,
 +	NotLast = 1.5,
 +	Spare = 0.75,
 +})
@@ -1533,7 +1561,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +--[[ In the air is: nothing solid within a body's length under them and none beside them, so whoever climbs, leans or
 +     stands on an edge is not. After `Most` seconds of that everybody is coming down, however hard they jumped: in the
 +     last second by a good deal more than `Fall` studs. A body that hangs there, or drifts straight on, is what a dead line
-+     looks like: it counts after `Still` seconds with messages coming in, and after `Silent` without any. ]]
++     looks like: it counts after `Still` seconds with messages coming in (Heard), and after `Silent` without any. ]]
 +WatchRules.Air = table.freeze({
 +	Most = 2.2,
 +	Fall = 20,
@@ -1866,8 +1894,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_cheats.luau /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_cheats.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_cheats.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_cheats.luau	2026-12-29 07:13:49.661468257 +0000
-@@ -0,0 +1,276 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_cheats.luau	2026-12-29 07:26:30.653517095 +0000
+@@ -0,0 +1,277 @@
 +--[[
 +	watch_cheats — a changed client in a round (Security/MoveWatch): twice and three times the speed, straight on and round
 +	in circles, flying, hovering, standing in the air over a crowd and shooting, jumping across the map from a walk and
@@ -2024,9 +2052,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			S.wait(1)
 +			noticed("150 studs from a walk", "Far", began, 1, false)
 +			rest()
-+			-- Standing still for five seconds, with a line that is alive: a shot now and then.
-+			for _ = 1, 25 do
++			-- Standing still for five seconds, with a line that is alive: shots, and the sights up and down.
++			for turn = 1, 25 do
 +				ana.shoot(open + V.new(6, -3, 0))
++				ana.fire("SetAimState", turn % 2 == 0)
 +				S.wait(0.2)
 +			end
 +			table.clear(L.notes)
@@ -2529,8 +2558,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_lib.luau /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_lib.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_lib.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_lib.luau	2026-12-29 07:07:07.543852422 +0000
-@@ -0,0 +1,235 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_lib.luau	2026-12-29 07:30:40.295967519 +0000
+@@ -0,0 +1,234 @@
 +--[[
 +	watch_lib — (no test itself) what the watch_ scenarios have in common: a list of what Security/MoveWatch has noticed,
 +	a body that is put where a cheat would have it, and a line between a player and the server that hangs, jerks and
@@ -2687,8 +2716,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				return real
 +			end
 +			if now >= mine.nextHang then
-+				mine.nextHang = now + random:NextNumber(mine.line.after[1], mine.line.after[2])
 +				mine.till = now + random:NextNumber(mine.line.hang[1], mine.line.hang[2])
++				mine.nextHang = mine.till + random:NextNumber(mine.line.after[1], mine.line.after[2])
 +				mine.hangs += 1
 +			end
 +			if now < mine.till then
@@ -2713,9 +2742,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				mine.from = nil
 +				local before, since = mine.at, mine.heard
 +				mine.at, mine.heard = real, now
-+				local flat = Vector3.new(real.X - before.X, 0, real.Z - before.Z)
-+				-- (How fast it went last: by two places right after each other, and not by the leap after a hang.)
-+				mine.went = if now > since and now - since < 0.3 then flat / (now - since) else nil
++				-- (How it went last, up and down too: by two places right after each other, and not by the leap after a hang.)
++				mine.went = if now > since and now - since < 0.3 then (real - before) / (now - since) else nil
 +			end
 +			mine.lastAsked = now
 +			return mine.at
@@ -2768,15 +2796,16 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_lines.luau /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_lines.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_lines.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_lines.luau	2026-12-29 06:53:27.239803661 +0000
-@@ -0,0 +1,224 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_lines.luau	2026-12-29 07:29:15.529515188 +0000
+@@ -0,0 +1,245 @@
 +--[[
 +	watch_lines — bad connections and a server that is late, and nobody accused (Security/MoveWatch): on foot across the
 +	map and through its houses while the line hangs for one to five seconds, over and over, and the body is then at once
 +	where its walk is, or glides there, or was thought on straight ahead by the server meanwhile; a body that arrives four
 +	times a second, or once; a line that dies in the middle of a jump, and on a trigger held down; frames of the server
 +	that take half a second to four; a server that manages five frames a second. Then a whole round by bots of whom
-+	everybody has another bad line. `mode=`, `map=`, `seed=`; `only=round` or `only=walks`.
++	everybody has another bad line. `mode=`, `map=`, `seed=`; `only=round`, `only=walks`, or
++	`only=fuzz` for `sets=` lines the dice make up.
 +]]
 +
 +return {
@@ -2802,6 +2831,22 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			{ name = "short hangs, one after the other", hang = { 0.3, 1.2 }, after = { 0.2, 1 } },
 +			{ name = "glides for a second", hang = { 2, 5 }, after = { 1, 4 }, glide = 1 },
 +		}
++
++		if only == "fuzz" then
++			-- Lines of every kind, as the dice will have them.
++			table.clear(LINES)
++			for index = 1, S.opt("sets", 10) do
++				local least, soon = random:NextNumber(0.2, 3), random:NextNumber(0.2, 4)
++				LINES[index] = {
++					name = "of the dice " .. index,
++					every = ({ 0, 0, 0.1, 0.25, 0.5, 1, 1.5 })[random:NextInteger(1, 7)],
++					hang = { least, least + random:NextNumber(0, 3) },
++					after = { soon, soon + random:NextNumber(0, 5) },
++					glide = ({ 0, 0, 0.3, 0.8, 1.2 })[random:NextInteger(1, 5)],
++					on = random:NextNumber() < 0.4,
++				}
++			end
++		end
 +
 +		local clients =
 +			S.round({ map = S.opt("map", "Clinton"), mode = S.opt("mode", "Classic"), players = 4 })
@@ -2871,6 +2916,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				S.wait(3)
 +				L.nobody("the line " .. line.name)
 +				S.log("%d of %d: %s, a minute of walking by four", index, #LINES, line.name)
++			end
++
++			if only == "fuzz" then
++				return
 +			end
 +
 +			-- Exactly so long, on the open ground, running straight on.
