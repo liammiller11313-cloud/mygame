@@ -168,8 +168,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	end,
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/cost_crowd.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenarios/cost_crowd.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/cost_crowd.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenarios/cost_crowd.luau	2026-12-29 10:56:49.028671634 +0000
-@@ -0,0 +1,130 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenarios/cost_crowd.luau	2026-12-29 11:08:10.520712144 +0000
+@@ -0,0 +1,143 @@
 +--[[
 +	cost_crowd — what a second costs a server while eight players fight sixty Commons (never fewer: whoever falls is
 +	replaced): the processor's time, rays, boxes and remotes. `walk=1` keeps them on their feet all the time. The least of
@@ -177,6 +177,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	well: the same seed, one after the other, more than once. No test, a measuring. `parts=1` looks at the stack instead and
 +	says what share of the time is spent in Security/ and in whatever it calls, by function. `cheats=8` of them run three
 +	times too fast in circles through whatever stands there, which is the dearest thing for the watch to look at.
++	`lines=1` gives all eight a bad line of another kind (alpha 80d and later).
 +]]
 +
 +return {
@@ -245,6 +246,18 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +						S.wait(0.1)
 +					end
 +				end)
++			end
++		end
++		if S.opt("lines", 0) == 1 then
++			local L = S.use("watch_lib")
++			for i, client in clients do
++				L.line(client, {
++					every = ({ 0, 0.25, 0.5, 1 })[i % 4 + 1],
++					hang = { 0.3, 1 + i / 3 },
++					after = { 0.3, 2 },
++					glide = ({ 0, 0.4 })[i % 2 + 1],
++					on = i > 4,
++				})
 +			end
 +		end
 +		-- (Nobody comes but whom this scenario sends for.)
