@@ -83,6 +83,18 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  | `street_ends` | what the plate on THE STREET says about the end of the season, from eight days to the last minute, and that it names the last day on the player's own calendar (put TZ=America/Chicago in front of the command) |
  
  What came with alpha 80a:
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/tests/rig/scenes/buttons_pages.luau /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/tests/rig/scenes/buttons_pages.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/tests/rig/scenes/buttons_pages.luau	2026-12-29 11:24:45.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/tests/rig/scenes/buttons_pages.luau	2026-12-29 11:38:33.913506234 +0000
+@@ -211,6 +211,8 @@
+ 		invitedBy = "NightOwl_77",
+ 	})
+ end, {
++	-- (A controller answers it with X and Y, wherever it stands.)
++	none = DEVICE.pad,
+ 	after = function()
+ 		hear(
+ 			"PartyState",
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/tests/rig/scenes/honest_count.luau /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/tests/rig/scenes/honest_count.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/tests/rig/scenes/honest_count.luau	2026-12-29 11:24:45.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/tests/rig/scenes/honest_count.luau	2026-12-29 11:25:04.953040326 +0000

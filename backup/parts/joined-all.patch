@@ -131519,10 +131519,10 @@ index 0000000..fc25499
 +print(string.format("%d buttons: %d not seen, %d not heard", count, missing.sight, missing.sound))
 diff --git a/tests/rig/scenes/buttons_pages.luau b/tests/rig/scenes/buttons_pages.luau
 new file mode 100644
-index 0000000..efece3a
+index 0000000..f1d9779
 --- /dev/null
 +++ b/tests/rig/scenes/buttons_pages.luau
-@@ -0,0 +1,547 @@
+@@ -0,0 +1,549 @@
 +--[[
 +	buttons_pages — the list of pages that buttons_every opens, one after the other. A new page is a line in `pages`:
 +
@@ -131736,6 +131736,8 @@ index 0000000..efece3a
 +		invitedBy = "NightOwl_77",
 +	})
 +end, {
++	-- (A controller answers it with X and Y, wherever it stands.)
++	none = DEVICE.pad,
 +	after = function()
 +		hear(
 +			"PartyState",
