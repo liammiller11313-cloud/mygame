@@ -49,8 +49,8 @@ There is no grapple in the game (the word is only in a comment). Enchantments mo
 ## How it decides, in short
 
 - **Whose body is it?** Before anything else: anchored, server-owned, in a seat, pinned, hanging: not their doing. After it was given back: 0.75 s, and until they have had a floor under them (6 s at the most).
-- **Fast** needs two things at once: the whole way of the last 6 s is longer than legs could have made it (x1.2 and 14 studs), and one of the last 2 s was spent faster than x1.3.
-- **Far**: 25 studs or more between two looks, and not to be reached on foot from anywhere they were, in the time since. If shots or keys of theirs came in while the body stood still, the line was alive, and only the time since then counts.
+- **Fast** needs two things at once: the whole way of the last 6 s is longer than legs could have made it (x1.2 and 14 studs), and one of the last 2 s was spent faster than x1.3. What a hang from before those 6 s still owed them (5 s at the most) is added; a drift of the server's own making is taken off again when the body leaps back.
+- **Far**: 25 studs or more between two looks, and not to be reached on foot from anywhere they were, in the time since, at the most they were allowed meanwhile. If shots or keys of theirs came in while the body stood still, the line was alive, and only the time since then counts. (Four messages at least, no more than 0.7 s apart: a poor line lets one through now and then.)
 - **Air**: nothing solid under or beside them, 2.2 s, and not coming down. Hanging or drifting straight on counts only while messages of theirs come in (or after 45 s without any).
 - **Wall**: past something of the map that stands still, with no way round it that is short enough (it searches for one), and still behind it 0.6 s later on a line that is alive.
 - A frame of the server over 0.4 s, or under about 8 frames a second: everybody starts anew.
@@ -65,6 +65,10 @@ There is no grapple in the game (the word is only in a comment). Enchantments mo
 - **At the end of a week with Act off** the owner looks at LOOKED LIKE CHEATING. If it says nobody on days that were honest, `WatchRules.Act = true` is the only change.
 - Out after five notes in one round (`OutAfter`), by account, so a dropped line is no way to be new. Nothing is said to them.
 
+## How soon
+
+Out of a run: twice and three times the speed after about 2.5 s. After standing still for a while without a shot or a key, which could have been a line that hung: three times after about 3 s, twice after 5 to 8. Flying and hovering 2 to 3 s, a jump across the map at the next look, a wall about a second after it.
+
 ## What gets away (known, and meant)
 
 - Up to about a fifth over the allowed speed; up to 42 a second for whoever keeps saying that they slide (the wind for it is the server's).
@@ -75,7 +79,7 @@ There is no grapple in the game (the word is only in a comment). Enchantments mo
 
 ## Cost
 
-Eight players, all of them fighting (bots, Clinton): 46 looks a second, together about 100 rays and 2 boxes a second. The same round without it casts about 1160 rays and 25 boxes a second. No path is computed. A wall somebody seems to have gone through costs up to 360 rays once.
+Eight players, all of them fighting (bots, Clinton): 46 looks a second, together about 100 rays and 2 boxes a second. The same round without it casts about 1160 rays and 25 boxes a second. No path is computed. A wall somebody seems to have gone through costs up to 360 rays once. The trail of a player is some 50 small tables.
 
 ## Proof
 
@@ -99,7 +103,7 @@ Under the server's services:
 | Scenario | Looks at |
 |---|---|
 | `watch_honest` | nobody honest is noticed (Security/MoveWatch): every thing in this game that moves a body, one after the other; `part=evening mode= map=` for whole rounds by bots |
-| `watch_lines` | bad lines and a late server: hangs of one to five seconds, bodies that arrive in jerks, glide or are thought on, long frames, five frames a second; then a round in which everybody has another one (`only=walks`, `only=round`, `mode=`, `map=`) |
+| `watch_lines` | bad lines and a late server: hangs of one to five seconds, bodies that arrive in jerks, glide or are thought on, long frames, five frames a second; then a round in which everybody has another one (`only=walks`, `only=round`, `mode=`, `map=`; `only=fuzz sets=12` for lines the dice make up) |
 | `watch_cheats` | two and three times the speed, flying, hovering, over a crowd, across the map, through walls and into the loot room: each noticed within seconds, by its own name (`map=`) |
 | `watch_acts` | with Act on: put back to where they stood, beside whoever stands there now, out of the round after the fifth time, new in the next one; `only=lines` a round of bad lines in which nobody is moved |
 | `watch_off` | with Enabled off nothing happens; and what the owner reads of a day, out of the store, with no name in it |

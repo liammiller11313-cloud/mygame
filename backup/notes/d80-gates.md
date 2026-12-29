@@ -16,7 +16,7 @@
 | `Round/VersusService` | tells `Habits.played` where the body is, four times a second |
 | `Survivors/NativeToolService` | a Tool that goes on firing without a reload is counted |
 | `tests/rig/server/engine.luau` | `G.listeners()` names the remotes somebody answers, and not all 160, now that one service listens to every one |
-| `tests/rig/scenarios/gates_*.luau` (10), `pause.luau` | see below. `pause` had its player shoot on behind the open menu: she rests now, as the real menu makes her |
+| `tests/rig/scenarios/gates_*.luau` (9), `pause.luau` | see below. `pause` had its player shoot on behind the open menu: she rests now, as the real menu makes her |
 
 ## Switches (all in `src/server/Security/GateRules.lua`), as handed over
 

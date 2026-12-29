@@ -536,8 +536,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		)
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/MoveWatch.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/MoveWatch.lua	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua	2026-12-29 07:52:38.308014747 +0000
-@@ -0,0 +1,948 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua	2026-12-29 08:03:50.589661616 +0000
+@@ -0,0 +1,966 @@
 +--!nonstrict
 +--[[
 +	MoveWatch — whether a body goes where legs could have taken it.
@@ -668,6 +668,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	movedAt: number,
 +	-- Since when it has only stood or drifted. A hang may have begun then, long before a trail or a window does.
 +	quietFrom: number,
++	-- And where it was then: the last place it is certain to have been at. With the most they were allowed since.
++	sureAt: Vector3,
++	sureFrom: number,
++	sureTop: number,
 +	top: number,
 +	-- Which way it went in the last look, in studs a second, and when that was last another way than before.
 +	went: Vector3,
@@ -780,6 +784,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	w.excusedTill = math.max(w.excusedTill, now + seconds)
 +	if thrown then
 +		w.thrown, w.thrownAt = true, w.excusedTill
++		-- Where the server has them is certain as well. (When it was only late itself, that says nothing of where they are.)
++		w.sureAt, w.sureFrom, w.sureTop = at, now, 0
 +	end
 +	start(w, at, now)
 +end
@@ -1046,6 +1052,11 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			return nil
 +		end
 +	end
++	-- And from where they last did something of their own, which can be longer ago than what is remembered of their way.
++	top = math.max(top, w.sureTop)
++	if from(w.sureAt, w.sureFrom) then
++		return nil
++	end
 +	-- Where somebody else took them from: their machine may not have heard of it yet.
 +	if w.before and now - w.excusedTill < WatchRules.BeforeLasts and from(w.before, w.beforeAt) then
 +		return nil
@@ -1128,6 +1139,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	local quietFrom = w.quietFrom
 +	if new or leapt then
 +		w.quietFrom = now
++	end
++	w.sureTop = math.max(w.sureTop, speed)
++	if new then
++		w.sureAt, w.sureFrom, w.sureTop = at, now, speed
 +	end
 +
 +	-- Wall. (Whatever ends a while of standing or drifting may be the end of a hang.)
@@ -1308,6 +1323,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		at = at,
 +		movedAt = now,
 +		quietFrom = now,
++		sureAt = at,
++		sureFrom = now,
++		sureTop = 0,
 +		top = 0,
 +		went = Vector3.zero,
 +		newAt = now,
@@ -2242,7 +2260,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_honest.luau /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_honest.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_honest.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_honest.luau	2026-12-29 07:10:20.973569236 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_honest.luau	2026-12-29 08:07:31.549556219 +0000
 @@ -0,0 +1,379 @@
 +--[[
 +	watch_honest — nobody honest is noticed (Security/MoveWatch).
@@ -2430,7 +2448,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		-- Whatever else takes a body to move it, without a word to the watch: as fast and as far as it likes.
 +		fresh(ana)
 +		ana.root():SetNetworkOwner(nil)
-+		L.move(ana, 5, function(t, from)
++		L.move(ana, 10, function(t, from)
 +			return from + V.new(math.sin(t * 3) * 25 * x, 6 + math.sin(t * 2), t * 20 * z)
 +		end)
 +		ana.body():PivotTo(CF.new(open + V.new(20 * x, 0, 0)))
