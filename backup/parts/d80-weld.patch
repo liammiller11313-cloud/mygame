@@ -1,0 +1,258 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/src/server/Security/BouncerService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/weld//tree/src/server/Security/BouncerService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/src/server/Security/BouncerService.lua	2026-12-29 10:29:24.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/weld//tree/src/server/Security/BouncerService.lua	2026-12-29 10:36:40.100599772 +0000
+@@ -122,6 +122,8 @@
+ -- An act on somebody waits for the one before it, but not for ever: Roblox may never answer. Since when, by UserId.
+ local busy: { [number]: number } = {}
+ local BUSY_FOR = 20
++-- The last thing done with somebody, and when. Roblox can answer one after the next was done: what was done last stands.
++local latest: { [number]: { what: string, at: number } } = {}
+ -- Who was sent away at the door. The round never had them (turnedAway).
+ local turned: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+ -- Owners who have the names in front of them.
+@@ -452,6 +454,12 @@
+ 
+ -- ── the acts ────────────────────────────────────────────────────────────────
+ 
++-- What was done with them after `since`, if anything was.
++local function overtakenBy(id: number, since: number): string?
++	local last = latest[id]
++	return if last and last.at ~= since then last.what else nil
++end
++
+ -- All of them: after a dropped line somebody can be back before Roblox has taken out the Player they had.
+ local function kickAll(id: number, told: string): boolean
+ 	local was = false
+@@ -486,7 +494,7 @@
+ end
+ 
+ -- Yields while Roblox is asked.
+-local function banNow(id: number, span: BouncerConfig.Span): (boolean, string)
++local function banNow(id: number, span: BouncerConfig.Span, since: number): (boolean, string)
+ 	local called = calledOf(id)
+ 	local here = Players:GetPlayerByUserId(id)
+ 	local gone = goneOf(id)
+@@ -511,11 +519,20 @@
+ 		ExcludeAltAccounts = span.sparesOthers,
+ 	})
+ 	answered = true
++	local after = overtakenBy(id, since)
+ 	if not ok then
+ 		warnOnce("Roblox took no ban", err)
++		if after then
++			return false, SAYS[reasonOf(err)] -- it has been tried again, or they were let back in: nothing of that is touched
++		end
+ 		putOut(id, math.huge, BouncerConfig.Told)
+ 		return false, SAYS[reasonOf(err)]
+ 	end
++	if
++		after == "Back" and pcall(Players.UnbanAsync, Players, { UserIds = { id }, ApplyToUniverse = true })
++	then
++		return false, SAYS.NoAnswer -- they were let back in meanwhile, and that was the last word
++	end
+ 	local now = os.time()
+ 	local ends = if span.seconds < 0 then -1 else now + span.seconds
+ 	pending[id] = { at = now, ends = ends }
+@@ -531,13 +548,16 @@
+ end
+ 
+ -- Yields while Roblox is asked.
+-local function letBack(id: number): (boolean, string)
++local function letBack(id: number, since: number): (boolean, string)
+ 	local called = calledOf(id)
+ 	if inStudio then
+ 		out[id] = nil
+ 		return true, SAYS.StudioBack
+ 	end
+ 	learnList()
++	if overtakenBy(id, since) then
++		return false, SAYS.NoAnswer
++	end
+ 	--[[ Somebody who was only removed has no ban to lift. Whose name was typed may have one that never got onto the
+ 	     list, so Roblox is asked for them in any case. ]]
+ 	if out[id] and not bansNow()[id] and not typed[id] and list then
+@@ -545,7 +565,9 @@
+ 		return true, string.format(SAYS.Back, called)
+ 	end
+ 	local ok, err = pcall(Players.UnbanAsync, Players, { UserIds = { id }, ApplyToUniverse = true })
+-	if not ok then
++	if overtakenBy(id, since) then
++		return false, SAYS.NoAnswer
++	elseif not ok then
+ 		warnOnce("Roblox did not lift the ban", err)
+ 		if out[id] and not bansNow()[id] then
+ 			-- As far as anybody here knows there was none, and this server is ours to open.
+@@ -645,16 +667,16 @@
+ 		tell(owner, { kind = "Done", what = what, id = id, ok = false, line = SAYS.Gone })
+ 		return
+ 	end
+-	busy[id] = now
++	busy[id], latest[id] = now, { what = what, at = now }
+ 	local ran, ok, line = pcall(function(): (boolean, string)
+ 		if what == "Remove" then
+ 			local called = calledOf(id)
+ 			local was = putOut(id, math.huge, BouncerConfig.Told)
+ 			return true, string.format(if was then SAYS.Removed else SAYS.RemovedGone, called)
+ 		elseif what == "Back" then
+-			return letBack(id)
++			return letBack(id, now)
+ 		end
+-		return banNow(id, span :: any)
++		return banNow(id, span :: any, now)
+ 	end)
+ 	if busy[id] == now then
+ 		busy[id] = nil
+@@ -663,7 +685,10 @@
+ 		warnOnce("an act threw", ok)
+ 		ok, line = false, SAYS.NoAnswer
+ 	end
+-	tell(owner, { kind = "Done", what = what, id = id, ok = ok, line = line })
++	-- (Of one that was overtaken nothing is said: the owner waits for the answer to the last.)
++	if not overtakenBy(id, now) then
++		tell(owner, { kind = "Done", what = what, id = id, ok = ok, line = line })
++	end
+ end
+ 
+ -- ── coming and going ────────────────────────────────────────────────────────
+@@ -703,6 +728,9 @@
+ 	for _, other in Players:GetPlayers() do
+ 		if other ~= player and other.UserId == player.UserId then
+ 			earlier[other] = notes
++			if copies[other] then
++				copies[other] = notesOf(other)
++			end
+ 			return
+ 		end
+ 	end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/weld_late.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/weld//tree/tests/rig/scenarios/weld_late.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/weld_late.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/weld//tree/tests/rig/scenarios/weld_late.luau	2026-12-29 10:36:40.036599768 +0000
+@@ -0,0 +1,128 @@
++--[[
++	weld_late — Roblox answers a BAN or a LET BACK IN after the owner has already done the next thing with the same person (an
++	act waits for the one before it for twenty seconds and no longer). What was done last stands: a BAN that fails late takes
++	nothing back that a second BAN has done, and puts nobody out who was let back in; one that goes through late is lifted
++	again for somebody who was let back in. The owner hears of the last act and of no other. And two Players of one person,
++	after a dropped line: what stands against the old one is not lost when the new one goes as well.
++]]
++
++return {
++	seconds = 900,
++	run = function(S)
++		local E, B = S.E, S.use("bouncer_lib")
++		local owner = B.owner()
++		local ana, ben, cat, dan = S.join("Ana"), S.join("Ben"), S.join("Cat"), S.join("Dan")
++		S.wait(4)
++		local service = S.service("BouncerService")
++		local function late(down)
++			E.banDelay, E.banDown = 30, down
++		end
++		local function soon()
++			E.banDelay, E.banDown = 0.3, false
++		end
++		local function answers(from, id)
++			local n = 0
++			for index = from + 1, #owner.news do
++				local one = owner.news[index]
++				n += if one.kind == "Done" and one.id == id then 1 else 0
++			end
++			return n
++		end
++
++		-- ── BAN, no answer, BAN again; and then the first one fails ──
++		late(true)
++		owner.fire("BouncerAct", { what = "Ban", id = ana.userId, span = "Day" })
++		S.wait(21)
++		S.expect(ana.gone, "Ana is out, answer or no answer")
++		soon()
++		local from = #owner.news
++		local done = B.act(owner, { what = "Ban", id = ana.userId, span = "Day" }, "Done")
++		S.expect(done and done.ok, "the second BAN goes through: %s", done and done.line or "-")
++		S.wait(12)
++		S.expect(answers(from, ana.userId) == 1, "%d answers about Ana", answers(from, ana.userId))
++		-- Let back in from another server, as in bouncer_lifted.
++		S.wait(62)
++		E.bans[ana.userId] = nil
++		local page = E.peek("FL_Bans_v1", "bans")
++		for index = #page.list, 1, -1 do
++			if page.list[index].i == ana.userId then
++				table.remove(page.list, index)
++			end
++		end
++		E.poke("FL_Bans_v1", "bans", page)
++		local back = S.join("Ana")
++		S.wait(2)
++		S.expect(not back.refused and not back.gone, "Ana was let back in from another server, and not here")
++
++		-- ── BAN, no answer, LET BACK IN; and then the BAN fails ──
++		late(true)
++		owner.fire("BouncerAct", { what = "Ban", id = ben.userId, span = "Week" })
++		S.wait(21)
++		soon()
++		from = #owner.news
++		done = B.act(owner, { what = "Back", id = ben.userId }, "Done")
++		S.expect(done and done.ok, "LET BACK IN: %s", done and done.line or "-")
++		back = S.join("Ben")
++		S.wait(12)
++		S.expect(not back.gone and not service:isOut(ben.userId), "Ben was let back in, and put out again")
++		S.expect(answers(from, ben.userId) == 1, "%d answers about Ben", answers(from, ben.userId))
++
++		-- ── the same, and the BAN goes through after all ──
++		late(false)
++		owner.fire("BouncerAct", { what = "Ban", id = cat.userId, span = "Good" })
++		S.wait(21)
++		soon()
++		from = #owner.news
++		done = B.act(owner, { what = "Back", id = cat.userId }, "Done")
++		S.expect(done and done.ok, "LET BACK IN: %s", done and done.line or "-")
++		S.wait(20)
++		S.expect(E.bans[cat.userId] == nil, "Cat was let back in, and is banned for good")
++		S.expect(B.row(B.page(owner).bans, cat.userId) == nil, "and stands on the page")
++		back = S.join("Cat")
++		S.wait(3)
++		S.expect(not back.refused and not back.gone, "Cat cannot come back")
++		S.expect(answers(from, cat.userId) == 1, "%d answers about Cat", answers(from, cat.userId))
++
++		-- ── LET BACK IN, no answer, BAN again: this server stays shut ──
++		done = B.act(owner, { what = "Ban", id = dan.userId, span = "Day" }, "Done")
++		S.expect(done and done.ok, "Dan is banned")
++		late(false)
++		owner.fire("BouncerAct", { what = "Back", id = dan.userId })
++		S.wait(21)
++		soon()
++		done = B.act(owner, { what = "Ban", id = dan.userId, span = "Good" }, "Done")
++		S.expect(done and done.ok, "Dan is banned again")
++		S.wait(12)
++		S.expect(service:isOut(dan.userId), "an old LET BACK IN has opened the door to Dan")
++		S.expect(B.row(B.page(owner).bans, dan.userId) ~= nil, "and has taken Dan off the page")
++
++		-- ── two Players of one person, something against each, and both go ──
++		S.wait(5)
++		local old = S.join("Eve")
++		S.wait(2)
++		B.note(old, "Air")
++		S.wait(3)
++		local new = S.join("Eve")
++		S.wait(2)
++		B.note(new, "Wall")
++		S.wait(1)
++		S.leave(old)
++		S.wait(1)
++		-- (As if MoveWatch heard of it before BouncerService, which is nobody's business.)
++		S.module("Security/Watchbook").forget(new.player)
++		S.leave(new)
++		S.wait(1)
++		local row = B.row(B.page(owner).left, new.userId)
++		local kinds = {}
++		for _, note in row and row.notes or {} do
++			kinds[note.kind] = note.count
++		end
++		S.expect(
++			kinds.Air == 1 and kinds.Wall == 1,
++			"against Eve: FLEW %s, WALL %s",
++			tostring(kinds.Air),
++			tostring(kinds.Wall)
++		)
++		S.expect(S.errors() == 0, "%d errors", S.errors())
++	end,
++}

@@ -1,3 +1,9 @@
+aeaf52c d80-mine2
+5474f57 d80a-cheater
+b734633 d80a-company
+4910213 d80a-screens
+9dd8b07 d80a-newcomer
+0f933d8 d80a-saves
 65ff05f d80-mine2
 40f81ad d80a-truth
 7d52a9d d80a-pause

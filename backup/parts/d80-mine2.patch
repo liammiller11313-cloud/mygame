@@ -1,3 +1,15 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/README.md /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/README.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/README.md	2026-12-29 10:17:05.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/README.md	2026-12-29 10:28:25.899063454 +0000
+@@ -31,7 +31,7 @@
+ | **Alone** | Wally the Night-Light gets you up when you go down: twice on EASY, once on MEDIUM and HARD, never on DEVIL. Keep him whole. New players press PLAY NOW once and are in a round. [`docs/SOLO.md`](docs/SOLO.md) |
+ | **What players say** | HOW WAS THAT ROUND? after a few rounds, a note to the maker of the game at any time, and a page only the owner has to read them on. [`docs/FEEDBACK.md`](docs/FEEDBACK.md) |
+ | **Fair play** | The server notices who does what nobody can, counts it and never punishes by itself. The owner of the game has REMOVE and BAN on every name in WHO IS HERE. [`docs/FAIR_PLAY.md`](docs/FAIR_PLAY.md) |
+-| **On the way to Beta** | What the owner presses, and when: [`docs/CREATOR_HUB.md`](docs/CREATOR_HUB.md), an evening of fifteen checks with friends ([`docs/TEST_EVENING.md`](docs/TEST_EVENING.md)), and the day itself ([`docs/BETA_DAY.md`](docs/BETA_DAY.md)). |
++| **On the way to Beta** | What the owner presses, and when: [`docs/CREATOR_HUB.md`](docs/CREATOR_HUB.md), an evening of eighteen checks with friends ([`docs/TEST_EVENING.md`](docs/TEST_EVENING.md)), and the day itself ([`docs/BETA_DAY.md`](docs/BETA_DAY.md)). |
+ | **UI** | A Left 4 Dead HUD in black, white and orange — survivor bars bottom-left, ammo bottom-right, teammate silhouettes through walls, a wave clock up top, and almost nothing else. |
+ 
+ > **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_80C.md`](docs/PLAYTEST_ALPHA_80C.md):
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/docs/ARCHITECTURE.md /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/docs/ARCHITECTURE.md
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/docs/ARCHITECTURE.md	2026-12-29 10:17:05.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/docs/ARCHITECTURE.md	2026-12-29 10:25:14.005904156 +0000

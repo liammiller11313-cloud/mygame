@@ -1,0 +1,257 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/cost_crowd.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenarios/cost_crowd.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/cost_crowd.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenarios/cost_crowd.luau	2026-12-29 10:35:59.062517566 +0000
+@@ -0,0 +1,89 @@
++--[[
++	cost_crowd — what a second costs a server while eight players fight sixty Commons (never fewer: whoever falls is
++	replaced): the processor's time, rays, boxes and remotes. `walk=1` keeps them on their feet all the time. The least of
++	`again=` stretches of `each=` seconds is what the tree costs; the others are the machine. Runs on an older tree as
++	well: the same seed, one after the other, more than once. No test, a measuring.
++]]
++
++return {
++	seconds = 3000,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local G, W = S.G, S.G.W
++		local V = G.core.T.Vector3
++		local infected = S.service("InfectedService")
++		local function cpu(): number
++			local fields =
++				string.split(string.match(readfile("/proc/self/stat") :: string, "%) (.*)$") :: string, " ")
++			return (tonumber(fields[12]) + tonumber(fields[13])) / 100
++		end
++		local clients = S.round({ map = S.opt("map", "Clinton"), mode = S.opt("mode", "Classic"), players = 8 })
++		S.ready(clients)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 90, "the first wave")
++		S.expect(checks.switch("God:on"))
++		S.wait(4)
++		local home = clients[1].root().Position
++		local count = { ray = 0, box = 0, down = 0 }
++		local ray, box = W.ray, W.overlapBox
++		W.ray = function(...)
++			count.ray += 1
++			return ray(...)
++		end
++		W.overlapBox = function(...)
++			count.box += 1
++			return box(...)
++		end
++		G.onSend = function()
++			count.down += 1
++		end
++		for i, client in clients do
++			client.fight()
++			if S.opt("walk", 1) == 1 then
++				G.core.S.task.spawn(function()
++					local turn = i
++					while not client.gone do
++						turn += 1
++						client.walkTo(home + V.new(math.cos(turn * 2.4) * 26, 0, math.sin(turn * 2.4) * 26), 5, 3)
++						S.wait(0.1)
++					end
++				end)
++			end
++		end
++		-- (Nobody comes but whom this scenario sends for.)
++		local spawn, mine = infected.spawn, false
++		infected.spawn = function(...)
++			return if mine then spawn(...) else nil
++		end
++		local function fill()
++			mine = true
++			for i = 1, 60 - infected:getCount() do
++				infected:spawn("Common", home + V.new(math.cos(i) * 60, 0, math.sin(i) * 60))
++			end
++			mine = false
++		end
++		fill()
++		S.wait(5)
++		local each, rows = S.opt("each", 30), {}
++		for _ = 1, S.opt("again", 4) do
++			count.ray, count.box, count.down = 0, 0, 0
++			local from = cpu()
++			for _ = 1, each do
++				fill()
++				S.wait(1)
++			end
++			table.insert(rows, (cpu() - from) / each * 1000)
++			S.log(
++				"%.1f ms of the processor for a second; %.0f rays, %.1f boxes, %.1f remotes",
++				rows[#rows],
++				count.ray / each,
++				count.box / each,
++				count.down / each
++			)
++		end
++		table.sort(rows)
++		S.log("LEAST %.1f  MIDDLE %.1f", rows[1], rows[math.ceil(#rows / 2)])
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/cost_evening.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenarios/cost_evening.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/cost_evening.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenarios/cost_evening.luau	2026-12-29 10:33:45.610498124 +0000
+@@ -0,0 +1,160 @@
++--[[
++	cost_evening — what an evening of eight costs a server: whole rounds by bots, one after the other on one server, kept
++	alive so that each goes to its end. For every round: the processor's time for a second of play, rays and boxes, what
++	goes over the wire to the clients and up from them (remotes by number and size, attributes that changed), the most
++	infected at once; and back in the menu, after the garbage: memory, instances, connections. Runs on an older tree as
++	well, which is what it is for: the same seed, one tree after the other. It fails only when a lobby keeps growing.
++
++	    mode=Classic map=Zombieville players=8 rounds=3 help=1 wire=1 (every remote, by name)
++]]
++
++return {
++	seconds = 20000,
++	run = function(S)
++		local bots, checks = S.use("bots"), S.use("checks")
++		local core, W, G = S.G.core, S.G.W, S.G
++		local GA = S.lib("Net/Attributes").Game
++		local V = core.V
++		local mode, map = S.opt("mode", "Classic"), S.opt("map", "Zombieville")
++
++		local function cpu(): number
++			local fields =
++				string.split(string.match(readfile("/proc/self/stat") :: string, "%) (.*)$") :: string, " ")
++			return (tonumber(fields[12]) + tonumber(fields[13])) / 100
++		end
++		local sum = { ray = 0, box = 0, down = 0, bytes = 0, up = 0, attr = 0 }
++		local names, attributes = {}, {}
++		local ray, box = W.ray, W.overlapBox
++		W.ray = function(...)
++			sum.ray += 1
++			return ray(...)
++		end
++		W.overlapBox = function(...)
++			sum.box += 1
++			return box(...)
++		end
++		local before = G.onSend
++		G.onSend = function(client, name, args)
++			sum.down += 1
++			local size = 0
++			for i = 1, args.n do
++				size += V.sizeOf(args[i])
++			end
++			sum.bytes += size
++			local row = names[name] or { 0, 0 }
++			names[name] = row
++			row[1] += 1
++			row[2] += size
++			if before then
++				before(client, name, args)
++			end
++		end
++		local heard = core.I.heardAttribute
++		core.I.heardAttribute = function(instance, name, value)
++			sum.attr += 1
++			attributes[name] = (attributes[name] or 0) + 1
++			if heard then
++				heard(instance, name, value)
++			end
++		end
++		local function wires(): number
++			local n = 0
++			local function of(thing)
++				for _, value in thing._p do
++					if type(value) == "table" and rawget(value, "_list") then
++						n += #value._list
++					end
++				end
++			end
++			for _, service in G.services do
++				if type(service) == "table" and rawget(service, "_p") then
++					of(service)
++				end
++			end
++			for _, thing in G.services.ReplicatedStorage:GetDescendants() do
++				of(thing)
++			end
++			for _, thing in G.services.Players:GetPlayers() do
++				of(thing)
++			end
++			return n
++		end
++
++		local kept, clients = {}, nil
++		for nr = 1, S.opt("rounds", 3) do
++			for key in sum do
++				sum[key] = 0
++			end
++			table.clear(names)
++			table.clear(attributes)
++			local began, from = S.now(), cpu()
++			local help
++			local out = bots.playRound({
++				mode = mode,
++				map = map,
++				players = S.opt("players", 8),
++				skill = S.opt("skill", 0.5),
++				difficulty = S.opt("difficulty", nil),
++				clients = clients,
++				started = function(team)
++					help = if S.opt("help", 1) == 1 then checks.help(team.clients or clients or G.clients) else nil
++				end,
++			})
++			local seconds, spent = S.now() - began, cpu() - from
++			if help then
++				help()
++			end
++			bots.stop(out.team)
++			clients = out.clients
++			S.log(
++				"round %d: %s, wave %d, %.1f min, most %d infected; for a second: %.2f ms, %.0f rays, %.1f boxes, %.1f remotes down (%.2f KB), %.1f attributes",
++				nr,
++				tostring(out.outcome),
++				out.wave,
++				seconds / 60,
++				out.most,
++				spent / seconds * 1000,
++				sum.ray / seconds,
++				sum.box / seconds,
++				sum.down / seconds,
++				sum.bytes / seconds / 1024,
++				sum.attr / seconds
++			)
++			if S.opt("wire", 0) == 1 then
++				local rows = {}
++				for name, row in names do
++					table.insert(rows, string.format("%s %d/%.0fKB", name, row[1], row[2] / 1024))
++				end
++				for name, n in attributes do
++					table.insert(rows, string.format("@%s %d", name, n))
++				end
++				table.sort(rows)
++				S.log("wire: %s", table.concat(rows, ", "))
++			end
++			S.till(function()
++				return S.attr(GA.RoundState) == "Lobby"
++			end, 90, "the lobby after round " .. nr)
++			-- (Nobody asks for the next one yet: a minute in the menu.)
++			from = cpu()
++			S.wait(60)
++			local idle = (cpu() - from) / 60 * 1000
++			for _ = 1, 3 do
++				collectgarbage()
++			end
++			local row = { kb = gcinfo(), things = #G.game:GetDescendants(), wires = wires() }
++			table.insert(kept, row)
++			S.log(
++				"  the menu after it: %.2f ms a second, %d KB, %d instances, %d connections",
++				idle,
++				row.kb,
++				row.things,
++				row.wires
++			)
++		end
++		local n = #kept
++		if n > 2 then
++			S.expect(kept[n].wires <= kept[2].wires, "connections: %d, then %d", kept[2].wires, kept[n].wires)
++			S.expect(kept[n].things <= kept[2].things + 150, "instances: %d, then %d", kept[2].things, kept[n].things)
++		end
++	end,
++}

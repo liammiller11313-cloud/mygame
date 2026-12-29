@@ -74,3 +74,7 @@ Somebody who presses PLAY NOW and nothing else, after the mends.
 
 1. A new account on an iPhone with the sound off: PLAY NOW, SKIP, do nothing. WALK has to be on the left before WAVE 1, and BEHIND, LEFT, RIGHT or AHEAD at the foot before the first zombie is near.
 2. The same, but walk and look round as soon as TONIGHT'S JOB is gone: ALPHA SURVIVOR comes up in the next seconds, not in the fight.
+
+## For whoever joins
+
+- `gates_flood` fails one of its 799 checks on the joined tree as it was handed out, both ways of signals: "whoever sent 2000 a second is not noticed" (gates_flood.luau:375). Not from here, and not looked into.

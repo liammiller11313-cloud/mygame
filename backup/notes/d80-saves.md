@@ -28,7 +28,7 @@ Base: d80b1 (`first/tree`). Changed: `src/server/Economy/ProfileService.lua` (tw
 
 | What | How | What came of it |
 |---|---|---|
-| made-up evenings on servers of c74, a75, b76, z79, 80a, 80b, 80c, 80d and Beta, up to five at once: come, go, two servers at once, a visit of a second, back at once, 24 kinds of deeds, servers that die or close, a store that is down up to three minutes, slow, loses answers, asks twice | `saves_evenings.py seeds=…`; five laws after every step, beside a book of its own that knows nothing of the game's code | SEEDS |
+| made-up evenings on servers of c74, a75, b76, z79, 80a, 80b, 80c, 80d and Beta, up to five at once: come, go, two servers at once, a visit of a second, back at once, 24 kinds of deeds, servers that die or close, a store that is down up to three minutes, slow, loses answers, asks twice | `saves_evenings.py seeds=…`; five laws after every step, beside a book of its own that knows nothing of the game's code | 302 evenings with Beta day in them (about 2,100 people, over a million checks) and 45 without, both kinds of signals: no law broken after the mends |
 | the same without Beta (80c to 80d and back) | `day=no` | nothing lost, nothing twice, no mark |
 | each evening played twice, once with 80c in the place of 80d | `same=yes` | the store is the same to the letter |
 | faults put in on purpose: the mark not in the second copy; `hasPlayed` blind for money; `played` not added up | copies | each seen by the new tests |
@@ -63,3 +63,11 @@ Scenarios:
 
 After what the beta notes say about `BadgeService`: "ALPHA SURVIVOR is written before Roblox is asked for theirs, so no server that dies can leave somebody with the one and not the other."
 And in the line on `LookConfig.isEarned`: "Once there is a mark, `ProfileService` goes by the badge for ALPHA, whatever the switch says."
+
+## Last results (29 December, on the final code)
+
+- `saves_evenings`: seeds 301-360 and 501-580 immediate, 401-440 and 601-680 deferred, `same=yes` 101-120, `day=no` 41-55 and 201-210: 0 wrong. On the tree as it was joined the three moments at its beginning fail (4 wrong), and seed 3.
+- `saves_pages` seeds 1-20 both ways: 0 wrong. `beta_worlds` 1946/0, `saving_worlds` 797/0 (with z79 to c74; with a80 to c80 three of its lines say "has dropped them", which is meant for older builds only),
+  `att_money_worlds` 162/0, `newguns_worlds` 305/0, `special_worlds` 158/0, all both ways.
+- Scenarios both ways: beta_day, saving, saving_rounds, badges_rounds, badges_roblox, feedback_server, bouncer_ban, att_money_exits, att_money_ledger, rejoin, leaving, boot, classic_short; first_down with datastore=down: 0 fails.
+- All check scripts but `pad_glyph_previz`. selene 0 errors, 7 warnings. The whole `all` was not run.

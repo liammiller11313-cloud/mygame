@@ -1,0 +1,75 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/change_yesterday.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/change//tree/tests/rig/scenarios/change_yesterday.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/change_yesterday.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/change//tree/tests/rig/scenarios/change_yesterday.luau	2026-12-29 10:35:00.426544774 +0000
+@@ -0,0 +1,71 @@
++--[[
++	change_yesterday — somebody who has rounds behind them, for the tape (server.py ... tape=<file> of=Ana), on this build
++	and on an older one: what the server sends them has to be the same, but for what was meant to change. They press
++	PLAY, say nothing they did not say yesterday, fight for some waves, pause once, and go back to the menu.
++
++		mode=Campaign  map=Clinton  players=2  waves=3  pause=20
++
++	Runs on an older tree as well.
++]]
++
++return {
++	seconds = 2400,
++	run = function(S)
++		local bots = S.use("bots")
++		local GA = S.lib("Net/Attributes").Game
++		local spawn = S.G.core.S.task.spawn
++		local profiles = S.service("ProfileService")
++		local clients = {}
++		for index = 1, S.opt("players", 1) do
++			local c = S.join(({ "Ana", "Ben", "Cat", "Dan" })[index])
++			table.insert(clients, c)
++			S.till(function()
++				return c.loaded and profiles:isReady(c.player)
++			end, 20, "they have loaded")
++			local life = profiles:getLifetime(c.player)
++			life.rounds, life.kills, life.wins = 12, 400, 3
++		end
++		S.wait(5)
++		local began = S.now()
++		local marks = {}
++		local function mark(what: string)
++			table.insert(marks, string.format("%s at %.1f", what, S.now() - began))
++		end
++		spawn(function()
++			S.till(function()
++				return S.attr(GA.RoundState) == "InProgress" and (S.attr(GA.WaveIndex) or 0) >= 1
++			end, 400, "wave 1")
++			mark("wave 1")
++			S.wait(12)
++			if #clients == 1 then
++				clients[1].fire("SetPause", true)
++				S.wait(S.opt("pause", 20))
++				clients[1].fire("SetPause", false)
++				S.wait(1)
++				S.expect(S.attr(GA.Paused) ~= true, "the pause is over")
++			end
++			S.till(function()
++				return (S.attr(GA.WaveIndex) or 0) >= S.opt("waves", 2)
++			end, 900, "the last wave of this")
++			mark("wave " .. S.opt("waves", 2))
++			S.wait(15)
++			S.service("RoundService"):endRound("TeamWipe")
++		end)
++		local out = bots.playRound({
++			clients = clients,
++			mode = S.opt("mode", "Classic"),
++			map = S.opt("map", "Zombieville"),
++			skill = 0.8,
++			limit = 1300,
++		})
++		bots.stop(out.team)
++		S.wait(20)
++		for _, line in marks do
++			S.log("%s", line)
++		end
++		for _, row in out.players do
++			S.log("%s: %d kills, $%s, %s XP", row.name, row.kills, tostring(row.dollars), tostring(row.xp))
++		end
++		S.expect(#marks == 2, "both waves were seen")
++	end,
++}
