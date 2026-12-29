@@ -146,7 +146,7 @@ if REAL4:
     if c4.get('door',True):
         yd=mat((240,196,52),.5); d=bpy.data.objects.new('d',None); bpy.context.collection.objects.link(d); d.location=(X+float(c4.get('door_x',0)),y0+ph+.24,TB+.02); d.scale=[float(c4.get('door_size',.62))]*3; d.rotation_euler=(0,0,0)
         box(0,0,0,2*hw,.13,1.95,yd,par=d,bev=.02)
-        for q in (-1,1): box(q*(hw+.1),0,0,.2,.2,2.15,fr,par=d,bev=.01)
+        for q in (-1,1): box(q*(hw+.1),0,0,.2,.2,1.95,fr,par=d,bev=.01)
         box(0,0,1.95,2*hw+.4,.2,.2,fr,par=d,bev=.01)
         for zz in (.18,1.06):
             for q in (-1,1): box(q*.48,-.075,zz,.72,.03,.72,mat((214,166,36),.55),par=d,bev=.02)
@@ -178,12 +178,12 @@ for a,b in zip(hs,hs[1:]):
     L=(b-a).length; tube([a.lerp(b,t/20)-Vector((0,0,.35*L/7*4*(t/20)*(1-t/20))) for t in range(21)],.055,yarn)
 for h in hs: tube([(h.x+.07*math.cos(t*.5),h.y+.07*math.sin(t*.5),h.z-.07+.006*t) for t in range(26)],.05,yarn)
 # name cards
-cp=mat((236,224,196),.85); ink=mat((44,32,24),.8); ama=mat((196,104,16),.7)
+R=random.Random(4); cp=mat((236,224,196),.85); ink=mat((44,32,24),.8); ama=mat((196,104,16),.7)
 for (x,y,w),n,i in zip([(-10.9,-4.35,5.6),(-3.1,-4.35,4.1),(4.4,-4.35,5.1),(11.2,-4.35,5.1)],['ZOMBIEVILLE','CLINTON','CROSSROADS','BACKROOMS'],range(4)):
     e=bpy.data.objects.new('c',None); bpy.context.collection.objects.link(e); e.location=(x,y,.14); e.rotation_euler=(0,0,R.uniform(-.05,.05)); t=math.radians(48)
     box(0,0,0,w,.04,1.35,cp,par=e,bev=0,r3=(-t+.0,0,0)).location=(0,.45,.5); 
     text(n,0,.425,.51,.86,ink,'Elite.ttf',(math.pi/2-t,0,0),.004,par=e).location=(0,.428,.524)
-sti=mat((150,40,26),.9); q=bpy.data.objects.new('q',None); bpy.context.collection.objects.link(q); q.location=(-6.3,-5.45,pz(-6.3,-5.45)+.06); q.rotation_euler=(0,0,.05); text('1 OF 4 DONE',0,0,0,.86,sti,'Oswald.ttf',(0,0,0),.003,par=q)
+sti=mat((150,40,26),.9); q=bpy.data.objects.new('q',None); bpy.context.collection.objects.link(q); q.location=(-6.3,-5.45,pz(-6.3,-5.45)+.11); q.rotation_euler=(0,0,.05); text('1 OF 4 DONE',0,0,0,.86,sti,'Oswald.ttf',(0,0,0),.003,par=q)
 for a,b,w,h in [(0,.6,4.7,.08),(0,-.6,4.7,.08),(-2.35,0,.08,1.28),(2.35,0,.08,1.28)]: box(0,0,0,w,h,.012,sti,bev=0,par=q).location=(a,b,0)
 # helicopter
 hc=bring('Cutscenes-2.glb',['HC_HullRing','HC_DoorSlidRing','HC_Cowling','HC_Glass','HC_Boom','HC_Skids','HC_MainRotor','HC_TailRotor','HC_Searchlight','HC_MainBlades','HC_TailBlades','HC_Cabin','HC_Seats','HC_Cockpit','HC_Panel','HC_KitGreen'])

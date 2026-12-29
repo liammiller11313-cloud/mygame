@@ -536,8 +536,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		)
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/MoveWatch.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/MoveWatch.lua	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua	2026-12-29 07:35:50.787954857 +0000
-@@ -0,0 +1,904 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua	2026-12-29 07:47:56.335997985 +0000
+@@ -0,0 +1,944 @@
 +--!nonstrict
 +--[[
 +	MoveWatch — whether a body goes where legs could have taken it.
@@ -649,6 +649,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	new: boolean,
 +	-- The most they were allowed for as long as they were there, in studs a second.
 +	top: number,
++	-- How long they had only stood or drifted by then.
++	owed: number,
 +}
 +
 +type Watch = {
@@ -661,14 +663,18 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	way: number,
 +	may: number,
 +	quick: number,
-+	-- Where it is, since when, and what it was credited with for having stood there before this trail began.
++	-- Where it is, since when, and the most they were allowed meanwhile.
 +	at: Vector3,
 +	movedAt: number,
-+	credit: number,
++	-- Since when it has only stood or drifted. A hang may have begun then, long before a trail or a window does.
++	quietFrom: number,
 +	top: number,
 +	-- Which way it went in the last look, in studs a second, and when that was last another way than before.
 +	went: Vector3,
 +	newAt: number,
++	-- How far it has drifted straight on since then, and the quickest look of that, in studs a second.
++	drift: number,
++	driftAt: number,
 +	-- Where it was when somebody else took it, and when.
 +	before: Vector3?,
 +	beforeAt: number,
@@ -740,13 +746,22 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		w.at, w.movedAt, w.top = at, now, 0
 +	end
 +	w.way, w.may, w.quick = 0, 0, 0
-+	w.credit = math.min(now - w.movedAt, FAST.Window)
 +	w.air, w.hung = 0, 0
 +	w.past, w.within = nil, nil
-+	w.newAt = now
++	w.newAt, w.drift, w.driftAt = now, 0, 0
 +	table.insert(
 +		w.looks,
-+		{ t = now, at = at, since = w.movedAt, way = 0, may = 0, quick = 0, new = false, top = w.top }
++		{
++			t = now,
++			at = at,
++			since = w.movedAt,
++			way = 0,
++			may = 0,
++			quick = 0,
++			new = false,
++			top = w.top,
++			owed = now - w.quietFrom,
++		}
 +	)
 +end
 +
@@ -1113,6 +1128,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	if new then
 +		w.newAt = now
 +	end
++	if new or leapt then
++		w.quietFrom = now
++	end
 +
 +	-- Wall
 +	if (moved and gap > WALL.Gap and not quietFor(w, w.movedAt, now)) or leapt then
@@ -1146,6 +1164,26 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		end
 +	end
 +
++	--[[ A drift that ends in a leap or a jerk was only the server's idea of them. The way there and the way back are no
++	     way they have gone. Unless it was quicker than their legs already, which no idea of the server's is. ]]
++	if leapt or swung then
++		if w.drift > 0 then
++			local top = speed
++			for _, look in w.looks do
++				top = math.max(top, look.top)
++			end
++			if w.driftAt <= top * FAST.QuickAt then
++				w.way -= w.drift * 2
++			end
++		end
++		w.drift, w.driftAt = 0, 0
++	elseif new then
++		w.drift, w.driftAt = 0, 0
++	elseif moved then
++		w.drift += step
++		w.driftAt = math.max(w.driftAt, step / dt)
++	end
++
 +	-- the sums
 +	w.way += step
 +	w.may += speed * dt
@@ -1168,6 +1206,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		quick = w.quick,
 +		new = new,
 +		top = w.top,
++		owed = now - w.quietFrom,
 +	})
 +	while #looks > 2 and now - looks[1].t > WatchRules.Remember do
 +		table.remove(looks, 1)
@@ -1178,10 +1217,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		local lately = lookAgo(w, now, FAST.Lately)
 +		if w.quick - lately.quick >= FAST.Quick then
 +			local then_ = lookAgo(w, now, FAST.Window)
-+			local way, may = w.way - then_.way, w.may - then_.may
-+			if then_ == looks[1] then
-+				may += speed * w.credit
-+			end
++			-- (What they had not been seen to walk by the start of it comes in now, and is owed to them.)
++			local way = w.way - then_.way
++			local may = w.may - then_.may + math.max(then_.top, speed) * math.min(then_.owed, FAST.Owed)
 +			if way > may * FAST.Share + FAST.Spare then
 +				local how = (w.way - lately.way) / math.max(w.may - lately.may, 1)
 +				start(w, at, now)
@@ -1265,10 +1303,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		quick = 0,
 +		at = at,
 +		movedAt = now,
-+		credit = 0,
++		quietFrom = now,
 +		top = 0,
 +		went = Vector3.zero,
 +		newAt = now,
++		drift = 0,
++		driftAt = 0,
 +		before = nil,
 +		beforeAt = 0,
 +		excusedTill = now + WatchRules.NewBody,
@@ -1444,8 +1484,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +return MoveWatch
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/WatchRules.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/WatchRules.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/WatchRules.lua	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/WatchRules.lua	2026-12-29 07:25:45.801502678 +0000
-@@ -0,0 +1,167 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/WatchRules.lua	2026-12-29 07:47:56.125484113 +0000
+@@ -0,0 +1,169 @@
 +--!strict
 +--[[
 +	WatchRules — the numbers of Security/MoveWatch, which looks at how the bodies of players move.
@@ -1518,6 +1558,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +     between where the server thought it was going and where it really was. ]]
 +WatchRules.Fast = table.freeze({
 +	Window = 6,
++	-- Of a hang that had begun before it so many seconds are added to it.
++	Owed = 5,
 +	Share = 1.2,
 +	Spare = 14,
 +	Lately = 2,
@@ -1895,8 +1937,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_cheats.luau /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_cheats.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_cheats.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_cheats.luau	2026-12-29 07:26:30.653517095 +0000
-@@ -0,0 +1,277 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_cheats.luau	2026-12-29 07:48:17.357498192 +0000
+@@ -0,0 +1,293 @@
 +--[[
 +	watch_cheats — a changed client in a round (Security/MoveWatch): twice and three times the speed, straight on and round
 +	in circles, flying, hovering, standing in the air over a crowd and shooting, jumping across the map from a walk and
@@ -1977,22 +2019,38 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			for _, times in { 2, 3 } do
 +				for _, radius in { 18, 8 } do
 +					rest(open + V.new(radius, 0, 0))
-+					began = L.move(ana, 8, circle(times, radius))
++					began = L.move(ana, 9, circle(times, radius))
 +					noticed(
 +						string.format("%d times the speed, a circle of %d", times, radius),
 +						"Fast",
 +						began,
-+						5
++						7
 +					)
 +				end
 +			end
 +			rest(open - V.new(28, 0, 0))
-+			began = L.move(ana, 6, function(t, from)
++			began = L.move(ana, 9, function(t, from)
 +				-- To and fro, 56 studs each way.
 +				local gone = speed * 2 * t % 112
 +				return from + V.new(if gone < 56 then gone else 112 - gone, 0, 0)
 +			end)
-+			noticed("twice the speed to and fro", "Fast", began, 5)
++			noticed("twice the speed to and fro", "Fast", began, 7)
++
++			-- Out of an honest run, as somebody does who turns it on in the middle of the fight.
++			for _, times in { 2, 3 } do
++				rest(open + V.new(18, 0, 0))
++				local way = 0
++				local last = 0
++				local on = 5
++				began = S.now() + on
++				L.move(ana, on + 6, function(t, from)
++					way += speed * (if t < on then 1 else times) * (t - last)
++					last = t
++					local angle = way / 18
++					return V.new(open.X + math.cos(angle) * 18, from.Y, open.Z + math.sin(angle) * 18)
++				end)
++				noticed(string.format("%d times the speed out of a run", times), "Fast", began, 4)
++			end
 +
 +			-- ── the air ─────────────────────────────────────────────────────────
 +			rest()
