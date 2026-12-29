@@ -1,0 +1,21 @@
+# Backrooms (All.rbxl)
+
+370 parts in 600 x 600 studs, 58 high. The ground is at y 0.
+Kinds: Block 370.
+Materials: Neon 202, Fabric 162, Plastic 4, SmoothPlastic 1, Rock 1.
+1 invisible, 0 exact doubles, 0 not anchored. Lights: none. Tags: FL_ItemSpawn 6, FL_FlowNode 6. Attributes: none. Spawns: 0. Sounds: 0.
+
+## Buildings one can be inside of: 1
+
+| Building | Middle x y z | Size x, height, z | Turned | Floors (over the ground): room, ceiling | Ways in (wide x high) | Inner doors | Windows | Upstairs |
+|---|---|---|---|---|---|---|---|---|
+| Wall (361 parts) | 0 9 0 | 478 x 18 x 478 | 0 | 0: 215576, 16 | none | 0 | 0 | one floor |
+
+1 other things that touch nothing (trees, posts, boxes, solid blocks).
+
+## Pictures on parts (only their numbers are in the file, never the pictures)
+
+- Texture Wallpaper rbxassetid://222: 103 times, for example on Wall
+
+## Meshes and unions
+

@@ -67,7 +67,7 @@ def real(name,x,y,z):
     for q in m.lamps(): light('POINT',q[0],q[0],q[1],q[2],.05)
     return True
 def Map4():
-    m=mapmodel.Map(LISTS+'Backrooms.json',{k:v for k,v in CFG.get('Backrooms',{}).items() if not k.startswith('_')}); return m.fitted(m.c['fit'])
+    m=mapmodel.Map(LISTS+'Backrooms.json',{k:v for k,v in CFG.get('Backrooms',{}).items() if not k.startswith('_')}); w,h=m.fitted(m.c['fit']); return w,h,(m.cut or 12)*m.k*m.c['tall']
 def bricks(c1,c2,sc=3):
     m=bpy.data.materials.new('br'); m.use_nodes=True; nt=m.node_tree; t=nt.nodes.new('ShaderNodeTexBrick'); t.inputs['Scale'].default_value=sc; t.inputs['Color1'].default_value=(*srgb(*c1),1); t.inputs['Color2'].default_value=(*srgb(*c2),1); t.inputs['Mortar'].default_value=(*srgb(168,140,112),1); t.inputs['Mortar Size'].default_value=.03
     tc=nt.nodes.new('ShaderNodeTexCoord'); sx=nt.nodes.new('ShaderNodeSeparateXYZ'); ad=nt.nodes.new('ShaderNodeMath'); cb=nt.nodes.new('ShaderNodeCombineXYZ'); nt.links.new(tc.outputs['Object'],sx.inputs[0]); nt.links.new(sx.outputs[0],ad.inputs[0]); nt.links.new(sx.outputs[1],ad.inputs[1]); nt.links.new(ad.outputs[0],cb.inputs[0]); nt.links.new(sx.outputs[2],cb.inputs[1]); nt.links.new(cb.outputs[0],t.inputs['Vector']); nt.links.new(t.outputs[0],nt.nodes['Principled BSDF'].inputs['Base Color']); nt.nodes['Principled BSDF'].inputs['Roughness'].default_value=.8; return m
@@ -138,7 +138,7 @@ X,Y=11.0,1.6; soil=mat((92,64,42),.95,noise=.2,scale=4,bump=.6); H=1.05; hw,hh=1
 REAL4=os.path.exists(LISTS+'Backrooms.json')
 if REAL4:
     # the maze lies open in the earth, its walls ending just under the grass; the yellow door out of it stands behind it, a small one
-    c4=CFG.get('Backrooms',{}); fw,fh=c4.get('fit',[4.3,3.15]); TB=.22+H; DY=float(c4.get('door_room',.36)); y0=Y-DY; pw,ph=(v/2+.07 for v in Map4()); deep=.34*c4.get('tall',1.0)
+    c4=CFG.get('Backrooms',{}); fw,fh=c4.get('fit',[4.4,3.3]); TB=.22+H; DY=float(c4.get('door_room',.3)); y0=Y-DY; pw,ph,deep=Map4(); pw,ph,deep=pw/2+.05,ph/2+.05,deep+.05
     for x,y,sx,sy in [(X-(B+pw)/2,Y,B-pw,2*BY),(X+(B+pw)/2,Y,B-pw,2*BY),(X,(Y-BY+y0-ph)/2,2*pw,y0-ph-Y+BY),(X,(Y+BY+y0+ph)/2,2*pw,Y+BY-y0-ph)]: box(x,y,.12,sx,sy,H,soil,bev=.0); box(x,y,.12+H,sx,sy,.1,grass,bev=.0)
     box(X,y0,.12,2*pw,2*ph,TB-.12-deep-.05,soil,bev=0); real('Backrooms',X,y0,TB-deep)
     fr=mat((96,72,40),.6)
@@ -187,8 +187,8 @@ sti=mat((150,40,26),.9); q=bpy.data.objects.new('q',None); bpy.context.collectio
 for a,b,w,h in [(0,.6,4.7,.08),(0,-.6,4.7,.08),(-2.35,0,.08,1.28),(2.35,0,.08,1.28)]: box(0,0,0,w,h,.012,sti,bev=0,par=q).location=(a,b,0)
 # helicopter
 hc=bring('Cutscenes-2.glb',['HC_HullRing','HC_DoorSlidRing','HC_Cowling','HC_Glass','HC_Boom','HC_Skids','HC_MainRotor','HC_TailRotor','HC_Searchlight','HC_MainBlades','HC_TailBlades','HC_Cabin','HC_Seats','HC_Cockpit','HC_Panel','HC_KitGreen'])
-hx,hy,hz=-6.35,-2.2,float(A.get('hz',2.7))
-g=group(hc,(hx,hy,hz),5.3,(math.radians(-9),0,math.radians(-90-16)))
+hx,hy,hz=float(A.get('hx',-6.85)),-2.2,float(A.get('hz',2.7))    # a little to the left of the sketch's, so that it hides less of the second map
+g=group(hc,(hx,hy,hz),float(A.get('hs',4.9)),(math.radians(-9),0,math.radians(-90-16)))
 light('SPOT',(hx+1.45,hy-.3,hz-.35),(-3.2,-1.2,0),700,(255,236,190),.05,30,.6)
 ball(hx+1.47,hy-.3,hz-.37,.09,mat((255,244,214),.3,emit=30))
 # flashlight on the table

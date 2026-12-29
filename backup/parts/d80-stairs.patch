@@ -1,3 +1,97 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/docs/CAMPAIGN.md /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/docs/CAMPAIGN.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/docs/CAMPAIGN.md	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/docs/CAMPAIGN.md	2026-12-29 06:54:07.750078869 +0000
+@@ -47,6 +47,7 @@
+   somebody who has walked away from their screen: from there on the round goes on without them as it always did.
+ - **What the radio says as the round begins**, and what is different about tonight, is said again after the film.
+ - **The team's own way out comes first.** A film the test switch asked for ends as the escape begins.
++- **In a first round** it can come with a large SKIP, or a round later: `IntroConfig.FirstRound`, see `FIRST_STEPS.md`.
+ - **Off.** CAMPAIGN INTRO in SETTINGS, GAMEPLAY, for one player; `IntroConfig.Enabled = false` for everybody.
+ - **The one in the street** is one of your own Common zombies, if `Assets/Infected/Common` has any. Otherwise a
+   plain figure in a coat stands there. The people on the couch are the players' avatars, without their guns.
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/docs/FIRST_STEPS.md /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/docs/FIRST_STEPS.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/docs/FIRST_STEPS.md	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/docs/FIRST_STEPS.md	2026-12-29 06:53:19.697499677 +0000
+@@ -0,0 +1,67 @@
++# The first steps of somebody new
++
++Since alpha 80d. Three things: where new players stop is counted, the film can be another one in a first round, and a first round alone waits for less.
++
++## 1. Where they stop
++
++Roblox draws it. **Creator Hub > the game > Analytics > Funnel > Onboarding.** Each bar is how many of the people who came in got that far.
++
++| | On the page | When it counts |
++|---|---|---|
++| 1 | Came in | their profile was read and has no finished round in it |
++| 2 | Sees the menu | the loading screen is gone |
++| 3 | Pressed PLAY | a mode, PLAY NOW, QUICK MATCH, or START in a party |
++| 4 | In the round | they have a body. The film can still be over it |
++| 5 | First wave | |
++| 6 | First kill | |
++| 7 | First round over | won or lost, and they were still in it |
++| 8 | Pressed PLAY again | |
++| 9 | Second round over | also on another day |
++
++How to read it: look for the longest step down. From 3 to 4 is the vote for the map and the countdown. **From 4 to 5 is the film, READY and the prep.** From 5 to 6 is the first wave.
++
++- Only players who have never finished a round are on it. Old players are not, and nobody whose profile could not be read.
++- Roblox takes a step that was left out for done as soon as a later one comes. Somebody a friend takes along counts as having pressed PLAY, and whoever lost their first round without a kill as having had one.
++- Nothing is counted in Studio. It stands in the Output there instead, and `FL_DebugTest = "Stairs"` says where everybody is. `"Stairs:new"` counts everybody as new, to see the steps come.
++- It takes Roblox a while to draw a day. Look the day after the version is out.
++
++**And where rounds end, for everybody:** Analytics > Custom events > `RoundEnd`. Its value is the wave a player's round got to, and it can be split by mode, map and difficulty. Whoever leaves in the middle has theirs then.
++
++The game keeps none of this. **To switch it off:** `StairsConfig.Enabled = false`. Leave the names of the steps as they are: a changed name starts a new line on that page.
++
++## 2. The film in a first round
++
++One word in `IntroConfig.FirstRound`:
++
++| | What somebody in their first round gets |
++|---|---|
++| `"Film"` | the film, as everybody has it |
++| `"BigSkip"` | the film, and SKIP is large and lit, at the top on the right, from the first second to the last |
++| `"Later"` | no film. They have it with the next Campaign after a round they have finished |
++
++Whoever has a finished round behind them sees no difference with any of the three. With `"Later"` in a team where somebody else has the film still to see, the new one sees it with them: the round waits for that one either way.
++
++To look at the large SKIP in Studio: `FL_DebugTest = "Intro:BigSkip"`.
++
++## 3. What a first round waits for
++
++Only for somebody who is new **and** alone in the round, in Classic and Campaign. As soon as a second one is in it, everything is as it always was.
++
++| | Everybody | New and alone |
++|---|---|---|
++| READY waits | 45 s | 25 s |
++| from there to wave 1 | 15 s | 8 s |
++| quiet before the first howl | 8 to 12 s | 2 s |
++
++READY ends the first one at once, as ever. The numbers are in `GameModeConfig.FirstRound`, and `Enabled = false` takes all three back.
++
++### Measured
++
++The real client with the real server behind it, on the test engine, from the press on PLAY NOW to a zombie within 40 studs. A phone and a computer come out the same to half a second. What a real machine needs to load the map and the avatar comes on top.
++
++| | before | now | with the film skipped after 3 s | without the film |
++|---|---|---|---|---|
++| presses PLAY NOW and nothing else | 165 s | 128 s | | |
++| picks a map after 3 s and presses READY after 6 s | 118 s | 101 s | 41 s | 36 s |
++
++63 seconds of it are the film, the longest single thing. The next is the vote for the map: 20 seconds for somebody who does not pick one.
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/docs/SOLO.md /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/docs/SOLO.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/docs/SOLO.md	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/docs/SOLO.md	2026-12-29 06:54:07.753504179 +0000
+@@ -68,6 +68,8 @@
+   starts, both are asked.
+ - Wally's first card has PLAY NOW as the bright button and SHOW ME AROUND FIRST as the quiet one. Whoever presses PLAY NOW
+   is offered the tour after that round, for the same money.
++- What the round waits for before wave 1 is less for somebody new and alone, and where new players stop is counted: both in
++  `FIRST_STEPS.md`.
+ - As long as the profile has not come, or could not be read, PLAY is PLAY.
+ 
+ **To change it:** `TourConfig.PlayNow = false`, and PLAY, the card and the vote are as they were. The words are in
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/scripts/campaign_ladder.py /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/scripts/campaign_ladder.py
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/scripts/campaign_ladder.py	2026-12-28 22:17:48.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/scripts/campaign_ladder.py	2026-12-29 06:34:47.915402788 +0000
@@ -1888,8 +1982,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/stairs_timeline.luau /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/scenes/stairs_timeline.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/stairs_timeline.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/scenes/stairs_timeline.luau	2026-12-29 06:37:45.767747697 +0000
-@@ -0,0 +1,202 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/scenes/stairs_timeline.luau	2026-12-29 06:53:19.689535348 +0000
+@@ -0,0 +1,213 @@
 +--[[
 +	stairs_timeline — somebody new, alone, who presses PLAY NOW and nothing else, on the real client with the real server
 +	behind it (wire/live.luau): where the time goes from the first frame to the first zombie, second by second. boot=0.
@@ -2089,8 +2183,86 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	)
 +)
 +expect(wait <= (tonumber(X.most) or 260), "it took %.1f s", wait)
++-- And the steps of it, as Roblox gets them (Economy/StairsService): the real screen says that the menu is there.
++local steps = {}
++for _, each in server.E.charts do
++	if each.call == "Onboarding" then
++		table.insert(steps, each[1])
++	end
++end
++if server.lib("Net/Remotes").Event.MenuSeen then
++	local said = table.concat(steps, " ")
++	expect(said == (if X.rounds then "" else "1 2 3 4 5"), "the steps are %q", said)
++end
 +for _, line in live.errors() do
 +	expect(false, "the server: %s", line)
++end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/stairs_whose.luau /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/scenes/stairs_whose.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/stairs_whose.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/scenes/stairs_whose.luau	2026-12-29 06:53:40.994784406 +0000
+@@ -0,0 +1,63 @@
++--[[
++	stairs_whose — with IntroConfig.FirstRound = "BigSkip" the large SKIP is for whoever has never finished a round, and
++	everybody else has the usual one, in the same round; also somebody whose profile could not be read. boot=0.
++
++		rounds=0        how many they have finished
++		degraded=1      and it is not known
++]]
++
++E.env.patch = function(path: string, source: string): string?
++	return if string.find(path, "IntroConfig.lua", 1, true)
++		then (string.gsub(source, 'IntroConfig%.FirstRound = "%a+"', 'IntroConfig.FirstRound = "BigSkip"'))
++		else nil
++end
++expect(E.boot() ~= nil, "the client came up")
++Registry = require(moduleAt("shared/Util/Registry"))
++PA = require(moduleAt("shared/Net/Attributes")).Player
++local GA = require(moduleAt("shared/Net/Attributes")).Game
++local Film = Registry.find("IntroController")
++
++for _, case in { { 0, false, true }, { 5, false, false }, { 0, true, false } } do
++	local rounds, degraded, big = case[1], case[2], case[3]
++	local tag = string.format("%d rounds%s", rounds, if degraded then ", not known" else "")
++	hear("ProgressionSynced", {
++		xp = 0,
++		level = 1,
++		into = 0,
++		cost = 100,
++		scrip = 0,
++		passTier = 0,
++		degraded = degraded,
++		quests = {},
++		weekly = {},
++		login = { day = 1, streak = 1, pending = false, dollars = 0, scrip = 0 },
++		day = 20000,
++		week = 2850,
++		lifetime = { rounds = rounds, kills = 0, victories = 0, headshots = 0, revives = 0, bestWave = 0 },
++	})
++	-- As the server says it: the time, the word, and then that the round is starting.
++	workspace:SetAttribute(GA.Mode, "Campaign")
++	workspace:SetAttribute(GA.CurrentMap, "Clinton")
++	workspace:SetAttribute(GA.IntroAt, workspace:GetServerTimeNow())
++	me:SetAttribute(PA.State, "Healthy")
++	me:SetAttribute(PA.Intro, "Round")
++	workspace:SetAttribute(GA.RoundState, "Starting")
++	hear("RoundStateChanged", { state = "Starting" })
++	for _ = 1, 30 do
++		run(0.2)
++		if Film:isRunning() then
++			break
++		end
++	end
++	if expect(Film:isRunning(), "%s: the film is on", tag) then
++		run(4)
++		local skip = playerGui.FL_Intro.Scaled.Skip
++		expect((skip.AnchorPoint.Y == 0) == big, "%s: SKIP is %s", tag, if big then "not large" else "large")
++		tap(skip)
++		run(0.3)
++		expect(not Film:isRunning(), "%s: one touch ends it", tag)
++	end
++	me:SetAttribute(PA.Intro, nil)
++	workspace:SetAttribute(GA.RoundState, "Lobby")
++	run(2)
 +end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/server/cloud.luau /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/server/cloud.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/server/cloud.luau	2026-12-28 22:17:48.000000000 +0000

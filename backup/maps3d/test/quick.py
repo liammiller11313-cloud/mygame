@@ -1,0 +1,5 @@
+"""builds without a picture: how long, how many, and that nothing stands over the edge"""
+import sys, os, json, time; H = os.path.dirname(os.path.abspath(__file__))+'/'; sys.path.insert(0, H+'..'); import bpy, numpy as np, mapmodel
+C = json.load(open(sys.argv[2] if len(sys.argv) > 2 else H+'../maps.json'))
+for f in sys.argv[1].split(','):
+    n = os.path.basename(f)[:-5]; bpy.ops.wm.read_factory_settings(use_empty=True); mapmodel._M.clear(); t = time.time(); m = mapmodel.Map(f, C.get(n, {'width': 'auto'})); a = time.time()-t; o = m.build(0, 0, .36, fit=tuple(m.c['fit'])); v = np.concatenate([np.array([w.co[:] for w in q.data.vertices]) for q in o]); print(n, len(m.d['parts']), 'parts,', int(m.used.sum()), 'drawn,', len(o), 'meshes', sum(len(q.data.polygons) for q in o), 'faces; read', round(a, 1), 's, built', round(time.time()-t-a, 1), 's; width', m.width, 'k', round(m.k, 4), 'center', np.round(m.center).tolist(), 'ground', m.y, 'ceiling', m.ceil, '; spreads', np.round(v.min(0), 2).tolist(), np.round(v.max(0), 2).tolist(), 'nan' if not np.isfinite(v).all() else '', m.say)

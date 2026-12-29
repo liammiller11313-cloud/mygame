@@ -9,9 +9,44 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	-- Whose party it was goes in as it is shown.
  	removed = "%s TOOK YOU OUT OF THE PARTY.",
  	launching = "THE PARTY IS ALREADY ON ITS WAY.",
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Abilities/AbilityService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Abilities/AbilityService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Abilities/AbilityService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Abilities/AbilityService.lua	2026-12-29 06:53:11.493497732 +0000
+@@ -50,6 +50,9 @@
+ local RigUtil = require(Shared.Util.RigUtil)
+ local Trove = require(Shared.Util.Trove)
+ 
++local GateRules = require(script.Parent.Parent.Security.GateRules)
++local Habits = require(script.Parent.Parent.Security.Habits)
++
+ local GA = Attributes.Game
+ 
+ --[[ The floor on how often one player may ASK, whatever the answer. Not a
+@@ -168,6 +171,9 @@
+ 		return -- silently; a held key is not a thing worth answering
+ 	end
+ 	lastRequestAt[player] = at
++	if Habits.paused(player) then
++		return
++	end
+ 
+ 	local slot = payload.slot
+ 	if not AbilityConfig.isSlot(slot) then
+@@ -631,6 +637,11 @@
+ 	     each. Turrets, shields and cryo fields all expire; none of them is worth
+ 	     its own connection. ]]
+ 	trove:connect(RunService.Heartbeat, function(dt: number)
++		--[[ Not in a pause: a turret that was up went on shooting into a horde that stands still, for as long as
++		     somebody cared to leave the menu open. Whatever has run out meanwhile ends when it goes on. ]]
++		if GateRules.Paused.Refuse and Workspace:GetAttribute(GA.Paused) == true then
++			return
++		end
+ 		for _, module in modules do
+ 			if typeof(module.step) == "function" then
+ 				local ok, err = pcall(module.step, dt)
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Combat/BallisticsService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Combat/BallisticsService.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Combat/BallisticsService.lua	2026-12-28 22:17:48.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Combat/BallisticsService.lua	2026-12-29 06:43:13.251767163 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Combat/BallisticsService.lua	2026-12-29 06:52:57.141549268 +0000
 @@ -70,6 +70,7 @@
  local Types = require(Shared.Types)
  local WeaponConfig = require(Shared.Config.WeaponConfig)
@@ -29,7 +64,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  
  --[[ States in which a survivor cannot fire at all. Incapacitated is deliberately
       absent: being down means the pistol only, which is checked separately. ]]
-@@ -589,6 +592,20 @@
+@@ -589,6 +592,23 @@
  		if inventory and payload.weaponId ~= inventory:getActiveWeapon(player) then
  			return
  		end
@@ -47,10 +82,13 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				)
 +			end
 +		end
++		if Habits.paused(player) then
++			return
++		end
  		-- clientTime rides along in the payload and is ignored: what matters is
  		-- not when the shot left but what the shooter was looking at, and `seen`
  		-- says that outright. See PositionHistory.
-@@ -703,7 +720,7 @@
+@@ -703,7 +723,7 @@
  	if not isFiniteVector(origin) or not isFiniteVector(direction) then
  		return records
  	end
@@ -59,7 +97,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		return records
  	end
  	if not isValidSeed(seed) then
-@@ -802,6 +819,8 @@
+@@ -802,6 +822,8 @@
  	if not headPosition then
  		return records
  	end
@@ -70,7 +108,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Combat/MeleeService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Combat/MeleeService.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Combat/MeleeService.lua	2026-12-28 22:17:48.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Combat/MeleeService.lua	2026-12-29 06:38:55.552865968 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Combat/MeleeService.lua	2026-12-29 06:52:57.145527997 +0000
 @@ -67,6 +67,8 @@
  local Types = require(Shared.Types)
  local WeaponConfig = require(Shared.Config.WeaponConfig)
@@ -90,7 +128,26 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		return nil
  	end
  
-@@ -716,6 +719,8 @@
+@@ -625,6 +628,9 @@
+ 		if typeof(payload) ~= "table" then
+ 			return
+ 		end
++		if Habits.paused(player) then
++			return
++		end
+ 		-- clientTime rides along in the payload and is ignored. A swing takes in
+ 		-- 45 degrees to either side, and the two to four studs a Common has gone
+ 		-- since the attacker saw it rarely carry it out of that. A gun's line is
+@@ -639,7 +645,7 @@
+ 	end))
+ 
+ 	trove:add(Remotes.Event.Shove.OnServerEvent:Connect(function(player: Player, payload: any)
+-		if typeof(payload) ~= "table" then
++		if typeof(payload) ~= "table" or Habits.paused(player) then
+ 			return
+ 		end
+ 		MeleeService:shove(player, payload.origin, payload.direction)
+@@ -716,6 +722,8 @@
  	-- unspammable; a client swinging at its real fire rate never notices.
  	local now = os.clock()
  	local state = stateFor(player)
@@ -99,7 +156,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	if now - state.lastSwingAt < WeaponConfig.getFireDelay(definition) * FIRE_DELAY_LENIENCY then
  		return records
  	end
-@@ -991,6 +996,7 @@
+@@ -991,6 +999,7 @@
  	local now = os.clock()
  	local state = stateFor(player)
  	local cooldown = if isFatigued(state, now) then SHOVE.FatigueCooldown else SHOVE.Cooldown
@@ -107,6 +164,26 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	-- Lenient like the swing: two packets bunched by the network are not a
  	-- player shoving faster than the client let them.
  	if now - state.lastShoveAt < cooldown * FIRE_DELAY_LENIENCY then
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Combat/ProjectileService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Combat/ProjectileService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Combat/ProjectileService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Combat/ProjectileService.lua	2026-12-29 06:53:11.481629748 +0000
+@@ -83,6 +83,7 @@
+ local WeaponConfig = require(Shared.Config.WeaponConfig)
+ 
+ local PuddleModel = require(script.Parent.Parent.Assets.PuddleModel)
++local Habits = require(script.Parent.Parent.Security.Habits)
+ local TinyWally = require(script.Parent.Parent.Assets.TinyWally)
+ 
+ local THROWABLE = Enums.Throwable
+@@ -530,7 +531,7 @@
+ 	end)
+ 
+ 	self._trove:connect(Remotes.Event.ThrowItem.OnServerEvent, function(player: Player, payload: any)
+-		if typeof(payload) ~= "table" then
++		if typeof(payload) ~= "table" or Habits.paused(player) then
+ 			return
+ 		end
+ 		-- itemId is deliberately not read off the payload: what the player is
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Economy/CodeService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Economy/CodeService.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Economy/CodeService.lua	2026-12-28 22:17:48.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Economy/CodeService.lua	2026-12-29 06:38:55.997122129 +0000
@@ -211,7 +288,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Level/PuzzleService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Level/PuzzleService.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Level/PuzzleService.lua	2026-12-28 22:17:48.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Level/PuzzleService.lua	2026-12-29 06:38:55.816816976 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Level/PuzzleService.lua	2026-12-29 06:52:57.161636473 +0000
 @@ -117,6 +117,7 @@
  local Trove = require(Shared.Util.Trove)
  
@@ -220,7 +297,17 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  local LootRoomDressing = require(script.Parent.LootRoomDressing)
  local ShutRoom = require(script.Parent.ShutRoom)
  local MoneyStack = require(script.Parent.Parent.Assets.MoneyStack)
-@@ -1647,7 +1648,12 @@
+@@ -1625,7 +1626,8 @@
+ local REACH = GameConfig.Interaction.Range * 2
+ 
+ local function atMachine(player: Player, prop: Instance?): boolean
+-	if not prop or not prop.Parent then
++	-- (Nor while the round stands still for them.)
++	if not prop or not prop.Parent or Habits.paused(player) then
+ 		return false
+ 	end
+ 
+@@ -1647,7 +1649,12 @@
  	end
  
  	local at = centreOf(prop)
@@ -236,7 +323,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  --[[ Something on a prop that a Sound can hang off. AudioService:playOn wants a
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/Campaign/TowerPuzzles.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Round/Campaign/TowerPuzzles.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/Campaign/TowerPuzzles.lua	2026-12-28 22:17:48.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Round/Campaign/TowerPuzzles.lua	2026-12-29 06:38:55.822412795 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Round/Campaign/TowerPuzzles.lua	2026-12-29 06:52:57.165504378 +0000
 @@ -128,6 +128,7 @@
  local Trove = require(Shared.Util.Trove)
  
@@ -245,7 +332,15 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  local TowerCode = require(script.Parent.Parent.Parent.Level.Puzzles.TowerCode)
  local TowerFuse = require(script.Parent.Parent.Parent.Level.Puzzles.TowerFuse)
  local TowerOrder = require(script.Parent.Parent.Parent.Level.Puzzles.TowerOrder)
-@@ -1706,6 +1707,10 @@
+@@ -1703,9 +1704,18 @@
+ 		return
+ 	end
+ 
++	-- The round stands still for them, and so does this.
++	if Habits.paused(player) then
++		return
++	end
++
  	-- 6. On their feet, and in reach of the prop.
  	if not atMachine(player, target, if act == "take" then PUZZLES.FuseClaimRange else REACH) then
  		sendResult(player, act, index, false, COPY.ReplyStepUp)
@@ -311,6 +406,68 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	local opened = party == nil
  	local into = party or openParty(player, normalizeMode(mode))
  	if opened then
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/PauseService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Round/PauseService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/PauseService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Round/PauseService.lua	2026-12-29 06:53:11.477529089 +0000
+@@ -61,6 +61,8 @@
+ local Rivals = require(Shared.Util.Rivals)
+ local Trove = require(Shared.Util.Trove)
+ 
++local GateRules = require(script.Parent.Parent.Security.GateRules)
++
+ local GA = Attributes.Game
+ 
+ local PauseService = {}
+@@ -72,6 +74,9 @@
+      so a second player's request cannot toggle somebody else's pause. ]]
+ local owner: Player? = nil
+ 
++-- In how many different seconds of it whoever has the pause asked for something in the round, and when last.
++local acts, actedAt = 0, 0
++
+ --[[
+ 	The floor between one player's requests FOR a pause. A release is not held
+ 	to it and does not count against it: see onRequest.
+@@ -232,6 +237,7 @@
+ 	end
+ 
+ 	owner = player
++	acts = 0
+ 	apply(true)
+ end
+ 
+@@ -239,6 +245,31 @@
+ 	return isPaused()
+ end
+ 
++--[[ Whether what somebody asks for in the round is not to be done, because the round stands still (Security/Habits.paused).
++
++     A pause is a menu, and the menu takes the controls away (UI/PauseController), so nobody who plays by it asks for
++     anything but the odd shot that crossed the pause on its way. That one is not done, and nothing else happens. Going on
++     and on is somebody who plays, and there is only one honest way to that: a pause that has stuck. So it ends. ]]
++function PauseService:refuses(player: Player): boolean
++	if not isPaused() then
++		acts = 0
++		return false
++	end
++	if player ~= owner then
++		return true
++	end
++	local now = os.clock()
++	if now - actedAt >= 1 then
++		actedAt = now
++		acts += 1
++	end
++	if acts > GateRules.Paused.Acts then
++		release()
++		return false
++	end
++	return true
++end
++
+ --[[ For anything that needs to stop a pause it did not start — a mode change, a
+      teleport, a test. ]]
+ function PauseService:release()
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/RequisitionService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Round/RequisitionService.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/RequisitionService.lua	2026-12-28 22:17:48.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Round/RequisitionService.lua	2026-12-29 06:38:55.825462029 +0000
@@ -383,8 +540,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		else
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/GateRules.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Security/GateRules.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/GateRules.lua	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Security/GateRules.lua	2026-12-29 06:45:36.437405263 +0000
-@@ -0,0 +1,61 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Security/GateRules.lua	2026-12-29 06:52:57.133495288 +0000
+@@ -0,0 +1,67 @@
 +--!strict
 +--[[
 +	GateRules — the numbers of what is noticed about messages (Security/Habits, Security/GateService). On the server
@@ -439,6 +596,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	     it is not answered any more, and nothing it asks for is done. No thumb gets there. 0 for Burst: no limit. ]]
 +	Answers = { Burst = 8, Every = 0.4 },
 +
++	--[[ A pause (Round/PauseService) is for somebody alone, and their own screen lets them do nothing in it. A changed one
++	     went on: the horde stood still to be shot, and every kill was paid, counted and ranked. With `Refuse` nothing
++	     that is asked for in the round is done while it is paused. And whoever goes on asking, in `Acts` different
++	     seconds of one pause, is not reading a menu, whatever they or a fault of ours say: the pause is over then. ]]
++	Paused = { Refuse = true, Acts = 5 },
++
 +	--[[ An invitation to a party comes up over whatever the other one has open. NOT NOW, said twice, keeps somebody
 +	     off for a while (LobbyService), and whoever takes the invitation back before it is answered was never told no.
 +	     So one player asks another at most `Times` times within `Within` seconds. 0 for Times: as often as they like. ]]
@@ -448,7 +611,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +return GateRules
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/GateService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Security/GateService.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/GateService.lua	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Security/GateService.lua	2026-12-29 06:38:26.518451743 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Security/GateService.lua	2026-12-29 07:00:24.013520554 +0000
 @@ -0,0 +1,87 @@
 +--!strict
 +--[[
@@ -521,7 +684,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		-- (A server that stood still for a while has heard all of that while in one go.)
 +		local most = GateRules.Flood.Most * since / GateRules.Flood.Every
 +		for player, many in heard do
-+			if many > most then
++			if many > most and GateRules.Enabled then
 +				Watchbook.note(player, "Flood", many / most)
 +			end
 +		end
@@ -539,8 +702,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +return GateService
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/Habits.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Security/Habits.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/Habits.lua	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Security/Habits.lua	2026-12-29 06:45:36.437683596 +0000
-@@ -0,0 +1,223 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Security/Habits.lua	2026-12-29 07:00:40.217482911 +0000
+@@ -0,0 +1,241 @@
 +--!strict
 +--[[
 +	Habits — tells a bad moment from a habit, for whoever takes a client's word (the guns, the blades, the prompts).
@@ -553,6 +716,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	Nothing in here can hurt a player: it counts, and it writes into Security/Watchbook. The numbers are in
 +	Security/GateRules.
 +]]
++
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Registry = require(ReplicatedStorage:WaitForChild("Shared").Util.Registry)
 +
 +local GateRules = require(script.Parent.GateRules)
 +local Watchbook = require(script.Parent.Watchbook)
@@ -686,6 +853,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +function Habits.look()
 +	local now = os.clock()
 +	for player, page in pages do
++		if player.Parent == nil then
++			pages[player] = nil -- a last message of somebody who had gone already
++			continue
++		end
 +		local stray = page.stray
 +		if not stray then
 +			continue
@@ -759,11 +930,42 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	return true
 +end
 +
++--[[ Whether the round stands still for this player, and what they ask for in it is not done. Asked by everything a
++     survivor can do: shoot, swing, shove, throw, use, take, work at something, call an ability. ]]
++function Habits.paused(player: Player): boolean
++	if not GateRules.Paused.Refuse then
++		return false
++	end
++	local pause = Registry.find("PauseService")
++	return pause ~= nil and pause:refuses(player)
++end
++
 +function Habits.forget(player: Player)
 +	pages[player] = nil
 +end
 +
 +return Habits
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Survivors/InventoryService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Survivors/InventoryService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Survivors/InventoryService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Survivors/InventoryService.lua	2026-12-29 06:53:11.485520482 +0000
+@@ -45,6 +45,7 @@
+ local WeaponConfig = require(Shared.Config.WeaponConfig)
+ 
+ local NewcomerKit = require(script.Parent.NewcomerKit)
++local Habits = require(script.Parent.Parent.Security.Habits)
+ local Refusal = require(script.Parent.Refusal)
+ 
+ --[[ How long this weapon's reload takes, with the FIELD DRILL requisition
+@@ -1651,6 +1652,9 @@
+ 		if not record or typeof(slot) ~= "string" or self:_throttled(record, "use") then
+ 			return
+ 		end
++		if Habits.paused(player) then
++			return
++		end
+ 		self:useItem(player, slot)
+ 	end)
+ 
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Survivors/NativeToolService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Survivors/NativeToolService.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Survivors/NativeToolService.lua	2026-12-28 22:17:48.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Survivors/NativeToolService.lua	2026-12-29 06:39:40.225255053 +0000
@@ -792,7 +994,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	tool.Parent = backpack
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Survivors/SurvivorService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Survivors/SurvivorService.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Survivors/SurvivorService.lua	2026-12-28 22:17:48.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Survivors/SurvivorService.lua	2026-12-29 06:38:55.588326029 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/Survivors/SurvivorService.lua	2026-12-29 06:52:57.157647296 +0000
 @@ -58,6 +58,7 @@
  local ReachClear = require(Shared.Util.ReachClear)
  
@@ -820,6 +1022,15 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		return
  	end
  	if self:_walledOff(record, target, kind, targetPlayer) then
+@@ -4678,7 +4684,7 @@
+ 	serviceTrove:connect(Remotes.Event.BeginInteract.OnServerEvent, function(player, target)
+ 		-- Other systems (doors, level triggers) listen on this remote too; an
+ 		-- unrecognised target is silently not ours.
+-		if typeof(target) == "Instance" then
++		if typeof(target) == "Instance" and not Habits.paused(player) then
+ 			self:_beginInteract(player, target)
+ 		end
+ 	end)
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/init.server.lua /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/init.server.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/init.server.lua	2026-12-28 22:17:48.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/src/server/init.server.lua	2026-12-29 06:38:55.551043846 +0000
@@ -846,8 +1057,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	     SurvivorService holds a joining character still until it arrives — see
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/gates_flood.luau /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/tests/rig/scenarios/gates_flood.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/gates_flood.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/tests/rig/scenarios/gates_flood.luau	2026-12-29 06:41:09.291759795 +0000
-@@ -0,0 +1,347 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/tests/rig/scenarios/gates_flood.luau	2026-12-29 06:56:42.961519527 +0000
+@@ -0,0 +1,380 @@
 +--[[
 +	gates_flood — a client that sends as fast as it can: `per` messages in one second to every remote with a listener, one
 +	remote after the other, with arguments that make sense, in the menu and in a round of four. What a message costs the
@@ -1161,6 +1372,39 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		S.expect(checks.switch("God:on"))
 +		eve.switch("Primary")
 +		storm("round")
++		-- The one function there is.
++		do
++			local before, errors = cpu(), S.errors()
++			local left = 0
++			for _ = 1, 2000 do
++				left += 1
++				S.G.core.S.task.spawn(function()
++					eve.invoke("RequestInitialState")
++					left -= 1
++				end)
++			end
++			S.wait(2)
++			S.expect(left == 0 and S.errors() == errors, "RequestInitialState: %d are not answered", left)
++			S.log("RequestInitialState: %.0f us a call", (cpu() - before) / 2000 * 1000)
++		end
++		-- The ways out of a round do what they say, so they come last: the same, and it is for Eve alone.
++		for _, name in { "LeaveMatch", "RequestMode", "QuickMatch", "FindAnotherServer", "PartyLaunch" } do
++			local errors = S.errors()
++			local cost, own, others = second(name)
++			table.insert(
++				worst,
++				{ name = name, where = "round", cost = cost / per * 1000, own = own, others = others }
++			)
++			S.expect(S.errors() == errors, "%s threw", name)
++			S.wait(2)
++			if eve.gone then
++				break
++			end
++		end
++		S.expect(S.attr("FL_RoundState") == "InProgress", "the round of the others is over")
++		for _, c in { ana, ben, cat } do
++			S.expect(c.root() ~= nil, "%s has no body any more", c.name)
++		end
 +		table.sort(worst, function(a, b)
 +			return a.cost > b.cost
 +		end)
@@ -1197,8 +1441,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/gates_guns.luau /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/tests/rig/scenarios/gates_guns.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/gates_guns.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/tests/rig/scenarios/gates_guns.luau	2026-12-29 06:51:01.643795006 +0000
-@@ -0,0 +1,430 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/tests/rig/scenarios/gates_guns.luau	2026-12-29 07:01:00.787830621 +0000
+@@ -0,0 +1,479 @@
 +--[[
 +	gates_guns — more shots, hits and rounds than there are, by a client that has been changed: every gun of the shop asked
 +	to fire three times too fast, two guns by turns, a blade and a shove by the packet, a shot from somewhere else and from
@@ -1207,7 +1451,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	an honest hand cannot look like it; one whose line hangs for `hang` seconds, again and again, is not, and loses no
 +	shot to it that they did not lose before.
 +
-+	`only=pace/swap/blade/origin/seen/states/honest`
++	`only=pace/swap/blade/origin/states/tool/honest`
 +]]
 +
 +return {
@@ -1551,6 +1795,55 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			survivors:spawnSurvivor(eve.player)
 +			S.wait(2)
 +			S.expect(noted(eve, "Shots") + noted(eve, "Hits") == 0, "somebody is noticed for being dead")
++		end
++
++		-- ── a Tool of Roblox's own that is empty ────────────────────────────
++
++		if part("tool") then
++			local I = S.G.core.I
++			local id = S.lib("Enums").Weapon.ClassicRocketLauncher
++			local storage = S.G.game:GetService("ReplicatedStorage")
++			local function folder(under: any, name: string): any
++				local there = under:FindFirstChild(name)
++				if not there then
++					there = I.Instance.new("Folder")
++					there.Name = name
++					there.Parent = under
++				end
++				return there
++			end
++			local model = I.Instance.new("Tool")
++			model.Name = Weapons.get(id).modelName or id
++			local handle = I.Instance.new("Part")
++			handle.Name = "Handle"
++			handle.Parent = model
++			model.Parent = folder(folder(storage, "Assets"), "Weapons")
++			arm(eve, id)
++			local tool = eve.body():FindFirstChildOfClass("Tool")
++				or eve.player:FindFirstChildOfClass("Backpack"):FindFirstChildOfClass("Tool")
++			S.expect(tool ~= nil, "there is no Tool in the hand")
++			if tool then
++				fresh(eve)
++				local magazine = eve.ammo()
++				-- One too many at the end of each magazine: a slow line, and nothing is said of it.
++				for _ = 1, 3 do
++					for _ = 1, magazine + 1 do
++						I.raise(tool, "Activated")
++						S.wait(1)
++					end
++					inventory:restock(eve.player, "Primary")
++					S.wait(8)
++				end
++				S.expect(noted(eve, "Shots") == 0, "one press on an empty magazine is noticed")
++				for _ = 1, magazine + 10 do
++					I.raise(tool, "Activated")
++					S.wait(1)
++				end
++				S.log("a Tool that is empty and fires: noticed %d times", noted(eve, "Shots"))
++				if mended then
++					S.expect(noted(eve, "Shots") > 0, "a Tool that fires and is empty is not noticed")
++				end
++			end
 +		end
 +
 +		-- ── an honest hand on a bad line ────────────────────────────────────
@@ -2105,6 +2398,312 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				not passes:owns(liar.player, pass.id),
 +				"a pass nobody paid for is there on the next visit"
 +			)
++		end
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/gates_off.luau /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/tests/rig/scenarios/gates_off.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/gates_off.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/tests/rig/scenarios/gates_off.luau	2026-12-29 07:00:24.039828436 +0000
+@@ -0,0 +1,90 @@
++--[[
++	gates_off — every switch of Security/GateRules off: nobody is noticed for anything, everything is answered as often as it
++	is asked for, and a pause is what it was in alpha 80c.
++]]
++
++return {
++	seconds = 1500,
++	config = { studio = true },
++	run = function(S)
++		local V = vector.create
++		local Rules, Watchbook = S.module("Security/GateRules"), S.module("Security/Watchbook")
++		Rules.Enabled = false
++		Rules.Pass.Ask = {}
++		Rules.Answers.Burst = 0
++		Rules.Invites.Times = 0
++		Rules.Paused.Refuse = false
++		local noted = 0
++		Watchbook.noted:connect(function(player, kind)
++			noted += 1
++			S.expect(false, "%s is noticed for %s", player.Name, kind)
++		end)
++		local eve, ana = S.join("Eve"), S.join("Ana")
++		S.till(function()
++			return eve.loaded and ana.loaded
++		end, 30, "they are there")
++		S.wait(3)
++		local cards, up = 0, false
++		ana.on("PartyState", function(state)
++			local now = type(state) == "table" and state.invitedBy ~= nil
++			cards += if now and not up then 1 else 0
++			up = now
++		end)
++		for _ = 1, 8 do
++			eve.fire("PartyInvite", ana.userId, "Classic")
++			S.wait(1)
++			eve.fire("PartyLeave")
++			S.wait(1.2)
++		end
++		S.expect(cards == 8, "%d of 8 invitations came", cards)
++		local answers = eve.count.RequisitionResult or 0
++		for _ = 1, 100 do
++			eve.fire("RequestRequisition", "Airdrop")
++			S.wait(0.05)
++		end
++		S.wait(0.5)
++		S.expect(
++			(eve.count.RequisitionResult or 0) - answers == 100,
++			"%d of 100 are answered",
++			(eve.count.RequisitionResult or 0) - answers
++		)
++		S.leave(ana)
++
++		local clients = S.round({ clients = { eve }, map = "Zombieville" })
++		S.ready(clients)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 90, "the first wave")
++		for _ = 1, 400 do
++			for _ = 1, 10 do
++				eve.shots += 1
++				eve.fire(
++					"FireWeapon",
++					{
++						origin = eve.eye() and eve.eye() + V(15, 0, 0),
++						direction = V(0, 1, 0),
++						weaponId = eve.weapon() and eve.weapon().id,
++					}
++				)
++				eve.fire("SwingMelee", { origin = eve.eye(), direction = V(0, 1, 0) })
++				eve.fire("Shove", { origin = eve.eye(), direction = V(0, 1, 0) })
++			end
++			S.wait(0.05)
++		end
++		S.service("InventoryService"):restock(eve.player, "Primary")
++		eve.fire("SetPause", true)
++		S.till(function()
++			return S.attr("FL_Paused") == true
++		end, 3, "the pause")
++		S.wait(1)
++		local ammo = eve.ammo()
++		eve.nextShot = 0
++		for _ = 1, 8 do
++			eve.shoot(eve.eye() + V(0, 20, 5))
++			S.wait(1)
++		end
++		S.expect(eve.ammo() < ammo, "a shot in a pause is refused")
++		S.expect(S.attr("FL_Paused") == true, "the pause has ended")
++		S.expect(noted == 0, "%d notes", noted)
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/gates_pause.luau /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/tests/rig/scenarios/gates_pause.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/gates_pause.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/tests/rig/scenarios/gates_pause.luau	2026-12-29 06:55:47.305536326 +0000
+@@ -0,0 +1,208 @@
++--[[
++	gates_pause — somebody who plays alone pauses the round, and a changed client goes on playing: the horde stands still, so
++	every kill, every tower and the room with the money would be had for nothing. In a pause nothing that is asked for in
++	the round is done (GateRules.Paused): no shot, no blade, no bottle, no ability, no USE, no puzzle, and a turret that
++	was put up before holds its fire. The moment it is over all of it works again, with whatever was sent right behind the
++	word that ends it.
++]]
++
++return {
++	seconds = 1500,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local V = vector.create
++		local infected, inventory = S.service("InfectedService"), S.service("InventoryService")
++		local profiles = S.service("ProfileService")
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 1 })
++		local eve = clients[1]
++		profiles:grantAbility(eve.player, "Turret")
++		S.ready(clients)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 120, "the first wave")
++		S.expect(checks.switch("God:on"))
++		-- (A few steps in: the start of a round can be at the edge of the map.)
++		local home = eve.root().Position + V(if eve.root().Position.X < 0 then 45 else -45, 0, 0)
++		local function commons(count: number): { any }
++			local out = {}
++			for i = 1, count do
++				table.insert(out, infected:spawn("Common", home + V(10, 0, i * 3 - 6)) or nil)
++			end
++			S.wait(0.3)
++			return out
++		end
++		local function alive(): number
++			return #infected:getAlive()
++		end
++		local function kills(): number
++			return eve.get("Player", "RoundKills") or 0
++		end
++		commons(5)
++		eve.fire("SetPause", true)
++		S.till(function()
++			return S.attr("FL_Paused") == true
++		end, 3, "alone, the pause is given")
++		S.wait(0.5)
++		local before, had, dollars = alive(), kills(), profiles:getDollars(eve.player)
++		S.expect(before >= 3, "only %d of them are there", before)
++		inventory:giveItem(eve.player, "Throwable", "PipeBomb")
++		inventory:giveItem(eve.player, "Health", "Medkit")
++		--[[ Shooting them where they stand, for as long as it is given (whoever goes on and on ends their pause by it). ]]
++		local function paused(): boolean
++			return S.attr("FL_Paused") == true
++		end
++		local function again()
++			eve.fire("SetPause", true)
++			S.till(paused, 3, "the pause is given again")
++			S.wait(0.3)
++		end
++		local began = S.now()
++		local ends = S.now() + 40
++		while S.now() < ends and alive() > 0 and paused() do
++			local target = S.K.infected()[1]
++			if target then
++				eve.place(target.root.Position + V(0, -3, 6))
++				eve.shoot(target.model)
++				eve.shove(target.model)
++			end
++			S.wait(0.05)
++		end
++		S.log(
++			"shot for %.0f s: %d kills, %d of %d are left, the pause %s",
++			S.now() - began,
++			kills() - had,
++			alive(),
++			before,
++			if paused() then "goes on" else "is over"
++		)
++		S.expect(kills() == had, "%d kills with a gun in a pause", kills() - had)
++		if not paused() then
++			for _, body in infected:getAlive() do
++				infected:despawn(body)
++			end
++			again()
++			had, dollars = kills(), profiles:getDollars(eve.player)
++			commons(5)
++			before = alive()
++		end
++		eve.switch("Melee")
++		ends = S.now() + 4
++		while S.now() < ends and alive() > 0 do
++			local target = S.K.infected()[1]
++			if target then
++				eve.place(target.root.Position + V(0, -3, 3))
++				eve.shoot(target.model)
++			end
++			S.wait(0.05)
++		end
++		eve.fire("ThrowItem", { origin = eve.eye(), direction = V(1, 0, 0), power = 1 })
++		S.wait(1)
++		S.log(
++			"in the pause: %d kills, %d of %d are left, $%d",
++			kills() - had,
++			alive(),
++			before,
++			profiles:getDollars(eve.player) - dollars
++		)
++		S.expect(kills() == had, "%d kills in a pause", kills() - had)
++		S.expect(
++			profiles:getDollars(eve.player) == dollars,
++			"$%d in a pause",
++			profiles:getDollars(eve.player) - dollars
++		)
++		S.expect(eve.get("Loadout", "ThrowableId") == "PipeBomb", "a bomb was thrown in the pause")
++		eve.fire("SetPause", false)
++		S.wait(0.3)
++		again()
++		-- The first machine of the loot room.
++		local P = S.lib("Config/PuzzleConfig")
++		eve.count.GeneratorPanel = 0
++		for _, machine in table.clone(S.G.core.I.tagEntry(P.GeneratorTag).order) do
++			eve.place(machine:GetPivot().Position)
++			S.wait(0.3)
++			eve.press(machine)
++			S.wait(0.5)
++		end
++		S.expect((eve.count.GeneratorPanel or 0) == 0, "machines are worked at in a pause")
++		eve.fire("SetPause", false)
++		S.wait(0.3)
++		again()
++		-- Something from the floor. (Somebody in their first rounds has pills already.)
++		inventory:removeItem(eve.player, "Pills", "PainPills")
++		local spare = S.G.core.I.Instance.new("Part")
++		spare.Anchored = true
++		spare.CanCollide = false
++		spare.Position = S.G.core.T.Vector3.new(home.X + 2, home.Y - 2, home.Z)
++		spare:SetAttribute("FL_Slot", "Pills")
++		spare:SetAttribute("FL_ItemId", "PainPills")
++		spare.Parent = S.world()
++		eve.place(home - V(0, 2, 0))
++		S.wait(0.3)
++		eve.fire("BeginInteract", spare)
++		S.wait(0.3)
++		S.expect((eve.get("Loadout", "PillItemId") or "") == "", "things are taken in a pause")
++
++		-- Over, and the first shot is right behind the word for it.
++		eve.switch("Primary")
++		S.wait(1)
++		local ammo = eve.ammo()
++		eve.nextShot = 0
++		eve.fire("SetPause", false)
++		eve.shoot(eve.eye() + V(0, 20, 5))
++		eve.fire("BeginInteract", spare)
++		S.wait(0.5)
++		S.expect(S.attr("FL_Paused") ~= true, "the pause does not end")
++		S.expect(eve.ammo() == ammo - 1, "the first shot after the pause is lost")
++		S.expect(
++			eve.get("Loadout", "PillItemId") == "PainPills",
++			"the first press after the pause is lost (%s, %.1f studs off, %s)",
++			tostring(eve.last.Notice and eve.last.Notice[1].text),
++			vector.magnitude(eve.root().Position - spare.Position),
++			eve.state()
++		)
++
++		-- A turret that was there before.
++		if S.lib("Config/AbilityConfig").get("Turret") then
++			for _, body in infected:getAlive() do
++				infected:despawn(body)
++			end
++			eve.fire("SetPause", false)
++			profiles:setAbilitySlot(eve.player, 1, "Turret")
++			eve.place(home - V(0, 2, 0))
++			S.wait(0.5)
++			local result
++			eve.on("AbilityResult", function(said)
++				result = said
++			end)
++			for turn = 1, 12 do
++				eve.fire(
++					"RequestAbility",
++					{ slot = 1, target = home + V(8 * math.cos(turn), -3, 8 * math.sin(turn)) }
++				)
++				S.wait(0.5)
++				if result and result.ok then
++					break
++				end
++			end
++			S.expect(result and result.ok, "no turret: %s", tostring(result and result.reason))
++			S.wait(2)
++			commons(5)
++			eve.fire("SetPause", true)
++			S.wait(0.3)
++			had, before = kills(), alive()
++			S.wait(20)
++			S.log("a turret in a pause: %d kills, %d of %d are left", kills() - had, alive(), before)
++			S.expect(
++				kills() == had and alive() == before,
++				"a turret shoots in a pause: %d of %d are left",
++				alive(),
++				before
++			)
++			eve.fire("SetPause", false)
++			S.till(function()
++				return kills() > had
++			end, 30, "it shoots again after the pause")
 +		end
 +	end,
 +}
@@ -2835,3 +3434,59 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		end
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/pause.luau /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/tests/rig/scenarios/pause.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/pause.luau	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/tests/rig/scenarios/pause.luau	2026-12-29 06:53:47.377506573 +0000
+@@ -33,6 +33,7 @@
+ 		end, 120, "some of them are there")
+ 
+ 		-- Two minutes of it.
++		ana.rest() -- the menu takes the controls away, and whoever goes on shooting in a pause ends it (gates_pause)
+ 		ana.fire("SetPause", true)
+ 		S.till(paused, 3, "alone, the pause is given")
+ 		S.wait(1)
+@@ -53,6 +54,7 @@
+ 		S.expect(ana.get("Player", "Health") == health, "Ana was hurt in the pause")
+ 		S.expect(S.attr(GA.InfectedAlive) <= alive, "there are more of them than before")
+ 		ana.fire("SetPause", false)
++		ana.fight({ home = home, sway = 0.5, aim = "Head" })
+ 		S.till(function()
+ 			return not paused()
+ 		end, 3, "it goes on")
+@@ -73,6 +75,7 @@
+ 		S.expect(not paused(), "a menu shut at once left the round frozen")
+ 
+ 		-- A friend comes.
++		ana.rest()
+ 		ana.fire("SetPause", true)
+ 		S.till(paused, 3, "the pause is given again")
+ 		local ben = S.join("Ben", { load = 12 })
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/server/engine.luau /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/tests/rig/server/engine.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/server/engine.luau	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/gates//tree/tests/rig/server/engine.luau	2026-12-29 06:58:56.181522247 +0000
+@@ -513,13 +513,20 @@
+ 		return remote
+ 	end
+ 	G.remote = remoteNamed
+-	--[[ The names of the remotes a client can fire and the server listens to. ]]
++	--[[ The names of the remotes a client can fire and the server listens to. Not those that only somebody hears who
++	     listens to every remote there is (Security/GateService, which counts): what all of them have is nobody's answer. ]]
+ 	function G.listeners(): { string }
+-		local out = {}
++		local out, heard, least = {}, {}, math.huge
+ 		for _, remote in net():GetDescendants() do
+-			local signal = rawget(remote._p, "OnServerEvent")
+-			if signal and #signal._list > 0 then
+-				table.insert(out, remote.Name)
++			if remote:IsA("RemoteEvent") or remote:IsA("UnreliableRemoteEvent") then
++				local signal = rawget(remote._p, "OnServerEvent")
++				heard[remote.Name] = signal and #signal._list or 0
++				least = math.min(least, heard[remote.Name])
++			end
++		end
++		for name, count in heard do
++			if count > least then
++				table.insert(out, name)
+ 			end
+ 		end
+ 		table.sort(out)

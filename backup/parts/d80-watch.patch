@@ -1,3 +1,80 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/FeedbackPage.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/client/UI/FeedbackPage.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/FeedbackPage.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/client/UI/FeedbackPage.lua	2026-12-29 06:58:32.356068034 +0000
+@@ -61,6 +61,20 @@
+ local COUNT = 336
+ local PAD = 14
+ 
++--[[ What the server noticed (Security/Watchbook), in the order it is read, and in this page's words. A word it does not
++     know is shown as it comes. ]]
++local NOTICED = table.freeze({
++	{ "Fast", "TOO FAST" },
++	{ "Air", "FLEW" },
++	{ "Far", "JUMPED ACROSS THE MAP" },
++	{ "Wall", "THROUGH A WALL" },
++	{ "Shots", "SHOT TOO FAST" },
++	{ "Hits", "HITS THAT CANNOT BE" },
++	{ "Reach", "USED FROM TOO FAR AWAY" },
++	{ "Flood", "FAR TOO MANY MESSAGES" },
++	{ "Pass", "A PASS THAT WAS NEVER BOUGHT" },
++})
++
+ local FeedbackPage = {}
+ 
+ local trove = Trove.new()
+@@ -201,10 +215,38 @@
+ 	return y + 40
+ end
+ 
++--[[ How many people of that day moved or shot like nobody can, a number for each thing, and out of how many. Nil when
++     nobody played, or the server is one from before it counted. ]]
++local function noticedWords(page: any): (string?, boolean)
++	local played = tonumber(page.played) or 0
++	if played <= 0 then
++		return nil, false
++	end
++	local odd = if typeof(page.odd) == "table" then table.clone(page.odd) else {}
++	local parts = {}
++	for _, entry in NOTICED do
++		local people = tonumber(odd[entry[1]]) or 0
++		odd[entry[1]] = nil
++		if people > 0 then
++			table.insert(parts, string.format("%s %d", entry[2], people))
++		end
++	end
++	for kind, people in odd do
++		table.insert(parts, string.format("%s %d", string.upper(tostring(kind)), tonumber(people) or 0))
++	end
++	local out = string.format("OF %d WHO PLAYED", played)
++	return if #parts == 0 then "NOBODY, " .. out else table.concat(parts, " · ") .. ", " .. out, #parts > 0
++end
++
+ -- The count. Answers how tall it is.
+ local function drawCount(parent: Instance, page: any, y: number, wide: number): number
+ 	local by = if typeof(page.by) == "table" then page.by else {}
+-	local tall = 172 + 2 * 40 + 34 + math.max(#by, 1) * 40 + 8
++	local noticed, some = noticedWords(page)
++	local noticedRows = if noticed
++		then TouchLayout.textRows(noticed, 16, FONT.Body, wide - PAD * 2 - 4)
++		else 0
++	local noticedTall = if noticed then 34 + math.ceil(noticedRows * 16 * 1.25) + 8 else 0
++	local tall = 172 + 2 * 40 + 34 + math.max(#by, 1) * 40 + noticedTall + 8
+ 	local sheet = paper(parent, "Count", 2, y, wide, tall)
+ 	local faces = threes(page.faces)
+ 	local all = sum(faces)
+@@ -254,6 +296,12 @@
+ 			at = row(sheet, placeName(entry.mode, entry.map), threes(entry.faces), at, wide)
+ 		end
+ 	end
++	if noticed then
++		at = math.max(at, 172 + 2 * 40 + 34 + 40)
++		line(sheet, "LOOKED LIKE CHEATING", FONT.Stencil, 17, SMITH.InkSoft, PAD, at + 6, wide - PAD * 2)
++		local ink = if some then SMITH.Ink else SMITH.InkSoft
++		line(sheet, noticed, FONT.Body, 16, ink, PAD, at + 34, wide - PAD * 2, noticedRows)
++	end
+ 	return tall
+ end
+ 
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Combat/PogoService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Combat/PogoService.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Combat/PogoService.lua	2026-12-28 22:17:48.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Combat/PogoService.lua	2026-12-29 06:39:27.478127819 +0000
@@ -12,6 +89,157 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  
  	task.delay(OWNERSHIP_HOLD, function()
  		if owning[player] ~= mine or not root.Parent then
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Economy/FeedbackService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Economy/FeedbackService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Economy/FeedbackService.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Economy/FeedbackService.lua	2026-12-29 06:58:24.277117742 +0000
+@@ -27,6 +27,12 @@
+ 	on an owner's screen, and that protects nothing: this does.
+ 
+ 	The faces also go to Roblox's own analytics, where the Creator Dashboard draws them over the weeks.
++
++	── AND HOW MANY MOVED LIKE CHEATS ──────────────────────────────────────────
++	On the same page of the day: how many people the server noticed for what (Security/Watchbook), and how many played.
++	Two rows of numbers and nothing else, no name, no UserId, and not even which of them it was. As long as nobody is
++	put back for anything (Security/WatchRules) this is where one sees whether the watch is right: on a day of honest
++	people it says nobody.
+ ]]
+ 
+ local AnalyticsService = game:GetService("AnalyticsService")
+@@ -42,6 +48,7 @@
+ local Trove = require(Shared.Util.Trove)
+ 
+ local PlayerText = require(script.Parent.PlayerText)
++local Watchbook = require(script.Parent.Parent.Security.Watchbook)
+ 
+ local FACES = #FeedbackConfig.Faces
+ local DAY = 86400
+@@ -100,6 +107,9 @@
+ 	phone: { number },
+ 	told: number,
+ 	notes: { Note },
++	-- How many people were in a round, and how many of them were noticed, by what it was (Watchbook.Kinds).
++	played: number,
++	odd: { [string]: number },
+ }
+ 
+ local FeedbackService = {}
+@@ -152,7 +162,7 @@
+ end
+ 
+ local function newPage(): Page
+-	return { by = {}, first = threes(), phone = threes(), told = 0, notes = {} }
++	return { by = {}, first = threes(), phone = threes(), told = 0, notes = {}, played = 0, odd = {} }
+ end
+ 
+ local function whole(value: any): number
+@@ -190,6 +200,12 @@
+ 		end
+ 	end
+ 	page.told = math.max(whole(raw.told), #page.notes)
++	page.played = whole(raw.played)
++	for kind, people in if typeof(raw.odd) == "table" then raw.odd else {} do
++		if Watchbook.Kinds[kind] and whole(people) > 0 then
++			page.odd[kind] = whole(people)
++		end
++	end
+ 	return page
+ end
+ 
+@@ -211,6 +227,10 @@
+ 		addThrees(page.first, from.first)
+ 		addThrees(page.phone, from.phone)
+ 		page.told += from.told
++		page.played += from.played
++		for kind, people in from.odd do
++			page.odd[kind] = (page.odd[kind] or 0) + people
++		end
+ 	end
+ 	for _, from in { newer, older } do
+ 		for _, note in from.notes do
+@@ -232,6 +252,19 @@
+ 	return page
+ end
+ 
++--[[ What the Watchbook has counted since the last time, onto today's page. ]]
++local function gather()
++	local played, odd = Watchbook.takePlayed(), Watchbook.takeDay()
++	if played == 0 and next(odd) == nil then
++		return
++	end
++	local page = pageOfToday()
++	page.played += played
++	for kind, people in odd do
++		page.odd[kind] = (page.odd[kind] or 0) + people
++	end
++end
++
+ -- ── the store ───────────────────────────────────────────────────────────────
+ 
+ local function keyOf(day: number, shard: number): string
+@@ -269,6 +302,7 @@
+ 	if inStudio or not store or writing then
+ 		return true
+ 	end
++	gather()
+ 	local day: number? = nil
+ 	for one in waiting do
+ 		day = if day then math.min(day, one) else one
+@@ -389,6 +423,22 @@
+ 	end)
+ end
+ 
++--[[ The first time somebody is noticed for something on this visit: how bad it was, and what. ]]
++local charted: { [Player]: { [string]: boolean } } = setmetatable({}, { __mode = "k" }) :: any
++local function chartNoticed(player: Player, kind: string, how: number)
++	local mine = charted[player] or {}
++	charted[player] = mine
++	if mine[kind] then
++		return
++	end
++	mine[kind] = true
++	pcall(function()
++		AnalyticsService:LogCustomEvent(player, "Noticed", math.floor(how * 10) / 10, {
++			[Enum.AnalyticsCustomFieldKeys.CustomField01.Name] = kind,
++		})
++	end)
++end
++
+ -- One face for one round. False when this one has had its face.
+ local function takeFace(player: Player, desk: Desk, face: number, where: Where, about: number): boolean
+ 	if faced[player.UserId] == about then
+@@ -548,6 +598,7 @@
+ end
+ 
+ local function pageFor(back: number): any
++	gather()
+ 	local day = today() - back
+ 	local reading = readDay(day)
+ 	local page = reading.page
+@@ -591,6 +642,8 @@
+ 		by = by,
+ 		notes = notes,
+ 		told = joined.told,
++		played = joined.played,
++		odd = joined.odd,
+ 		missing = reading.missing,
+ 		studio = inStudio,
+ 	}
+@@ -654,6 +707,7 @@
+ 
+ 	serviceTrove:connect(Remotes.Event.SendFeedback.OnServerEvent, onSend)
+ 	serviceTrove:connect(Remotes.Event.AskFeedback.OnServerEvent, onAsk)
++	serviceTrove:add(Watchbook.noted:connect(chartNoticed))
+ 
+ 	if inStudio then
+ 		return
+@@ -668,6 +722,7 @@
+ 	end))
+ 	game:BindToClose(function()
+ 		local deadline = os.clock() + CLOSE_WAIT
++		gather()
+ 		while next(waiting) ~= nil or writing do
+ 			if os.clock() > deadline then
+ 				break
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Economy/RoundBook.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Economy/RoundBook.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Economy/RoundBook.lua	2026-12-28 22:17:48.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Economy/RoundBook.lua	2026-12-29 06:36:51.157534172 +0000
@@ -1420,10 +1648,198 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	--[[ The Studio test switches (FL_DebugTest): a book, a Tank or a Last Light
  	     on demand, and God and Calm. Last because it calls into services above
  	     it, and SurvivorService, InfectedService and DirectorService ask it
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_acts.luau /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_acts.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_acts.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_acts.luau	2026-12-29 07:01:09.533519666 +0000
+@@ -0,0 +1,184 @@
++--[[
++	watch_acts — WatchRules.Act = true, which is not how it goes out: whoever is noticed is put back to where they last
++	stood honestly, on the ground, with no speed, and has their body back half a second later; beside whoever stands there
++	by now; and after the fifth time in a round they are out of it the way LEAVE MATCH does it, body, pay and side and
++	all, while the round goes on for the others. The next round begins them at none again. Somebody alone who is put out
++	ends the round. Nobody honest is moved, on bad lines either (`only=lines`: a round of bots, each on another bad line).
++]]
++
++return {
++	seconds = 4000,
++	config = { studio = true },
++	run = function(S)
++		local L = S.use("watch_lib")
++		local checks, bots = S.use("checks"), S.use("bots")
++		local T = S.G.core.T
++		local V, CF = T.Vector3, T.CFrame
++		local PA = S.lib("Net/Attributes").Player
++		L.Rules.Act = true
++
++		if S.opt("only", "") == "lines" then
++			local clients = S.round({ map = S.opt("map", "Clinton"), players = 4 })
++			S.ready(clients)
++			local lines = {
++				{ hang = { 1, 5 }, after = { 1, 6 } },
++				{ every = 0.25, hang = { 1, 5 }, after = { 1, 5 } },
++				{ hang = { 0.5, 3 }, after = { 2, 6 }, on = true },
++				{ hang = { 2, 5 }, after = { 1, 4 }, glide = 1 },
++			}
++			for i, client in clients do
++				L.line(client, lines[i])
++			end
++			local over = false
++			clients[1].on("RoundEnded", function()
++				over = true
++			end)
++			local team = bots.team(clients, { skill = 0.5 })
++			while not over and S.now() < 900 do
++				S.wait(1)
++				checks.help(clients)
++			end
++			bots.stop(team)
++			L.nobody("a round of bad lines")
++			return
++		end
++
++		local clients = S.round({ map = S.opt("map", "Clinton"), players = 3 })
++		S.ready(clients)
++		local ana, ben = clients[1], clients[2]
++		S.expect(checks.switch("Calm:on"))
++		S.expect(checks.switch("God:on"))
++		S.wait(8)
++		local open = L.open(ana.root().Position, 60)
++		local world = S.world()
++
++		local function honest()
++			ana.body():PivotTo(CF.new(open))
++			ana.stand()
++			L.watch:excuse(ana.player, 0.1, "a test")
++			S.wait(2.5)
++		end
++		--[[ They were put back to `where`, stand there on the floor, and their body is their own again. ]]
++		local function putBack(what, where, kind)
++			S.expect(L.count(kind) >= 1, "%s was not noticed", what)
++			local at = ana.root().Position
++			local off = V.new(at.X - where.X, 0, at.Z - where.Z).Magnitude
++			S.expect(off < 7, "%s: put %.1f studs from where they stood", what, off)
++			S.expect(world:Raycast(at, V.new(0, -4, 0)) ~= nil, "%s: not on the ground", what)
++			S.wait(0.7)
++			S.expect(ana.root():GetNetworkOwner() == ana.player, "%s: their body is not theirs again", what)
++			S.expect(ana.root().AssemblyLinearVelocity.Magnitude < 1, "%s: still moving", what)
++			S.expect(ana.state() == "Healthy", "%s: %s", what, ana.state())
++			S.log("%s: noticed, and put back %.1f studs from where they stood", what, off)
++			table.clear(L.notes)
++		end
++		-- Until they are noticed, and then the cheat stands still, as somebody does who is suddenly elsewhere.
++		local function cheat(where)
++			local before = #L.notes
++			local from, began = ana.root().Position, S.now()
++			while #L.notes == before and S.now() - began < 8 do
++				ana.body():PivotTo(CF.new(where(S.now() - began, from)))
++				ana.root().AssemblyLinearVelocity = V.new(0, 0, 0)
++				ana.stand()
++				S.wait(0)
++			end
++			S.wait(0.1)
++			ana.stand()
++		end
++
++		honest()
++		cheat(function(t, from)
++			return from + V.new(60 * t % 50, 0, 0)
++		end)
++		putBack("too fast", open, "Fast")
++
++		honest()
++		cheat(function(t, from)
++			return from + V.new(math.cos(t * 2) * 20 - 20, math.min(t * 12, 24), math.sin(t * 2) * 20)
++		end)
++		putBack("in the air", open, "Air")
++
++		-- Somebody else has stopped where they stood: beside them, and not in them.
++		honest()
++		ana.walkTo(open + V.new(20, -3, 0), 5)
++		S.wait(0.5)
++		local stood = ana.root().Position
++		cheat(function()
++			ben.body():PivotTo(CF.new(stood))
++			ben.stand()
++			L.watch:excuse(ben.player, 1, "a test")
++			return open + V.new(140, 0, 70)
++		end)
++		local apart = (ana.root().Position - ben.root().Position).Magnitude
++		S.expect(apart > 1.5, "put into somebody, %.1f studs off", apart)
++		putBack("across the map", stood, "Far")
++
++		-- In a Charger's arms nothing is their doing, and nobody takes them out of there.
++		honest()
++		L.watch:excuse(ana.player, 1, "a test")
++		S.expect(L.count() == 0)
++
++		-- The fifth time.
++		local times = 3
++		while not ana.player:GetAttribute(PA.LeftMatch) and times < 9 do
++			times += 1
++			honest()
++			if not ana.root() then
++				break
++			end
++			cheat(function(t, from)
++				return if ana.root() then from + V.new(60 * t % 50, 0, 0) else from
++			end)
++			if times == 4 then
++				S.expect(ana.root() ~= nil, "out after four")
++			end
++		end
++		S.expect(times == 5, "out after %d times", times)
++		S.wait(1)
++		S.expect(ana.player:GetAttribute(PA.LeftMatch) == true, "their screen goes to the menu")
++		S.expect(ana.state() == "Spectating" and ana.root() == nil, "and their body is gone")
++		S.expect(S.service("RoundService"):isRunning(), "the round goes on")
++		S.expect(ben.state() == "Healthy" and ben.root() ~= nil, "for the others")
++		-- Asking again gives no new body in this round, as after LEAVE MATCH.
++		ana.fire("RequestMode", "Classic")
++		S.wait(5)
++		S.expect(ana.root() == nil, "nobody comes back into the round they were put out of")
++
++		-- The round after it: in it again, and nothing held against them.
++		checks.switch("EndRound:win")
++		S.wait(5)
++		S.till(function()
++			return S.attr("FL_RoundState") == "Lobby"
++		end, 60, "the lobby")
++		S.round({ map = "Zombieville", clients = clients })
++		S.ready(clients)
++		S.wait(8)
++		table.clear(L.notes)
++		open = L.open(ana.root().Position, 60)
++		honest()
++		cheat(function(t, from)
++			return from + V.new(60 * t % 50, 0, 0)
++		end)
++		S.expect(ana.root() ~= nil, "once in a new round is once")
++		if ana.root() then
++			putBack("in the next round", open, "Fast")
++		end
++
++		-- Alone, and put out: that is the end of the round.
++		S.leave(clients[2])
++		S.leave(clients[3])
++		S.wait(2)
++		for _ = 1, 6 do
++			if ana.root() then
++				honest()
++				cheat(function(t, from)
++					return if ana.root() then from + V.new(60 * t % 50, 0, 0) else from
++				end)
++			end
++		end
++		S.expect(ana.root() == nil, "alone and still in it")
++		S.till(function()
++			return not S.service("RoundService"):isRunning()
++		end, 30, "the round is over with nobody in it")
++	end,
++}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_cheats.luau /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_cheats.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_cheats.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_cheats.luau	2026-12-29 06:50:08.467791845 +0000
-@@ -0,0 +1,274 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_cheats.luau	2026-12-29 06:53:27.077478887 +0000
+@@ -0,0 +1,275 @@
 +--[[
 +	watch_cheats — a changed client in a round (Security/MoveWatch): twice and three times the speed, straight on and round
 +	in circles, flying, hovering, standing in the air over a crowd and shooting, jumping across the map from a walk and
@@ -1458,6 +1874,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			L.say(ana, nil)
 +			ana.body():PivotTo(T.CFrame.new(at or open))
 +			ana.root().AssemblyLinearVelocity = V.new(0, 0, 0)
++			ana.stand()
 +			S.service("MoveWatch"):excuse(ana.player, 0.5, "a test")
 +			S.wait(3)
 +			table.clear(L.notes)
@@ -1698,10 +2115,381 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		S.log("%s", S.service("MoveWatch"):test("watch") and select(2, S.service("MoveWatch"):test("watch")))
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_honest.luau /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_honest.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_honest.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_honest.luau	2026-12-29 06:55:41.929485840 +0000
+@@ -0,0 +1,367 @@
++--[[
++	watch_honest — nobody honest is noticed (Security/MoveWatch).
++
++	`part=moves` (what it does without a word): everything that moves a body in this game, one after the other, with the
++	game's own code behind it: a run, a slide after a slide, a jump out of a slide, adrenaline, the walrus, a pogo chain,
++	a rocket jump, a Tool of the Brickbattler's Pack that throws its owner by itself, a Tank's blow, a Charger who runs
++	somebody over and one who carries them off, a Tongue, a Hunter, a Jockey, a Metallic, a ledge and the way back onto
++	it, a defibrillator, a closet, a new body, a fall off a tower, a climb up a truss and a rest on it, an edge, the roof
++	of something that drives, a turret's seat, the doorway of the loot room, being set down in front of a shut room, a
++	body flung by the engine, a pause, a friend who drops out and comes back.
++
++	`part=evening`: whole rounds by bots, `mode=` on `map=`, `players=`, `skill=`; what the horde does to them comes by
++	itself. `help=true` keeps the team alive.
++]]
++
++return {
++	seconds = 60000,
++	config = { studio = true },
++	run = function(S)
++		local L = S.use("watch_lib")
++		local checks, bots = S.use("checks"), S.use("bots")
++		local T = S.G.core.T
++		local V, CF = T.Vector3, T.CFrame
++		local spawn = S.G.core.S.task.spawn
++
++		if S.opt("part", "moves") == "evening" then
++			local mode, map = S.opt("mode", "Classic"), S.opt("map", "Clinton")
++			local out = bots.playRound({
++				mode = mode,
++				map = map,
++				players = S.opt("players", 4),
++				skill = S.opt("skill", 0.5),
++				difficulty = S.opt("difficulty", nil),
++				every = if S.opt("help", false) then checks.help else nil,
++				limit = S.opt("limit", 1500),
++			})
++			S.log("%s on %s: %s, wave %d, %.0f minutes", mode, map, out.outcome, out.wave, out.minutes)
++			S.wait(10)
++			L.nobody(string.format("%s on %s", mode, map))
++			S.expect(L.Watchbook.takePlayed() > 0, "nobody was looked at")
++			return
++		end
++
++		local clients = S.round({ map = S.opt("map", "Clinton"), players = 3 })
++		S.ready(clients)
++		local ana, ben = clients[1], clients[2]
++		local world = S.world()
++		local survivors, infected = S.service("SurvivorService"), S.service("InfectedService")
++		local PA = S.lib("Net/Attributes").Player
++		local GameConfig = S.lib("Config/GameConfig")
++		S.expect(checks.switch("Calm:on"))
++		S.wait(8)
++		table.clear(L.notes)
++		local open = L.open(ana.root().Position, 60)
++		S.expect(open ~= nil, "no open ground on this map")
++		-- Which way the map lies from here, so that nobody is thrown over its edge.
++		local x, z = if open.X > 0 then -1 else 1, if open.Z > 0 then -1 else 1
++		-- A floor of the scenario's own high over the map, with a drop on every side.
++		local high = open + V.new(0, 120, 0)
++		local made = {}
++		local function make(size, at, class)
++			local p = S.G.core.I.Instance.new(class or "Part")
++			p.Size, p.CFrame, p.Anchored = size, CF.new(at), true
++			p.Parent = world
++			table.insert(made, p)
++			return p
++		end
++		make(V.new(60, 1, 60), high - V.new(0, 3.5, 0))
++
++		local function fresh(client, at)
++			if client.state() ~= "Healthy" or not client.root() then
++				survivors:clearPinned(client.player)
++				survivors:spawnSurvivor(client.player)
++				S.wait(1)
++			end
++			client.body():PivotTo(CF.new(at or open))
++			client.stand()
++			client.root().AssemblyLinearVelocity = V.new(0, 0, 0)
++			L.watch:excuse(client.player, 0.1, "put there by the test")
++			S.wait(1.5)
++			table.clear(L.notes)
++		end
++		local function good(what)
++			S.wait(1.2)
++			L.nobody(what)
++			S.log("%s", what)
++		end
++		-- As fast as the server lets them, there and back; `share` of what they may.
++		local function run(client, seconds, share)
++			L.move(client, seconds, function(t, from)
++				local gone = client.humanoid().WalkSpeed * (share or 1) * t % 48
++				return from + V.new(if gone < 24 then gone else 48 - gone, 0, 0)
++			end)
++		end
++
++		-- ── their own legs ──────────────────────────────────────────────────
++		fresh(ana)
++		run(ana, 9)
++		good("a run")
++		fresh(ana)
++		survivors:applyPills(ana.player, "Adrenaline")
++		run(ana, 8, 1.03)
++		good("adrenaline")
++
++		fresh(ana)
++		local SLIDE = GameConfig.Slide
++		for _ = 1, 4 do
++			-- Out of a run, as fast as one can begin, and every second one ends in a jump.
++			local way = 0
++			L.move(ana, 0.6, function(t, from)
++				ana.root().AssemblyLinearVelocity = V.new(26, 0, 0)
++				return from + V.new(26 * t, 0, 0)
++			end)
++			ana.fire("SetCrouchState", true)
++			ana.fire("SetSlideState", true)
++			local pace, last = SLIDE.StartSpeedMax, 0
++			L.move(ana, 0.9, function(t, from)
++				way += pace * (t - last)
++				pace = math.max(pace - (SLIDE.Friction + SLIDE.FrictionRise * t) * (t - last), 10)
++				last = t
++				return from
++					+ V.new(way, if t > 0.4 then math.max(50 * (t - 0.4) - 98 * (t - 0.4) ^ 2, 0) else 0, 0)
++			end)
++			ana.fire("SetSlideState", false)
++			ana.fire("SetCrouchState", false)
++			L.move(ana, 0.7, function(t, from)
++				return from + V.new(18 * t, 0, 0)
++			end)
++			ana.player:SetAttribute(PA.IsSliding, false)
++		end
++		good("slides and jumps out of them")
++
++		fresh(ana)
++		ana.player:SetAttribute(PA.IsWalrus, true)
++		S.wait(0.3)
++		S.expect(ana.humanoid().WalkSpeed == 22, "a walrus goes at %s", tostring(ana.humanoid().WalkSpeed))
++		run(ana, 7)
++		ana.player:SetAttribute(PA.IsWalrus, false)
++		good("a walrus")
++
++		-- WalkSpeed falls, and their machine hears of it a second later.
++		fresh(ana)
++		L.move(ana, 6, function(t, from)
++			if t > 2 then
++				ana.player:SetAttribute(PA.SpeedDrag, 0.4)
++			end
++			local gone = (if t < 3 then 26 * t else 78 + 10 * (t - 3)) % 48
++			return from + V.new(if gone < 24 then gone else 48 - gone, 0, 0)
++		end)
++		ana.player:SetAttribute(PA.SpeedDrag, nil)
++		good("slowed down, and heard of it late")
++
++		-- ── what throws them ────────────────────────────────────────────────
++		local Support = S.module("Infected/Specials/Support")
++		for _, throw in { V.new(95 * x, 60, 0), V.new(0, 90, 70 * z), V.new(60 * x, 20, 60 * z) } do
++			fresh(ana)
++			Support.launch(ana.root(), throw)
++			S.wait(4)
++			good("thrown by a boss")
++		end
++		local Weapons = S.lib("Config/WeaponConfig")
++		local pogo = S.service("PogoService")
++		fresh(ana)
++		local sling = Weapons.get("ClassicSlingshot").pogo
++		for _ = 1, 6 do
++			S.expect(pogo:launch(ana.player, sling, ana.root().Position - V.new(1, 2.9, 0), true), "a pogo")
++			S.wait(0.8)
++		end
++		S.wait(4)
++		good("a pogo chain")
++		fresh(ana)
++		local rocket = Weapons.get("ClassicRocketLauncher") or Weapons.get("RocketLauncher")
++		if rocket and rocket.pogo then
++			for _, off in { V.new(-3 * x, -2, 0), V.new(0, -2.8, -2 * z) } do
++				S.expect(
++					pogo:launch(ana.player, rocket.pogo, ana.root().Position + off, true),
++					"a rocket jump"
++				)
++				S.wait(4)
++			end
++			good("rocket jumps")
++		end
++
++		-- A Tool whose scripts throw its owner on their own machine: all the server hears is that it was used.
++		fresh(ana)
++		local shelf = S.G.services.ReplicatedStorage
++		for _, name in { "Assets", "Weapons" } do
++			local folder = shelf:FindFirstChild(name)
++			if not folder then
++				folder = S.G.core.I.Instance.new("Folder")
++				folder.Name, folder.Parent = name, shelf
++			end
++			shelf = folder
++		end
++		local tool = S.G.core.I.Instance.new("Tool")
++		tool.Name = Weapons.get("ClassicSlingshot").modelName
++		local handle = S.G.core.I.Instance.new("Part")
++		handle.Name, handle.Parent = "Handle", tool
++		local box = shelf:FindFirstChild(tool.Name)
++		if box then
++			box:Destroy() -- the gray one that stands in for it
++		end
++		tool.Parent = shelf
++		local inventory = S.service("InventoryService")
++		local loadout = inventory:getLoadout(ana.player)
++		loadout.Secondary.itemId = "ClassicSlingshot"
++		ana.fire("SwitchSlot", "Primary")
++		S.wait(0.5)
++		ana.fire("SwitchSlot", "Secondary")
++		S.wait(0.5)
++		local own = ana.body():FindFirstChildOfClass("Tool")
++		S.expect(own ~= nil, "the Tool is in their hand")
++		if own then
++			for _ = 1, 4 do
++				-- Fired again on the way up, so that they are in the air for far longer than any jump.
++				S.G.core.I.raise(own, "Activated")
++				L.move(ana, 0.8, function(t, from)
++					return from + V.new(9 * x * t, 145 * t - 98 * t * t, 0)
++				end)
++			end
++			S.wait(4)
++			good("a pogo of a Tool's own")
++		end
++
++		-- The specials that hold, carry and throw, each with somebody in front of it who runs.
++		for _, kind in { "Charger", "Tongue", "Hunter", "Jockey", "Tank", "Metallic" } do
++			fresh(ana)
++			fresh(ben, open + V.new(0, 0, 50))
++			local took, line = checks.switch("Special:" .. kind)
++			S.expect(took, "%s was not put down: %s", kind, tostring(line))
++			local held = false
++			for turn = 1, 26 do
++				if ana.root() and ana.state() ~= "Incapacitated" then
++					ana.head(open + V.new(math.cos(turn) * 24, -3, math.sin(turn) * 24), 3)
++				end
++				S.wait(1)
++				held = held or ana.get("Player", "PinnedBy") ~= ""
++				if ana.state() == "Incapacitated" then
++					survivors:revive(ana.player, ben.player)
++				end
++				if held and turn > 12 then
++					break
++				end
++			end
++			infected:despawnAll()
++			S.wait(2)
++			good(kind .. (if held then ", who had her" else ""))
++		end
++
++		-- ── what puts them somewhere ────────────────────────────────────────
++		fresh(ana)
++		local lip = CF.new(open + V.new(40, 12, 0))
++		survivors:ledgeHang(ana.player, lip, open + V.new(48, 14, 0))
++		S.wait(4)
++		survivors:revive(ana.player, ben.player)
++		S.wait(2)
++		good("off a ledge, and up")
++		fresh(ana)
++		survivors:ledgeHang(ana.player, lip, open + V.new(48, 14, 0))
++		S.till(function()
++			return ana.state() ~= "LedgeHanging"
++		end, 90, "the hang is over")
++		S.wait(2)
++		good("off a ledge, and nobody came")
++		fresh(ana)
++		survivors:kill(ana.player, nil)
++		S.wait(2)
++		S.expect(survivors:defibrillate(ana.player, ben.player), "a defibrillator")
++		S.wait(3)
++		run(ana, 3)
++		good("got up by a defibrillator")
++		survivors:spawnSurvivor(ana.player)
++		S.wait(0.3)
++		run(ana, 4)
++		good("a new body, and off at once")
++		checks.switch("God:on")
++		ana.body():PivotTo(CF.new(open - V.new(0, 700, 0)))
++		S.wait(6)
++		checks.switch("God:off")
++		good("into the void, and back by the tester's switch")
++
++		-- ── high up ─────────────────────────────────────────────────────────
++		fresh(ana, high)
++		ana.head(high + V.new(45, -3, 0), 1)
++		S.wait(6)
++		good("off a tower of 120 studs")
++		fresh(ana, high + V.new(29.6, 0, 0))
++		for _ = 1, 20 do
++			ana.shoot(open)
++			S.wait(0.3)
++		end
++		good("on an edge, shooting down")
++		-- Up a truss that stands by itself, a rest on it with a gun in hand, round it, and off.
++		local truss = make(V.new(2, 60, 2), open + V.new(-20, 27, 0), "TrussPart")
++		fresh(ana, truss.Position + V.new(2.2, -27, 0))
++		local up = 0
++		L.move(ana, 3, function(t, from)
++			up = 18 * t
++			return from + V.new(0, up, 0)
++		end)
++		local there = ana.root().Position
++		L.say(ana, there)
++		for _ = 1, 20 do
++			ana.shoot(open)
++			S.wait(0.3)
++		end
++		L.say(ana, nil)
++		L.move(ana, 4, function(t)
++			return truss.Position
++				+ V.new(
++					math.cos(t) * 2.6,
++					there.Y - truss.Position.Y + math.sin(t * 3) * 2,
++					math.sin(t) * 2.6
++				)
++		end)
++		good("on a truss")
++		-- On the roof of something that drives: as fast as it, for as long as it likes.
++		local cart = make(V.new(12, 1, 12), high + V.new(0, 20, 0))
++		fresh(ana, cart.Position + V.new(0, 3.5, 0))
++		cart.AssemblyLinearVelocity = V.new(60, 0, 0)
++		spawn(function()
++			for step = 1, 160 do
++				local gone = step * 0.05 * 60 % 240
++				cart.CFrame = CF.new(high + V.new(if gone < 120 then gone else 240 - gone, 20, 0))
++				S.wait(0)
++			end
++		end)
++		L.move(ana, 7.5, function()
++			return cart.Position + V.new(0, 3.5, 0)
++		end)
++		good("carried")
++
++		-- ── a seat ──────────────────────────────────────────────────────────
++		fresh(ana)
++		local seat = make(V.new(2, 1, 2), open + V.new(30, 2, 0), "Seat")
++		seat:Sit(ana.humanoid())
++		S.wait(3)
++		ana.humanoid().Sit = false
++		local weld = seat:FindFirstChild("SeatWeld")
++		if weld then
++			weld:Destroy()
++		end
++		S.wait(2)
++		good("a seat, and out of it")
++
++		-- ── the engine's own doing ──────────────────────────────────────────
++		fresh(ana)
++		L.move(ana, 0.8, function(t, from)
++			return from + V.new(260 * t, 90 * t - 98 * t * t + 6, 0), V.new(260, 90, 0)
++		end)
++		S.wait(3)
++		good("flung by the engine")
++
++		-- ── away and back ───────────────────────────────────────────────────
++		S.leave(clients[3])
++		S.wait(3)
++		clients[3] = S.join("Cat")
++		S.till(function()
++			return clients[3].loaded
++		end, 30, "Cat is back")
++		S.wait(20)
++		good("a friend who dropped out and came back")
++		for _, p in made do
++			p:Destroy()
++		end
++	end,
++}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_lib.luau /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_lib.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_lib.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_lib.luau	2026-12-29 06:46:13.271777864 +0000
-@@ -0,0 +1,227 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_lib.luau	2026-12-29 06:53:27.081482400 +0000
+@@ -0,0 +1,236 @@
 +--[[
 +	watch_lib — (no test itself) what the watch_ scenarios have in common: a list of what Security/MoveWatch has noticed,
 +	a body that is put where a cheat would have it, and a line between a player and the server that hangs, jerks and
@@ -1768,7 +2556,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +
 +	-- ── a body, put where one likes ─────────────────────────────────────────
 +
-+	--[[ What a changed client does: every frame it says where it is. `where(t, from)` gives the middle of the body. ]]
++	--[[ What a changed client does: every frame it says where it is. `where(t, from)` gives the middle of the body,
++	     and how fast it says it is, if that matters. ]]
 +	function L.move(client: any, seconds: number, where: (number, any) -> any): number
 +		client.stand()
 +		local from = client.root().Position
@@ -1778,12 +2567,15 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			if not root then
 +				break
 +			end
-+			local at = where(clock.now - began, from)
++			local at, going = where(clock.now - began, from)
 +			if at then
 +				client.body():PivotTo(CFrame.new(at))
-+				root.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
++				root.AssemblyLinearVelocity = going or Vector3.new(0, 0, 0)
 +			end
 +			S.wait(0)
++		end
++		if client.root() then
++			client.stand()
 +		end
 +		return began
 +	end
@@ -1910,14 +2702,19 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				local at = near + Vector3.new(math.cos(angle) * ring * 10, 0, math.sin(angle) * ring * 10)
 +				local floor = world:Raycast(at + Vector3.new(0, 1, 0), Vector3.new(0, -12, 0))
 +				local good = floor ~= nil
-+				for x = -size / 2, size / 2, 6 do
-+					for z = -size / 2, size / 2, 6 do
-+						if good then
-+							local spot = floor.Position + Vector3.new(x, 0, z)
-+							local under = world:Raycast(spot + Vector3.new(0, 30, 0), Vector3.new(0, -40, 0))
-+							good = under ~= nil and math.abs(under.Position.Y - floor.Position.Y) < 0.5
++				if floor then
++					for x = -size / 2, size / 2, 6 do
++						for z = -size / 2, size / 2, 6 do
++							good = good
++								and world:Raycast(
++										floor.Position + Vector3.new(x, 2, z),
++										Vector3.new(0, -4, 0)
++									)
++									~= nil
 +						end
 +					end
++					local box = CFrame.new(floor.Position + Vector3.new(0, 16, 0))
++					good = good and #world:GetPartBoundsInBox(box, Vector3.new(size, 30, size)) == 0
 +				end
 +				if good then
 +					return floor.Position + Vector3.new(0, 3, 0)
@@ -1931,8 +2728,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_lines.luau /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_lines.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_lines.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_lines.luau	2026-12-29 06:49:21.746844804 +0000
-@@ -0,0 +1,221 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_lines.luau	2026-12-29 06:53:27.239803661 +0000
+@@ -0,0 +1,224 @@
 +--[[
 +	watch_lines — bad connections and a server that is late, and nobody accused (Security/MoveWatch): on foot across the
 +	map and through its houses while the line hangs for one to five seconds, over and over, and the body is then at once
@@ -2043,6 +2840,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				for _, glide in { 0, 0.5 } do
 +					L.goodLine(ana)
 +					ana.body():PivotTo(T.CFrame.new(open))
++					ana.stand()
 +					L.watch:excuse(ana.player, 0.1, "a test")
 +					S.wait(2)
 +					L.line(ana, { glide = glide })
@@ -2068,6 +2866,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			for _, seconds in { 2, 5 } do
 +				L.goodLine(ana)
 +				ana.body():PivotTo(T.CFrame.new(open))
++				ana.stand()
 +				L.watch:excuse(ana.player, 0.1, "a test")
 +				S.wait(1)
 +				L.line(ana, {})
@@ -2087,6 +2886,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			for _, seconds in { 2, 5 } do
 +				L.goodLine(ana)
 +				ana.body():PivotTo(T.CFrame.new(open))
++				ana.stand()
 +				S.wait(2)
 +				L.line(ana, {})
 +				local hung = false
@@ -2154,3 +2954,247 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		end
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_off.luau /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_off.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_off.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_off.luau	2026-12-29 07:01:09.545479054 +0000
+@@ -0,0 +1,145 @@
++--[[
++	watch_off — WatchRules.Enabled = false: the same cheats, and nothing is noticed, written down, sent or moved; nor is
++	anybody counted as looked at. Then what the owner reads of a day with it on: how many people for what and out of how
++	many, in Studio at once and in a live server out of the store, a person once however often they are noticed, two
++	servers added up, a page from before there was a count, one with nonsense in it, no name and no UserId anywhere in
++	the store, one event a person and kind to Roblox's analytics, and nobody but the owner told.
++]]
++
++local STORE = "FL_Feedback_v1"
++local OWNER = 1729528634
++
++local sent = {}
++
++return {
++	seconds = 3000,
++	before = function(S)
++		S.G.core.A.methods.AnalyticsService.LogCustomEvent = function(_, player, name, value, fields)
++			table.insert(sent, { who = player.Name, name = name, value = value, fields = fields })
++		end
++	end,
++	run = function(S)
++		local E, G = S.E, S.G
++		local T = G.core.T
++		local V, CF = T.Vector3, T.CFrame
++		local L = S.use("watch_lib")
++
++		L.Rules.Enabled = false
++		local clients = S.round({ map = "Clinton", players = 3 })
++		local owner = S.join("Owner", { userId = OWNER })
++		S.ready(clients)
++		S.wait(8)
++		local ana, ben = clients[1], clients[2]
++		local function runs(client)
++			L.move(client, 6, function(t, from)
++				local gone = 70 * t % 80
++				return from + V.new(if gone < 40 then gone else 80 - gone, 0, 0)
++			end)
++		end
++		runs(ana)
++		ana.body():PivotTo(CF.new(ana.root().Position + V.new(0, 60, 0)))
++		L.watch:excuse(ana.player, 1, "nothing is there to excuse")
++		S.wait(1)
++		S.expect(#L.notes == 0 and L.Watchbook.of(ana.player) == nil, "switched off, and it notices")
++		S.expect(L.Watchbook.takePlayed() == 0, "switched off, and it counts")
++		S.expect(select(2, L.watch:test("watch")):find("off", 1, true) ~= nil, "and it says that it is off")
++
++		-- On, as it goes out, in the middle of the round.
++		L.Rules.Enabled = true
++		S.wait(6)
++		runs(ana)
++		runs(ana)
++		runs(ben)
++		S.expect(
++			L.count("Fast", ana) >= 2 and L.count("Fast", ben) >= 1,
++			"switched on, and it does not notice"
++		)
++		L.Watchbook.note(ben.player, "Pass", 1)
++		S.expect(not L.Watchbook.note(ben.player, "Wings", 1), "a kind nobody knows")
++		local function look(back)
++			local before = owner.count.FeedbackPage or 0
++			owner.fire("AskFeedback", back)
++			S.till(function()
++				return (owner.count.FeedbackPage or 0) > before
++			end, 20, "the owner's page")
++			return owner.last.FeedbackPage[1]
++		end
++		local page = look(0)
++		S.expect(page.played == 3, "%s played", tostring(page.played))
++		S.expect(
++			page.odd.Fast == 2 and page.odd.Pass == 1,
++			"Fast %s, Pass %s",
++			tostring(page.odd.Fast),
++			tostring(page.odd.Pass)
++		)
++		ana.fire("AskFeedback", 0)
++		S.wait(3)
++		S.expect((ana.count.FeedbackPage or 0) == 0, "somebody else was answered")
++		local events = {}
++		for _, event in sent do
++			if event.name == "Noticed" then
++				local key = event.who .. " " .. tostring(event.fields and select(2, next(event.fields)))
++				events[key] = (events[key] or 0) + 1
++			end
++		end
++		S.expect(
++			events["Ana Fast"] == 1 and events["Ben Fast"] == 1 and events["Ben Pass"] == 1,
++			"one event each"
++		)
++
++		-- In the store, and nobody's name with it.
++		S.wait(130)
++		local clock = G.core.S.os
++		local day = clock.time() // 86400
++		local function text(value, into)
++			if type(value) == "table" then
++				for key, each in value do
++					table.insert(into, tostring(key))
++					text(each, into)
++				end
++			else
++				table.insert(into, tostring(value))
++			end
++			return into
++		end
++		local found = nil
++		for shard = 0, 7 do
++			found = found or E.peek(STORE, string.format("day_%d_%d", day, shard))
++		end
++		S.expect(found and found.played == 3 and found.odd.Fast == 2, "it is not in the store")
++		local all = table.concat(text(found or {}, {}), " ")
++		for _, client in clients do
++			S.expect(not string.find(all, client.name, 1, true), "%s is named in the store", client.name)
++			S.expect(
++				not string.find(all, tostring(client.player.UserId), 1, true),
++				"a UserId is in the store"
++			)
++		end
++		-- Two other servers, one from before and one with nonsense in it.
++		E.poke(
++			STORE,
++			string.format("day_%d_6", day),
++			{ by = {}, first = { 0, 0, 0 }, phone = { 0, 0, 0 }, told = 0, notes = {} }
++		)
++		E.poke(
++			STORE,
++			string.format("day_%d_7", day),
++			{ played = 40, odd = { Fast = 1, Air = 2, Wings = 9, Far = "x", Wall = -3 } }
++		)
++		S.wait(70)
++		page = look(0)
++		S.expect(page.played == 43, "%s played on all servers", tostring(page.played))
++		S.expect(page.odd.Fast == 3 and page.odd.Air == 2, "the servers are not added up")
++		S.expect(
++			page.odd.Wings == nil and page.odd.Far == nil and page.odd.Wall == nil,
++			"nonsense is counted"
++		)
++		-- Whoever goes takes their page along, and coming back they are a new one.
++		S.leave(ben)
++		S.wait(1)
++		S.expect(
++			L.Watchbook.of(ben.player) == nil and L.Watchbook.total(ben.player) == 0,
++			"a page of somebody who has gone"
++		)
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/watch_page.luau /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenes/watch_page.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/watch_page.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenes/watch_page.luau	2026-12-29 06:58:48.743822772 +0000
+@@ -0,0 +1,91 @@
++--[[
++	watch_page — WHAT PLAYERS SAY for the owner of the game, with the line of how many people looked like cheating that day
++	(Security/Watchbook): several things, one, nobody at all, a day on which nobody played, and a page of a server from
++	before there was a count.
++]]
++
++local GameConfig = require(moduleAt("shared/Config/GameConfig"))
++local Page = Registry.find("FeedbackPage")
++
++menu({ rounds = 30 })
++run(1)
++me._p.UserId = GameConfig.Owners[1]
++Page:init()
++Page:start()
++Page:open()
++run(0.6)
++local screen = playerGui.FL_FeedbackPage
++local board = screen.Scaled.Board
++
++local function words(part: string): any
++	for _, each in screen:GetDescendants() do
++		if each:IsA("TextLabel") and string.find(each.Text, part, 1, true) then
++			return each
++		end
++	end
++	return nil
++end
++local function show(name: string, odd: any, played: number?, by: any, notes: any)
++	hear("FeedbackPage", {
++		back = 0,
++		day = "Tuesday, December 29",
++		faces = { 128, 41, 17 },
++		first = { 60, 22, 9 },
++		phone = { 70, 30, 12 },
++		told = 1,
++		missing = 0,
++		by = by,
++		notes = notes,
++		odd = odd,
++		played = played,
++	})
++	run(0.4)
++	checkGlass(screen, name)
++	local bad = spills(screen)
++	expect(#bad == 0, "%s: %d words run over their box, %s", name, #bad, tostring(bad[1]))
++	-- The line is the last thing on the count, on a phone as on a computer.
++	for _, list in { board.Counts, board.Notes } do
++		local label = nil
++		for _, each in list:GetDescendants() do
++			if each:IsA("TextLabel") and string.find(each.Text, "WHO PLAYED", 1, true) then
++				label = each
++			end
++		end
++		if label then
++			list.CanvasPosition =
++				Vector2.new(0, math.max(label.AbsolutePosition.Y - list.AbsolutePosition.Y - 200, 0))
++			run(0.2)
++		end
++	end
++	SHOT(name)
++	board.Counts.CanvasPosition, board.Notes.CanvasPosition = Vector2.zero, Vector2.zero
++end
++local by = {
++	{ mode = "Classic", map = "Clinton", faces = { 50, 9, 3 } },
++	{ mode = "Campaign", map = "Crossroads", faces = { 30, 8, 5 } },
++}
++local notes =
++	{ { text = "more guns pls", face = 1, mode = "Classic", map = "Clinton", wave = 7, version = 412 } }
++
++show("several", { Fast = 3, Wall = 1, Air = 2, Far = 1, Pass = 1, Shots = 12 }, 1480, by, notes)
++local line = words("OF 1480 WHO PLAYED")
++expect(line ~= nil, "out of how many")
++expect(
++	line
++		and line.Text
++			== "TOO FAST 3 · FLEW 2 · JUMPED ACROSS THE MAP 1 · THROUGH A WALL 1 · SHOT TOO FAST 12 · " .. "A PASS THAT WAS NEVER BOUGHT 1, OF 1480 WHO PLAYED",
++	"it says %s",
++	line and line.Text or "nothing"
++)
++show("one", { Fast = 1 }, 34, {}, {})
++expect(words("TOO FAST 1, OF 34 WHO PLAYED") ~= nil, "one")
++show("nobody", {}, 34, by, notes)
++expect(words("NOBODY, OF 34 WHO PLAYED") ~= nil, "nobody")
++show("unknown", { Wings = 2 }, 5, by, notes)
++expect(words("WINGS 2, OF 5 WHO PLAYED") ~= nil, "a kind of a later server is shown as it comes")
++show("empty", {}, 0, by, notes)
++expect(words("LOOKED LIKE CHEATING") == nil, "no line on a day nobody played")
++show("before", nil, nil, by, notes)
++expect(words("LOOKED LIKE CHEATING") == nil, "nor on a page from before")
++show("nonsense", "x", "y", by, notes)
++Page:close()

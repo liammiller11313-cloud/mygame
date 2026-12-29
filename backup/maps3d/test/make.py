@@ -151,6 +151,22 @@ def zombieville():
     K.append(model('Trees', tr)); K += [part('Wall', (666, 60, 8), (0, 30, q*333), (120, 118, 116), 'Cobblestone') for q in (-1, 1)] + [part('Wall', (8, 60, 666), (q*333, 30, 0), (120, 118, 116), 'Cobblestone') for q in (-1, 1)]
     f = Frame((-20, 0, 25)); K.append(model('Unions', [arch(f'Union {h}', (16*i-30, 5, 0), (190, 90, 60), f, h) for i, h in enumerate(['picture', 'hulls3', 'hulls7', 'pieces', 'cloud'])]))
     K.append(part('Tank', (20, 20, 20), (-200, 30, 10), (150, 92, 64), 'CorrodedMetal', shape=2, r=rz(math.pi/2))); return model('Zombieville', K + common())
+def shapes():
+    "one of each: materials in the back row, shapes in the middle, unions and special meshes in front"
+    K = [part('Plate', (220, 4, 170), (0, -2, 0), (99, 95, 98), 'Concrete')]; C = [(196, 74, 44), (124, 78, 50), (75, 151, 75), (163, 162, 165), (226, 184, 74), (99, 95, 98)]
+    for i, m in enumerate(MAT): K.append(part(m, (14, 16, 14), (-100+(i % 12)*18, 8, -70+(i//12)*22), C[i % 6], m))
+    sh = [('Ball', dict(shape=0)), ('Cylinder', dict(shape=2)), ('Up', dict(shape=2, r=rz(math.pi/2))), ('Wedge3', dict(shape=3)), ('WedgePart', dict(cls='WedgePart')), ('CornerWedge', dict(cls='CornerWedgePart')), ('Turned', dict(r=mul(ry(.6), rx(.5)))), ('Truss', dict(cls='TrussPart')), ('Glass', dict(mat='Glass', tr=.5)), ('Shiny', dict(tr=.3))]
+    for i, (n, k) in enumerate(sh): K.append(part(n, (14, 14, 10) if n != 'Truss' else (4, 26, 4), (-90+i*20, 9 if n != 'Truss' else 13, 5), C[i % 6], **{'mat': 'SmoothPlastic', **k}))
+    for i, ty in enumerate([0, 1, 2, 3, 4, 6, 7, 8, 11]): K.append(part(f'mesh{ty}', (10, 10, 10), (-90+i*20, 7, 32), C[i % 6], kids=[mesh(ty, (1, 1.2, 1))]))
+    K.append(item('Part', [s('Name', 'CylMesh'), cf((90, 7, 32), I), v3('size', (10, 12, 10)), tok('Material', 272)], [item('CylinderMesh', [v3('Scale', (1, 1, 1))])]))
+    f = Frame((0, 0, 60)); K += [arch(f'Union {h}', (22*i-66, 5, 0), (190, 90, 60), f, h) for i, h in enumerate(['picture', 'hulls3', 'hulls7', 'pieces', 'cloud'])]
+    K.append(part('Statue', (12, 20, 12), (50, 10, 60), (120, 160, 190), cls='MeshPart', extra=[ident('MeshId', 'rbxassetid://777'), v3('InitialSize', (6, 10, 6)), shared('PhysicalConfigData', phys([ident_box((0, -4, 0), (6, 2, 6)), ident_box((0, 1, 0), (2, 8, 2))], 7))])); K.append(part('Bush leaves', (14, 10, 14), (75, 5, 60), (75, 151, 75), cls='MeshPart', extra=[ident('MeshId', 'rbxassetid://778')])); return model('Shapes', K)
+def big():
+    "far more than any of the four: some thirteen thousand parts, in folders in folders"
+    K = [part('BasePlate', (1500, 21, 1500), (0, -10.5, 0), (92, 98, 60), 'Grass')]; C = [(160, 96, 190), (238, 220, 176), (142, 196, 226), (166, 196, 178), (240, 240, 238)]; g = [(x, z) for x in range(-660, 661, 120) for z in range(-660, 661, 120)]
+    h = [house('House', x, z, R.uniform(-.4, .4), 40, 32, R.choice([1, 2, 2]), R.choice(C), kind=R.choice(['gable', 'flat'])) for x, z in g]
+    for _ in range(6): h = [model('Deeper', h, 'Folder')]
+    return model('Big', K + h + [tree(R.uniform(-740, 740), R.uniform(-740, 740), R.uniform(14, 34)) for _ in range(1500)] + common())
 def clinton():
     K = [part('Base', (420, 10, 360), (0, -5, 0), (96, 110, 58), 'Grass')]; dirt = (160, 72, 38); br = (164, 74, 44)
     K += [road((-210, 0), (210, 8), 44, 0, dirt, 'Sand'), road((40, 0), (30, 180), 36, .1, dirt, 'Sand')]
@@ -200,5 +216,8 @@ def bad():
     B['evil_unions.rbxmx'] = ('<roblox version="4">' + model('m', ps) + '<SharedStrings>' + ''.join(f'<SharedString md5="{k}">{v}</SharedString>' for k, v in SHARED.items()) + '</SharedStrings></roblox>').encode()
     for k, v in B.items(): open(H + 'bad/' + k, 'wb').write(v)
 if __name__ == '__main__':
-    for n, f in (('Zombieville', zombieville), ('Clinton', clinton), ('Crossroads', crossroads), ('Backrooms', backrooms)): SHARED = {}; b = f(); save(n, b); print(n, os.path.getsize(H + f'in/{n}.rbxm'), 'bytes')
+    for n, f in (('Zombieville', zombieville), ('Clinton', clinton), ('Crossroads', crossroads), ('Backrooms', backrooms)): SHARED = {}; b = f(); save(n, b); json.dump(truth, open(H + 'tmp/truth0.json', 'w')); print(n, os.path.getsize(H + f'in/{n}.rbxm'), 'bytes')
+    j = H + 'tmp/place.project.json'; json.dump({'name': 'place', 'tree': {'$className': 'DataModel', 'ServerStorage': {'$className': 'ServerStorage', 'Maps': {'$className': 'Folder', **{n: {'$path': H + f'in/{n}.rbxmx'} for n in ('Zombieville', 'Clinton', 'Crossroads', 'Backrooms')}}}}}, open(j, 'w')); os.makedirs(H + 'place', exist_ok=True); subprocess.run([ROJO, 'build', j, '-o', H + 'place/All.rbxl'], check=True, capture_output=True)
+    SHARED = {}; b = shapes(); save('Shapes', b); [os.replace(H + f'in/Shapes.{e}', H + f'big/Shapes.{e}') for e in ('rbxm', 'rbxmx') if os.path.isdir(H + 'big')]
+    keep = dict(truth); SHARED = {}; b = big(); os.makedirs(H + 'big', exist_ok=True); save('Big', b); [os.replace(H + f'in/Big.{e}', H + f'big/Big.{e}') for e in ('rbxm', 'rbxmx')]; truth.clear(); truth.update(json.load(open(H + 'tmp/truth0.json')))
     bad(); json.dump(truth, open(H + 'truth.json', 'w'), indent=1)

@@ -13,6 +13,7 @@ import json, math, random, re
 import numpy as np, bpy, bmesh
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.geometry import convex_hull_2d
 
 DEF = dict(center=None, width=None, yaw=0, outline='round', off=[], cut=None, open='auto', ground=None, hide=[], only=None, edge_walls='auto', studs=None, stud=.21, base='earth',
            meshes={}, textures={}, colors=[], lit=.22, glow=0, bright=1.0, drop_under=6, lift=1.0, cap=(74, 58, 30), tall=1.0, lamps=1.2, bricks=1.0, fit=(5.8, 4.65), seed=1, keep=[], halves='whole')
@@ -217,8 +218,8 @@ class Map:
         "which piece of a large map: the one with the most buildings around the tallest thing"
         W = s.box[1]-s.box[0]; s.width = s.c['width']; s.center = s.c['center']
         if s.width == 'auto':
-            # so wide that an ordinary building is as large as the ones of the sketch (0.75 of its units)
-            B = [max((c['hi']-c['lo'])[[0, 2]]) for c in s.cl if c['hi'][1]-c['lo'][1] > 7 and min((c['hi']-c['lo'])[[0, 2]]) > 14 and len(c['i']) > 6]; s.width = min(float(max(W[0], W[2])), round(float(np.median(B))*s.c['fit'][0]/.75, -1)) if B else None
+            # so wide that an ordinary building is as large as the ones of the sketch (0.9 of its units)
+            B = [max((c['hi']-c['lo'])[[0, 2]]) for c in s.cl if c['hi'][1]-c['lo'][1] > 7 and min((c['hi']-c['lo'])[[0, 2]]) > 14 and len(c['i']) > 6]; s.width = min(float(max(W[0], W[2])), round(float(np.median(B))*s.c['fit'][0]/.9, -1)) if B else None
         if s.center is None:
             w = s.width or max(W[0], W[2]); m = (s.box[0]+s.box[1])/2; s.center = [float(m[0]), float(m[2])]
             if w < .9*max(W[0], W[2]):
@@ -227,7 +228,7 @@ class Map:
                 if len(H):
                     for x in np.linspace(s.box[0, 0]+w/2, s.box[1, 0]-w/2, 21):
                         for z in np.linspace(s.box[0, 2]+w/2, s.box[1, 2]-w/2, 21):
-                            r = np.maximum(np.abs(C[:, 0]-x), np.abs(C[:, 1]-z)); q = ((V*(1.3-.6*r/h)+G*(1.2-1.1*r/h))*(r < h)).sum()
+                            r = np.maximum(np.abs(C[:, 0]-x), np.abs(C[:, 1]-z)); q = ((V*(1.3-.6*r/h)+G*(1.2-1.1*r/h))*(r < h)).sum()*(1.1-.1*math.hypot(x-m[0], z-m[2])/max(W[0], W[2]))
                             if q > best: best, s.center = q, [float(x), float(z)]
         if s.width is None: s.width = float(max(W[0], W[2]))
     def fitted(s, fit):
@@ -262,15 +263,19 @@ class Map:
         elif t > .25: k = 'Clear'
         return k, lin(col), e
     def build(s, x, y, z, fit=(5.8, 4.6), outline=None):
-        c = s.c; s.R = random.Random(c['seed']); fit = s.fitted(fit); k = s.k; o = outline or (rounded(*fit) if c['outline'] == 'round' else rounded(*fit, n=1, r=.02)); s.out = np.array(o)/k; cx, cz = s.center; a = math.radians(c['yaw']); Y = np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]]); s.org = np.array([x, y, z], float); BL = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)
+        c = s.c; s.R = random.Random(c['seed']); fit = s.fitted(fit); k = s.k; o = outline or (rounded(*fit) if c['outline'] == 'round' else rounded(*fit, n=1, r=.02)); cx, cz = s.center; a = math.radians(c['yaw']); Y = np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]]); s.org = np.array([x, y, z], float); BL = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)
         pos = np.einsum('ij,nj->ni', BL@Y, s.mid-np.array([cx, s.y, cz])); rot = np.einsum('ij,njk->nik', BL@Y, s.rot)    # now x right, y away, z up, in studs
-        ext = np.einsum('nij,nj->ni', np.abs(rot), s.size)/2; lo, hi = pos-ext, pos+ext; O = s.out; E = np.roll(O, -1, 0)-O; Nn = np.c_[E[:, 1], -E[:, 0]]; Nn /= np.linalg.norm(Nn, axis=1)[:, None]; Dn = (Nn*O).sum(1)    # outside where N.p > D
+        ext = np.einsum('nij,nj->ni', np.abs(rot), s.size)/2; lo, hi = pos-ext, pos+ext; s.out = np.array(o)/k
+        if c['outline'] == 'round' and c['width'] is not None and c['halves'] == 'whole': s.out, k = s.bulge(s.out, fit, pos, ext); s.k = k
+        lo, hi = pos-ext, pos+ext; O = s.out; E = np.roll(O, -1, 0)-O; Nn = np.c_[E[:, 1], -E[:, 0]]; Nn /= np.linalg.norm(Nn, axis=1)[:, None]; Dn = (Nn*O).sum(1)    # outside where N.p > D
         out_mid = ((pos[:, :2]@Nn.T)-Dn).max(1); reach = ((pos[:, :2]@Nn.T)+ext[:, :2]@np.abs(Nn).T-Dn).max(1); near = ((pos[:, :2]@Nn.T)-ext[:, :2]@np.abs(Nn).T-Dn).max(1); use = s.stay.copy(); use &= near < 0; R = O.max(); slack = np.zeros(len(pos)); span = max(s.box[1]-s.box[0])
         for q in s.cl:
             i = q['i']; w = np.prod(s.size[i], 1)**.5; f = (w*(out_mid[i] < 0)).sum()/w.sum(); big = max((q['hi']-q['lo'])[[0, 2]])
             if big > .45*span: use[i] &= out_mid[i] < 0; slack[i] = 0
             elif big > .25*span or c['halves'] == 'cut': use[i] = f > .5; slack[i] = .02*R
-            elif reach[i].max() > .025*R: use[i] = False    # nothing hangs over the edge: it is in the picture whole or not at all
+            elif reach[i].max() > .025*R:
+                # nothing hangs over the edge: it is in the picture whole or not at all, and its floor goes with it
+                use[i] = False; a, b = (pos[i]-ext[i]).min(0)-1, (pos[i]+ext[i]).max(0)+1; use &= ~(s.gr & (pos[:, :2] > a[:2]).all(1) & (pos[:, :2] < b[:2]).all(1) & (np.prod(ext[:, :2], 1)*4 < 1.6*np.prod((b-a)[:2])))
             else: slack[i] = .03*R
         clip = use & ((reach > slack+.01) | (s.gr & (lo[:, 2] < -.05/k))); clip |= use & (hi[:, 2] > (s.cut if s.cut is not None else 1e9)); use &= ~(s.gr & (hi[:, 2] < -.05/k)); vol = np.argsort(np.argsort(-np.prod(s.size, 1))); grow = (.0003+.0026*vol/len(vol))/k; B = {}; s.big = []
         def bat(kd): return B.setdefault(kd, Batch())
@@ -289,14 +294,14 @@ class Map:
                 if clip[i] and s.cut is not None and c['cap']:
                     # where a wall was cut its inside shows: painted dark, as on an architect's model, so that a maze reads as a plan
                     tops = [bool((np.abs(W[list(f), 2]-s.cut) < 1e-3).all()) for f in F]; G = [f for f, q in zip(F, tops) if q]; F = [f for f, q in zip(F, tops) if not q]
-                    if G: bat('Plain').soup(W*k+s.org, G, np.zeros((sum(map(len, G)), 2)), lin(c['cap']), 0)
+                    if G: bat('Cap').soup(W*k+s.org, G, np.zeros((sum(map(len, G)), 2)), lin(c['cap']), 0)
                     if not F: continue
                 bat(kd).soup(W*k+s.org, F, unwrap((W-pos[i])@rot[i], F)*k, C, shine[i], smooth=False)
             else:
                 small = np.sort(s.size[i])[1]*k < .07; name = sh+'8' if small and sh+'8' in SHAPES else sh; pack.setdefault((kd, name), []).append(i)
         for (kd, name), ii in pack.items():
             t = tmpl(name); ii = np.array(ii); L = t.v[None]*(s.size[ii]+2*grow[ii][:, None])[:, None]; V = np.einsum('nij,npj->npi', rot[ii], L)+pos[ii][:, None]; U = L[:, t.loop][:, np.arange(len(t.loop))[:, None], t.ax]*k; bat(kd).many(t, V*k+s.org, U, col[ii], shine[ii])
-        s.used = use; s.objs = [b.make(f'{s.d["file"]} {kd}', surface(kd, c['bright'], c['glow'], c['bricks'])) for kd, b in B.items()]; s.lay(pos, ext, use, col); s.stud_field(pos, ext, col, use); s.pos_, s.use_ = pos, use
+        s.used = use; s.objs = [b.make(f'{s.d["file"]} {kd}', surface(*(('Plain',) if kd == 'Cap' else (kd, c['bright'], c['glow'], c['bricks'])))) for kd, b in B.items()]; s.lay(pos, ext, use, col); s.stud_field(pos, ext, col, use); s.pos_, s.use_ = pos, use
         if c['tall'] != 1:
             for ob in s.objs:
                 if ob.name != 'base': v = np.empty(len(ob.data.vertices)*3, 'f'); ob.data.vertices.foreach_get('co', v); v[2::3] = z+(v[2::3]-z)*c['tall']; ob.data.vertices.foreach_set('co', v); ob.data.update()
@@ -306,6 +311,20 @@ class Map:
         L = [(q.get('bright') or 1)*(q.get('range') or 8)*1. if q.get('on') is not False else 0 for q in [max(p.get('lights') or [{'on': False}], key=lambda l: (l.get('bright') or 0)) for p in s.P]]; ii = [i for i in np.argsort(-np.array(L))[:most*3] if L[i] > 0 and s.use_[i]][:most]; r = []
         for i in ii: q = s.pos_[i]*s.k; q[2] *= s.c['tall']; r.append((tuple(q+s.org+[0, 0, .06]), float(s.c['lamps']), tuple(int(v) for v in (s.P[i]['lights'][0].get('color') or (255, 240, 200)))))
         return r
+    def bulge(s, O, fit, pos, ext):
+        "the edge gives way to the buildings that stand on it, so that they are in the picture whole; then all of it is made to fit again"
+        def norm(O): E = np.roll(O, -1, 0)-O; N = np.c_[E[:, 1], -E[:, 0]]; N /= np.linalg.norm(N, axis=1)[:, None]; return N, (N*O).sum(1)
+        N, D = norm(O); R = O.max(); P = [tuple(p) for p in O]; span = max(s.box[1]-s.box[0])
+        for q in s.cl:
+            i = q['i']; a, b = (pos[i]-ext[i]).min(0)[:2]-3, (pos[i]+ext[i]).max(0)[:2]+3; g = max(b-a)
+            if g < 12 or g > .25*span or (N@((a+b)/2)-D).max() > 0: continue
+            K = np.array([(x, y) for x in (a[0], b[0]) for y in (a[1], b[1])]); K = K[(K@N.T-D).max(1) > 0]
+            if len(K) and (K@N.T-D).max() < .24*R: P += [tuple(p) for p in K]
+        h = np.array([P[i] for i in convex_hull_2d([Vector(p) for p in P])])
+        q = np.roll(h, -1, 0)
+        if (h[:, 0]*q[:, 1]-h[:, 1]*q[:, 0]).sum() < 0: h = h[::-1]
+        for _ in range(2): h = np.concatenate([[a*.82+b*.18, a*.18+b*.82] for a, b in zip(h, np.roll(h, -1, 0))])
+        h = h[np.linalg.norm(h-np.roll(h, 1, 0), axis=1) > .05]; m = (h.max(0)+h.min(0))/2; h = h-m; pos[:, :2] -= m; z = np.ptp(h, 0); return h, float(min(fit[0]/z[0], fit[1]/z[1]))
     def soup(s, p):
         "a shape out of the file, fitted into the part's box"
         size = np.array(p['size'], float); g = p.get('geom', {}); C = None; init = np.array(p.get('init') or p['size'], float)
@@ -319,7 +338,10 @@ class Map:
         return W, F, C
     def lay(s, pos, ext, use, col):
         "the earth under it, as wide as the piece that was cut out, with the ground's own color where the map has a hole"
-        k, x, y, z = s.k, *s.org; g = np.where(use & s.gr)[0]; w = np.prod(ext[g][:, :2], 1) if len(g) else np.array([1.]); c = col[g[w.argmax()]] if len(g) else lin((92, 98, 60)); s.ground_color = c; O = s.out*k; n = len(O); mats = {'earth': ('Sand', lin((96, 66, 42))), 'plate': ('Studs', c), 'none': (None, None), 'grass': ('Grass', c)}[s.c['base']]
+        k, x, y, z = s.k, *s.org; g = np.where(use & s.gr)[0]
+        if not len(g): g = np.where(use)[0][:1]
+        if not len(g): raise SystemExit('nothing of the map is inside the piece that was chosen: look at center and width')
+        w = np.prod(ext[g][:, :2], 1) if len(g) else np.array([1.]); c = col[g[w.argmax()]] if len(g) else lin((92, 98, 60)); s.ground_color = c; O = s.out*k; n = len(O); mats = {'earth': ('Sand', lin((96, 66, 42))), 'plate': ('Studs', c), 'none': (None, None), 'grass': ('Grass', c)}[s.c['base']]
         if not mats[0]: return
         def slab(z0, z1, grow, kind, col): m = Batch(); G = O*(1+grow); V = np.r_[np.c_[G, np.full(n, z0)], np.c_[G, np.full(n, z1)]]+[x, y, z]; F = [tuple(range(n-1, -1, -1)), tuple(range(n, 2*n))]+[(i, (i+1) % n, (i+1) % n+n, i+n) for i in range(n)]; m.soup(V, F, unwrap(V, F), col, 0); s.objs.append(m.make('base', surface(kind)))
         slab(-z+.02 if s.c.get('deep') is None else -s.c['deep'], -.03, .004, *mats)
