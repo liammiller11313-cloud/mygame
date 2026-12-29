@@ -88,8 +88,8 @@ Before there is a round (`company_lobby`: host of a party, guest, asked, asking,
 
 ## How to run it
 
-    python3 -I tests/rig/server.py . company_table [only=hunter,fuse] [ways=leaves,removed,banned,slowban,leavematch]
-    python3 -I tests/rig/server.py . company_table ways=leavematch,twice,putout,matchgone
+    python3 -I tests/rig/server.py . company_table [only=whole, or hunter,fuse] [ways=leaves,removed,banned,slowban,leavematch]
+    python3 -I tests/rig/server.py . company_table only=whole ways=leavematch,twice,putout,matchgone
 
 
 ## What else was tried
@@ -121,7 +121,7 @@ Under `Survivors/SurvivorService.lua`, in the line on `SendCallout`: later than 
 
 ## For tests/rig/README.md
 
-| `company_table` | every state a survivor can be in, against every way out of a round (closing the game, REMOVE, BAN, a slow BAN, LEAVE MATCH, that twice, by the server, and with the game closed in the same moment): what the others are left with, and whether the next round comes (`only=`, `ways=`) |
+| `company_table` | every state a survivor can be in, against every way out of a round (closing the game, REMOVE, BAN, a slow BAN, LEAVE MATCH, that twice, by the server, and with the game closed in the same moment): what the others are left with, and whether the next round comes (a handful; `only=whole` for all, a quarter of an hour; `ways=`) |
 | `company_lobby` | the same before there is a round: parties, the search, both votes, the map loading |
 | `company_acts` | the owner's buttons at the owner's worst moments, a Roblox that never answers, and whoever was removed knocking at the door |
 | `company_words` | eight people on the message wheel, and a filter that is slow or silent |

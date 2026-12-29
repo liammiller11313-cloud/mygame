@@ -912,8 +912,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_table.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_table.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_table.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_table.luau	2026-12-29 09:16:33.078729230 +0000
-@@ -0,0 +1,1002 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_table.luau	2026-12-29 09:53:28.605534599 +0000
+@@ -0,0 +1,1005 @@
 +--[[
 +	company_table — every state a survivor can be in, against every way out of a round: closing the game, REMOVE, BAN, a
 +	BAN that Roblox takes ten seconds for, and LEAVE MATCH. Each on a server of its own, with six people. What the others
@@ -921,6 +921,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	runs. REMOVE and BAN have to be what closing the game is; LEAVE MATCH has to leave nobody held, helped or without a
 +	body, and the next round has to come after all of them.
 +
++	It takes a quarter of an hour, so without `only=` it does a handful of them.
++
++	    only=whole                                 all of them
 +	    only=hunter ways=leaves,removed            a part of it; the first way is what the others are held against
 +	    ways=leavematch,twice,putout,matchgone     LEAVE MATCH pressed twice, done by the server (Round/LeaveMatch.putOut),
 +	                                               and by somebody who closes the game in the same moment
@@ -931,7 +934,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	run = function(S)
 +		local GA = S.lib("Net/Attributes").Game
 +		local V, vec = vector.create, vector.magnitude
-+		local WAYS = string.split(S.opt("ways", "leaves,removed,banned,slowban,leavematch"), ",")
++		local WAYS = string.split(S.opt("ways", "leaves,removed,slowban,leavematch"), ",")
 +		local tags = S.G.services.CollectionService
 +		local spawn = S.G.core.S.task.spawn
 +
@@ -1861,9 +1864,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		end
 +
 +		local first = true
-+		local only = S.opt("only", "")
++		local only = S.opt("only", "helping,charger,gold,in_turret,gate,fuse,versus_holds")
 +		for _, row in STATES do
-+			if only ~= "" and not table.find(string.split(only, ","), row[1]) then
++			if only ~= "whole" and not table.find(string.split(only, ","), row[1]) then
 +				continue
 +			end
 +			local book = {}
@@ -1918,8 +1921,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_words.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_words.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_words.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_words.luau	2026-12-29 09:05:11.880273536 +0000
-@@ -0,0 +1,200 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_words.luau	2026-12-29 09:53:28.792445737 +0000
+@@ -0,0 +1,197 @@
 +--[[
 +	company_words — eight people who all talk at once, and a filter of Roblox's that is slow, or answers not at all: a line
 +	that comes too late is about a moment that is over, so it is not said and its sender reads why; nobody is left without
@@ -1943,15 +1946,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			heard[c], notices[c] = {}, {}
 +			c.on("Callout", function(payload)
 +				if payload.auto == nil then
-+					table.insert(
-+						heard[c],
-+						{
-+							at = S.now(),
-+							who = payload.player,
-+							phrase = payload.phrase,
-+							refused = payload.refused,
-+						}
-+					)
++					table.insert(heard[c], {
++						at = S.now(),
++						who = payload.player,
++						phrase = payload.phrase,
++						refused = payload.refused,
++					})
 +				end
 +			end)
 +			c.on("Notice", function(payload)

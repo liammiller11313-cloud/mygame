@@ -64,7 +64,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		if BouncerService:isOut(player.UserId) then
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/MoveWatch.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/MoveWatch.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/MoveWatch.lua	2026-12-29 08:27:18.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/MoveWatch.lua	2026-12-29 09:35:51.492156809 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/MoveWatch.lua	2026-12-29 09:47:30.081516963 +0000
 @@ -107,6 +107,9 @@
  	quick: number,
  	-- Whether it did something of its own in it (see A LINE THAT HANGS).
@@ -124,7 +124,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		-- Where the server has them is certain as well. (When it was only late itself, that says nothing of where they are.)
  		w.sureAt, w.sureFrom, w.sureTop = at, now, 0
  	end
-@@ -310,6 +327,57 @@
+@@ -310,6 +327,66 @@
  	return #Workspace:GetPartBoundsInBox(CFrame.new(at - UP * 1.5), AIR.Beside, boxParams) > 0, nil
  end
  
@@ -139,7 +139,16 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	local size = Vector3.new(AIR.Beside.X, legs + 3, AIR.Beside.Z)
 +	boxParams.FilterDescendantsInstances = { w.body }
 +	boxParams.CollisionGroup = w.root.CollisionGroup
-+	return #Workspace:GetPartBoundsInBox(CFrame.new(at + UP * (3 - legs) / 2), size, boxParams) == 0
++	if #Workspace:GetPartBoundsInBox(CFrame.new(at + UP * (3 - legs) / 2), size, boxParams) > 0 then
++		return false
++	end
++	-- The ground itself (Terrain) is in no list of parts, and somebody can stand on the edge of it.
++	for _, off in { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
++		if Workspace:Raycast(at + off * 1.8, UP * -legs, rayParams) then
++			return false
++		end
++	end
++	return true
 +end
 +
 +--[[ Whose machine moves this, if it is a player's. ]]
@@ -182,7 +191,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  --[[ Water carries as well, and no part of it is under them. Asked before somebody is said to fly, not at every look. ]]
  local function inWater(at: Vector3): boolean
  	local terrain = Workspace.Terrain
-@@ -473,6 +541,11 @@
+@@ -473,6 +550,11 @@
  	if not counted or not WatchRules.Act then
  		return
  	end
@@ -194,7 +203,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	local id = w.player.UserId
  	times[id] = (times[id] or 0) + 1
  	if times[id] >= WatchRules.OutAfter then
-@@ -486,6 +559,49 @@
+@@ -486,6 +568,49 @@
  
  -- ── one look ────────────────────────────────────────────────────────────────
  
@@ -244,7 +253,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  --[[ Whether they could have come here on foot, from anywhere they were in these last seconds. Nil when they could, and
       otherwise how many times too far it is. ]]
  local function tooFar(w: Watch, to: Vector3, speed: number, now: number): number?
-@@ -526,7 +642,7 @@
+@@ -526,7 +651,7 @@
  
  local function look(w: Watch, state: string, now: number)
  	local at = MoveWatch.placeOf(w.root)
@@ -253,7 +262,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		return -- a place that is no number is nowhere, and DamageService and the void know what to do about it
  	end
  	local downed = state == STATE.Incapacitated
-@@ -539,6 +655,9 @@
+@@ -539,6 +664,9 @@
  		return
  	end
  	if now < w.excusedTill then
@@ -263,13 +272,13 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		start(w, at, now)
  		return
  	end
-@@ -552,17 +671,26 @@
- 	if w.thrown then
+@@ -553,16 +681,26 @@
  		if w.floor or now - w.thrownAt > WatchRules.ThrownMost then
  			w.thrown = false
-+		elseif w.own then
-+			aloft(w, at, now)
  		end
++		if w.thrown and w.own then
++			aloft(w, at, now)
++		end
  		start(w, at, now)
  		return
  	end
@@ -292,7 +301,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		start(w, at, now)
  		return
  	end
-@@ -573,9 +701,15 @@
+@@ -573,9 +711,15 @@
  		local how = tooFar(w, at, speed, now)
  		if how then
  			local flung = w.root.AssemblyLinearVelocity.Magnitude >= onFoot(last.at, at) / dt * FAR.Flung
@@ -309,7 +318,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  				return
  			end
  			start(w, at, now)
-@@ -591,7 +725,11 @@
+@@ -591,7 +735,11 @@
  	local went = gone / dt
  	local leapt = gone.Magnitude > speed * FAR.Share * dt + WALL.Leap
  	local swung = (went - w.went).Magnitude > speed * WALL.Swing
@@ -322,7 +331,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	w.went = went
  	if new then
  		w.newAt = now
-@@ -619,7 +757,9 @@
+@@ -619,7 +767,9 @@
  			w.past = nil
  			if not clear(past.from, at) then
  				start(w, at, now)
@@ -333,7 +342,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  				return
  			end
  		end
-@@ -662,7 +802,10 @@
+@@ -662,7 +812,10 @@
  	w.may += speed * dt
  	-- (Drifting on at the speed they had, after WalkSpeed has fallen here, is not running.)
  	local quick = (new or leapt) and step / dt > speed * FAST.QuickAt and dt < FAST.LongLook and w.air < 0.9
@@ -345,7 +354,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		w.quick += dt
  	end
  	if moved then
-@@ -678,6 +821,8 @@
+@@ -678,6 +831,8 @@
  		may = w.may,
  		quick = w.quick,
  		new = new,
@@ -354,7 +363,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		top = w.top,
  		owed = now - w.quietFrom,
  	})
-@@ -711,20 +856,24 @@
+@@ -711,20 +866,24 @@
  	-- Air
  	if w.floor then
  		w.air, w.hung = 0, 0
@@ -382,7 +391,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  				doings += 1
  			end
  		end
-@@ -733,7 +882,8 @@
+@@ -733,7 +892,8 @@
  			return
  		end
  	elseif w.hung >= AIR.Still then
@@ -392,7 +401,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		if (quiet and quiet < AIR.Still) or w.hung >= AIR.Silent then
  			if not inWater(at) then
  				notice(w, KINDS.Air, w.hung / AIR.Still, now)
-@@ -742,10 +892,41 @@
+@@ -742,10 +902,41 @@
  		end
  	end
  
@@ -434,7 +443,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		and not downed
  		and under.Normal.Y > 0.7
  		and under.Instance.Anchored
-@@ -803,6 +984,9 @@
+@@ -803,6 +994,9 @@
  		air = 0,
  		hung = 0,
  		floor = false,
@@ -444,7 +453,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		heard = {},
  		evenFrom = 0,
  		flungAt = -math.huge,
-@@ -870,13 +1054,21 @@
+@@ -870,13 +1064,21 @@
  end
  
  --[[ The server is about to move this body, or lets it be moved: nothing it does counts for so many seconds, nor for as
@@ -634,8 +643,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  function BouncerConfig.word(kind: string): string?
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/cheater_book.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/tests/rig/scenarios/cheater_book.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/cheater_book.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/tests/rig/scenarios/cheater_book.luau	2026-12-29 09:03:13.564266503 +0000
-@@ -0,0 +1,151 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/tests/rig/scenarios/cheater_book.luau	2026-12-29 09:53:36.173595238 +0000
+@@ -0,0 +1,152 @@
 +--[[
 +	cheater_book — the owner's pages against somebody who wants them wrong: what stands against a person is still there when
 +	they go out and come in again, one person is one person in the count of the day however often they come, and two
@@ -769,7 +778,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			S.wait(1)
 +			if turn == 20 then
 +				first = used()
-+			elseif turn == math.floor(many / 2) + 10 then
++			end
++			if turn == math.floor(many / 2) + 10 then
 +				half = used()
 +			end
 +		end
@@ -782,7 +792,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			math.floor(many / 2) + 10,
 +			last,
 +			many,
-+			(last - half) / (many / 2 - 10)
++			(last - half) / math.max(many / 2 - 10, 1)
 +		)
 +		S.expect(bystander.player.Parent ~= nil and bystander.loaded, "somebody who only stood there is gone")
 +	end,
