@@ -59,3 +59,7 @@ Not changed: `BanAsync` in Studio throws in the engine. Roblox only says that ba
 - ARCHITECTURE or gates' lines on `Pass`: off until tried.
 - BACKLOG: [ ] Buy a pass in the published game with `GateRules.Pass.Ask = { 240, 720 }`, stay fifteen minutes, look at the name in WHO IS HERE. Nothing there: leave the numbers in.
 - tests/rig/README.md: `truth_pass` | somebody who has paid for a pass stands in no book, though Roblox goes on saying no until they come back. Scene `truth_locale` (boot=0) | the day on REMOVED AND BANNED in a language that has no dates. `X.passMemory`.
+
+## 5. Run after the last change
+
+`truth_pass`, `gates_money only=pass`, `inventory_pack`, `passes`, `gates_off`, `special_buy` both ways of signals; `bouncer_ban` both ways; `special_pass`, `special_whole`, `bouncer_strangers` (also `studio=true`), `stairs_count`, `feedback_server`, `gates_people`, `boot` with immediate; scenes `truth_locale`, `bouncer_page`, `bouncer_live` on pc1080 and iphone14, `stairs_film` and `stairs_timeline` on iphone14, `words_live` on pc1080: 0 fails. selene 0 errors, 7 warnings; remotes, audit, imports pass. Not run: `all`, the other check scripts (every place of the machine was taken).

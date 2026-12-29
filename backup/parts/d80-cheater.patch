@@ -64,7 +64,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		if BouncerService:isOut(player.UserId) then
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/MoveWatch.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/MoveWatch.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/MoveWatch.lua	2026-12-29 08:27:18.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/MoveWatch.lua	2026-12-29 09:05:30.261528869 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/MoveWatch.lua	2026-12-29 09:34:54.845545528 +0000
 @@ -107,6 +107,9 @@
  	quick: number,
  	-- Whether it did something of its own in it (see A LINE THAT HANGS).
@@ -194,7 +194,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	local id = w.player.UserId
  	times[id] = (times[id] or 0) + 1
  	if times[id] >= WatchRules.OutAfter then
-@@ -486,6 +559,46 @@
+@@ -486,6 +559,48 @@
  
  -- ── one look ────────────────────────────────────────────────────────────────
  
@@ -234,6 +234,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			if not inWater(at) then
 +				notice(w, KINDS.Air, (now - up.since) / AIR.Most, now)
 +			end
++		elseif now - up.since > AIR.Most * 2 and up.shots == 0 then
++			w.up = nil -- a little now and then is a poor line: from the beginning
 +		end
 +	end
 +end
@@ -241,7 +243,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  --[[ Whether they could have come here on foot, from anywhere they were in these last seconds. Nil when they could, and
       otherwise how many times too far it is. ]]
  local function tooFar(w: Watch, to: Vector3, speed: number, now: number): number?
-@@ -526,7 +639,7 @@
+@@ -526,7 +641,7 @@
  
  local function look(w: Watch, state: string, now: number)
  	local at = MoveWatch.placeOf(w.root)
@@ -250,7 +252,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		return -- a place that is no number is nowhere, and DamageService and the void know what to do about it
  	end
  	local downed = state == STATE.Incapacitated
-@@ -539,6 +652,9 @@
+@@ -539,6 +654,9 @@
  		return
  	end
  	if now < w.excusedTill then
@@ -260,7 +262,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		start(w, at, now)
  		return
  	end
-@@ -552,17 +668,26 @@
+@@ -552,17 +670,26 @@
  	if w.thrown then
  		if w.floor or now - w.thrownAt > WatchRules.ThrownMost then
  			w.thrown = false
@@ -289,7 +291,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		start(w, at, now)
  		return
  	end
-@@ -573,9 +698,15 @@
+@@ -573,9 +700,15 @@
  		local how = tooFar(w, at, speed, now)
  		if how then
  			local flung = w.root.AssemblyLinearVelocity.Magnitude >= onFoot(last.at, at) / dt * FAR.Flung
@@ -306,7 +308,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  				return
  			end
  			start(w, at, now)
-@@ -591,7 +722,11 @@
+@@ -591,7 +724,11 @@
  	local went = gone / dt
  	local leapt = gone.Magnitude > speed * FAR.Share * dt + WALL.Leap
  	local swung = (went - w.went).Magnitude > speed * WALL.Swing
@@ -319,7 +321,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	w.went = went
  	if new then
  		w.newAt = now
-@@ -619,7 +754,9 @@
+@@ -619,7 +756,9 @@
  			w.past = nil
  			if not clear(past.from, at) then
  				start(w, at, now)
@@ -330,7 +332,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  				return
  			end
  		end
-@@ -662,7 +799,10 @@
+@@ -662,7 +801,10 @@
  	w.may += speed * dt
  	-- (Drifting on at the speed they had, after WalkSpeed has fallen here, is not running.)
  	local quick = (new or leapt) and step / dt > speed * FAST.QuickAt and dt < FAST.LongLook and w.air < 0.9
@@ -342,7 +344,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		w.quick += dt
  	end
  	if moved then
-@@ -678,6 +818,8 @@
+@@ -678,6 +820,8 @@
  		may = w.may,
  		quick = w.quick,
  		new = new,
@@ -351,7 +353,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		top = w.top,
  		owed = now - w.quietFrom,
  	})
-@@ -711,20 +853,24 @@
+@@ -711,20 +855,24 @@
  	-- Air
  	if w.floor then
  		w.air, w.hung = 0, 0
@@ -379,7 +381,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  				doings += 1
  			end
  		end
-@@ -733,7 +879,8 @@
+@@ -733,7 +881,8 @@
  			return
  		end
  	elseif w.hung >= AIR.Still then
@@ -389,7 +391,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		if (quiet and quiet < AIR.Still) or w.hung >= AIR.Silent then
  			if not inWater(at) then
  				notice(w, KINDS.Air, w.hung / AIR.Still, now)
-@@ -742,10 +889,39 @@
+@@ -742,10 +891,41 @@
  		end
  	end
  
@@ -417,6 +419,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				w.low = nil
 +				notice(w, KINDS.Air, long / AIR.Low, now)
 +				return
++			elseif now - low.since > AIR.Low * 2 then
++				w.low = nil -- (as in `aloft`)
 +			end
 +		end
 +	end
@@ -429,7 +433,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		and not downed
  		and under.Normal.Y > 0.7
  		and under.Instance.Anchored
-@@ -803,6 +979,9 @@
+@@ -803,6 +983,9 @@
  		air = 0,
  		hung = 0,
  		floor = false,
@@ -439,7 +443,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		heard = {},
  		evenFrom = 0,
  		flungAt = -math.huge,
-@@ -870,13 +1049,21 @@
+@@ -870,13 +1053,21 @@
  end
  
  --[[ The server is about to move this body, or lets it be moved: nothing it does counts for so many seconds, nor for as

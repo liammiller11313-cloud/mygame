@@ -30,7 +30,59 @@ No finding of mine changes what the others in a round are left with when somebod
 Six people each time, a server of its own for each cell, looked at after 1 s, after 6 s, and in the next round. "=" is: the others are left with what they are left with after somebody has closed the game; nobody is held, helped or counted by somebody who is gone; the next round comes with a body for everybody.
 SLOW BAN: Roblox takes ten seconds; the person plays on for four and is then put out.
 
-(TABLE)
+| She is | cell | REMOVE | BAN | SLOW BAN | LEAVE MATCH | what the others are left with |
+|---|---|---|---|---|---|---|
+| well, in a wave | `healthy` | = | = | = | sound |  |
+| dead | `dead` | = | = | = | sound |  |
+| on the floor | `down` | = | = | = | sound |  |
+| on the floor, Ben is getting her up | `helped` | = | = | = | sound | Ben's hands are free at once, he walks as fast as before |
+| getting Ben up | `helping` | = | = | = | sound | Ben is down with an empty bar; Cat gets him up. Slow ban: she finishes it in her four seconds |
+| hanging | `hanging` | = | = | = | sound |  |
+| being pulled up | `pulled_up` | = | = | = | sound |  |
+| under a Hunter | `hunter` | = | = | = | sound | it lets go and goes for the next one |
+| ridden by a Jockey | `jockey` | = | = | = | sound | the same |
+| carried by a Charger | `charger` | = | = | = | sound | the same |
+| on a Tongue | `tongue` | = | = | = | sound | the same |
+| healing herself | `healing` | = | = | = | sound |  |
+| healing Ben | `heals_ben` | = | = | = | sound | Ben's bar is gone, nobody by him |
+| being healed by Ben | `healed_by_ben` | = | = | = | sound | Ben still has his medkit |
+| with a defibrillator over Ben | `defibbing` | = | = | = | sound | Ben is dead as before |
+| in her own turret | `in_turret` | = | = | = | sound | closed, removed, banned: it stands and shoots until its time is up, nobody in it. LEAVE MATCH takes it away. As in 80c |
+| in Ben's turret | `others_turret` | = | = | = | sound | Ben can sit down in it |
+| carrying Wally | `wally` | = | = | = | sound | he stands on the ground |
+| at the workbench | `bench` | = | = | = | sound |  |
+| as a walrus | `walrus` | = | = | = | sound |  |
+| a pipe bomb in the air | `pipe_bomb` | = | = | = | sound |  |
+| a molotov burning | `molotov` | = | = | = | sound |  |
+| with the golden gun | `gold` | = | = | = | sound | it lies there, Ben can take it |
+| the last one up | `last_up` | = | = | = | sound | the round is lost, not later than otherwise |
+| at the READY gate, not ready | `gate` | = | = | = | sound | 2 of 5 |
+| at the READY gate, the only one it waits for | `gate_last_one` | = | = | = | sound | it opens |
+| in the first second of the first wave | `first_second` | = | = | = | sound |  |
+| in the frame before the round is won | `last_second` | = | = | = | sound |  |
+| over the results | `poster` | = | = | = | sound |  |
+| in the escape's film | `escape_film` | = | = | = | sound |  |
+| in the film at the start | `film` | = | = | = | sound | it goes on |
+| carrying the fuse | `fuse` | = | = | = | sound | Ben finishes the puzzle |
+| carrying the gas can | `fuel` | = | = | = | sound | the same |
+| with the key | `key` | = | = | = | sound | the same |
+| pouring | `pouring` | = | = | = | sound | the same |
+| at the fuse box, connecting | `panel` | = | = | = | sound | the same |
+| in the light tower's circle | `ring` | = | = | = | sound |  |
+| Clinton's clues, one found | `clues` | = | = | = | sound | Ben opens the room |
+| Zombieville, a generator's panel open | `generators` | = | = | = | sound | the same |
+| Crossroads, a beacon lit | `beacons` | = | = | = | sound | the same |
+| Backrooms, a box switched | `boxes` | = | = | = | sound | the same |
+| EVERY MAN FOR THEMSELVES | `rival` | = | = | = | sound | their place is kept as after a lost line; LEAVE MATCH gives it up |
+| VERSUS, a ghost | `versus_ghost` | = | = | = | sound | the sides are filled up again |
+| VERSUS, a special | `versus_special` | = | = | = | sound | the same |
+| VERSUS, a special that holds somebody | `versus_holds` | = | = | = | sound | whom it held is free |
+| VERSUS, a survivor | `versus_survivor` | = | = | = | sound | the same |
+
+"Sound" for LEAVE MATCH: the same rules hold (nobody held, helped or waited for, the next round comes); by design it is not the same as closing the game. LEAVE MATCH pressed twice, and done by the server (`LeaveMatch.putOut`), is in every cell what one press is; pressed in the moment the game is closed it is sound in every cell.
+
+Before there is a round (`company_lobby`: host of a party, guest, asked, asking, on the way to the party's server, searching, map vote, difficulty vote, map loading): REMOVE, BAN and SLOW BAN are "=", and those who are left get their round.
+
 
 ## How to run it
 

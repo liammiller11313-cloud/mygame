@@ -30,6 +30,7 @@ Somebody who presses PLAY NOW and nothing else, after the mends.
 
 1. **How to walk was said after the first zombies were on the map** (80d only). ALPHA SURVIVOR's card took the first four of the eight seconds of the prep, the tip WALK began to count again, the wave's card came over it, then OUT OF FUEL went first. In 80c the prep was 15 s and it fitted. Who: every new player who does not walk by themselves; on a phone it is the only word about how. Shown: `newcomer_evening skip=2` on the tree as joined: WALK at 72.8, wave 1 at 66.0. Mended: `LessonController:isHandsNext()`, asked by `BadgeCard`: a badge waits while WALK or LOOK AROUND is about to come, and in the wave until SHOOT is known or told. Now WALK is up 3 s before wave 1, 13 before the first of them is near. Whoever walks and looks round at once has the badge in the prep as before.
 2. **The howl's words were never there in a first round** (80d only): "[THE HORDE, FAR OFF] BEHIND" may wait 1.5 s for a free line, and two seconds into the wave the radio and THEY'RE COMING have it. The first horde comes from behind on every map. Who: everybody who plays without sound, which is most phones: an ambush. Mended: `AudioConfig.Infected.HordeHowl.captionWaits = 6` (as long as the howl is heard), and in a first round's short clock THEY'RE COMING is only on the wave's card, not a second time as a caption. Now 6 to 3 s before they are near, also for whoever presses READY at once. **The first part is for everybody:** a howl that found the line taken is written down up to 6 s late instead of not at all.
+   (`scripts/campaign_ladder.py` quotes the line in `_enterWave` and is changed along: one quoted line.)
 3. **A clock that says -0** for up to a second as the vote for the map ends (80c too; HOW HARD IS TONIGHT? has the same line). `math.max(-0, 0)` is -0 in Luau. Mended by turning the two round.
 
 ## Tried, and it held
@@ -45,6 +46,8 @@ Somebody who presses PLAY NOW and nothing else, after the mends.
 | LEAVE MATCH in the film, the app closed in it, PLAY three times, QUICK MATCH, left in wave 1, the next round of a won night | scenario `newcomer_ways` | film once a server, short clocks until a round is over, steps right |
 | somebody with three rounds, 80c against 80d, word by word | `rounds=3 map=1` on both | the same to a tenth of a second; new are only the strip and one message |
 | all four maps | `map=2 3 4`, both versions | the same distances as 80c |
+| PLAY NOW on a server where somebody is in wave 1 already | `running=Campaign` | they watch, YOU JOIN IN 0:31, FIND ANOTHER SERVER, a body in the break; no film; steps 4 and 5 only with the body |
+| they walk and look round by themselves | `moves=1` | the badge's card is up in the prep, no tip about walking |
 | two rounds and all the menu between them | `att_wire_play_now second=1 win=1` | its one fail is the scene's: it wants THE STREET, which there is none of without a season |
 
 ## Left alone

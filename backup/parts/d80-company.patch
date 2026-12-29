@@ -14,7 +14,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		local watching = bodiesOut and (state == nil or state == Enums.SurvivorState.Spectating)
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/BouncerService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/src/server/Security/BouncerService.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/BouncerService.lua	2026-12-29 08:27:18.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/src/server/Security/BouncerService.lua	2026-12-29 08:43:33.901561179 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/src/server/Security/BouncerService.lua	2026-12-29 09:25:31.649532221 +0000
 @@ -112,8 +112,11 @@
  local pending: { [number]: Ban | false } = {}
  local writing = false
@@ -29,7 +29,40 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  -- Owners who have the names in front of them.
  local lookers: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
  local desks: { [Player]: { count: number, since: number } } = setmetatable({}, { __mode = "k" }) :: any
-@@ -605,7 +608,9 @@
+@@ -432,12 +435,15 @@
+ 
+ local function putOut(id: number, ends: number, told: string): boolean
+ 	out[id] = ends
+-	local player = Players:GetPlayerByUserId(id)
+-	if player then
+-		player:Kick(told)
+-		return true
++	local was = false
++	-- All of them: after a dropped line somebody can be back before Roblox has taken out the Player they had.
++	for _, player in Players:GetPlayers() do
++		if player.UserId == id then
++			player:Kick(told)
++			was = true
++		end
+ 	end
+-	return false
++	return was
+ end
+ 
+ --[[ What Roblox keeps beside the ban, for the owners' eyes: what was noticed and which version it was. Nothing about
+@@ -493,9 +499,8 @@
+ 	keepList()
+ 	out[id] = if ends < 0 then math.huge else ends
+ 	task.delay(ROBLOX_KICKS, function()
+-		local still = Players:GetPlayerByUserId(id)
+-		if still and out[id] then
+-			still:Kick(span.told)
++		if out[id] then
++			putOut(id, out[id], span.told)
+ 		end
+ 	end)
+ 	return true, string.format(SAYS.Banned, called, span.long)
+@@ -605,7 +610,9 @@
  	end
  
  	local span = if what == "Ban" then BouncerConfig.span(payload.span) else nil
@@ -40,7 +73,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		return
  	end
  	-- Only somebody this server has, whichever way: the header says why.
-@@ -614,7 +619,7 @@
+@@ -614,7 +621,7 @@
  		tell(owner, { kind = "Done", what = what, id = id, ok = false, line = SAYS.Gone })
  		return
  	end
@@ -49,7 +82,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	local ran, ok, line = pcall(function(): (boolean, string)
  		if what == "Remove" then
  			local called = calledOf(id)
-@@ -625,7 +630,9 @@
+@@ -625,7 +632,9 @@
  		end
  		return banNow(id, span :: any)
  	end)
@@ -60,7 +93,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	if not ran then
  		warnOnce("an act threw", ok)
  		ok, line = false, SAYS.NoAnswer
-@@ -640,6 +647,7 @@
+@@ -640,6 +649,7 @@
  		return
  	end
  	if BouncerService:isOut(player.UserId) then
@@ -68,7 +101,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		player:Kick(BouncerConfig.ToldAgain)
  		return
  	end
-@@ -692,6 +700,12 @@
+@@ -692,6 +702,12 @@
  	return ends ~= nil
  end
  
@@ -142,8 +175,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  CalloutConfig.NotAllowed = "ROBLOX DOES NOT ALLOW THIS LINE"
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_acts.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_acts.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_acts.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_acts.luau	2026-12-29 09:05:11.232273497 +0000
-@@ -0,0 +1,222 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_acts.luau	2026-12-29 09:25:15.337535502 +0000
+@@ -0,0 +1,239 @@
 +--[[
 +	company_acts — the owner's buttons at the worst moments of the owner, not of the other: twice on the same person, on two
 +	in one frame, REMOVE while Roblox is still thinking about a BAN, a Roblox that never answers, the owner dead, on the
@@ -289,6 +322,23 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		S.expect(loud == 0, "Eve heard %d things of somebody who may not come in", loud)
 +		S.expect(S.world():FindFirstChild("Ana") == nil, "Ana has a body")
 +		S.expect(S.attr(GA.RoundState) == "InProgress", "the round goes on")
++
++		-- ── somebody whose line dropped is back before Roblox has taken out the Player it left behind: both go ──
++		for _, how in { { what = "Remove" }, { what = "Ban", span = "Day" } } do
++			local old = P.Fay
++			local new = S.join("Fay")
++			S.wait(2)
++			S.expect(not old.gone and not new.gone, "there are two of Fay")
++			S.E.banKicks = false
++			how.id = old.userId
++			local done = B.act(owner, how, "Done")
++			S.wait(5)
++			S.expect(done and done.ok and old.gone and new.gone, "%s: one of the two is still here", how.what)
++			S.E.banKicks = true
++			B.act(owner, { what = "Back", id = old.userId }, "Done")
++			P.Fay = S.join("Fay")
++			S.wait(12)
++		end
 +
 +		-- ── the owner on the floor, dead, and gone from the match ──
 +		local function acts(tag, c)
@@ -2070,6 +2120,29 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		local _ = { ana, cat, dan, eve }
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/gates_flood.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/gates_flood.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/gates_flood.luau	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/gates_flood.luau	2026-12-29 09:28:56.929523297 +0000
+@@ -327,7 +327,10 @@
+ 			S.log("RequestInitialState: %.0f us a call", (cpu() - before) / 2000 * 1000)
+ 		end
+ 		-- The ways out of a round do what they say, so they come last: the same, and it is for Eve alone.
++		local noticed = 0
+ 		for _, name in { "LeaveMatch", "RequestMode", "QuickMatch", "FindAnotherServer", "PartyLaunch" } do
++			-- (PartyLaunch takes her to another server, and what stood about her goes with her.)
++			noticed = math.max(noticed, flood(eve))
+ 			local errors = S.errors()
+ 			local cost, own, others = second(name)
+ 			table.insert(
+@@ -372,7 +375,7 @@
+ 		if not ruled then
+ 			return
+ 		end
+-		S.expect(flood(eve) > 0, "whoever sent %d a second is not noticed", per)
++		S.expect(noticed > 0, "whoever sent %d a second is not noticed", per)
+ 		for _, c in { ana, ben, cat } do
+ 			S.expect(flood(c) == 0, "%s is noticed for sending nothing", c.name)
+ 		end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/company_live.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenes/company_live.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/company_live.luau	1970-01-01 00:00:00.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenes/company_live.luau	2026-12-29 09:05:11.924273538 +0000

@@ -116,8 +116,25 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	local rule = GateRules.Reach
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/MoveWatch.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/MoveWatch.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/MoveWatch.lua	2026-12-29 08:27:18.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/MoveWatch.lua	2026-12-29 09:04:23.516270661 +0000
-@@ -324,6 +324,19 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/MoveWatch.lua	2026-12-29 09:31:29.005748268 +0000
+@@ -142,6 +142,8 @@
+ 	-- Where it was when somebody else took it, and when.
+ 	before: Vector3?,
+ 	beforeAt: number,
++	-- And what was certain of it by then: the line may have been dead long before (sureAt, sureFrom, sureTop).
++	beforeSure: { at: Vector3, from: number, top: number }?,
+ 	excusedTill: number,
+ 	thrown: boolean,
+ 	thrownAt: number,
+@@ -240,6 +242,7 @@
+ local function letBe(w: Watch, at: Vector3, now: number, seconds: number, thrown: boolean)
+ 	if now >= w.excusedTill and not w.thrown then
+ 		w.before, w.beforeAt = w.at, math.max(w.movedAt, now - WatchRules.BeforeAt)
++		w.beforeSure = { at = w.sureAt, from = w.sureFrom, top = w.sureTop }
+ 	end
+ 	w.excusedTill = math.max(w.excusedTill, now + seconds)
+ 	if thrown then
+@@ -324,6 +327,19 @@
  	return hit ~= nil and hit.Material == Enum.Material.Water
  end
  
@@ -137,7 +154,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  -- ── through a wall ──────────────────────────────────────────────────────────
  
  local function clear(from: Vector3, to: Vector3): boolean
-@@ -517,8 +530,11 @@
+@@ -517,10 +533,20 @@
  	if from(w.sureAt, w.sureFrom) then
  		return nil
  	end
@@ -150,8 +167,17 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	if w.before and unheard and from(w.before, w.beforeAt) then
  		return nil
  	end
++	local sure = w.beforeSure
++	if sure and unheard and not quietFor(w, sure.from, now) then
++		top = math.max(top, sure.top)
++		if from(sure.at, sure.from) then
++			return nil
++		end
++	end
  	return best
-@@ -551,7 +567,7 @@
+ end
+ 
+@@ -551,7 +577,7 @@
  	end
  	if w.thrown then
  		if w.floor or now - w.thrownAt > WatchRules.ThrownMost then
@@ -160,7 +186,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		end
  		start(w, at, now)
  		return
-@@ -728,14 +744,19 @@
+@@ -728,14 +754,19 @@
  				doings += 1
  			end
  		end
@@ -182,6 +208,14 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  				notice(w, KINDS.Air, w.hung / AIR.Still, now)
  				return
  			end
+@@ -793,6 +824,7 @@
+ 		driftAt = 0,
+ 		before = nil,
+ 		beforeAt = 0,
++		beforeSure = nil,
+ 		excusedTill = now + WatchRules.NewBody,
+ 		thrown = true,
+ 		thrownAt = now + WatchRules.NewBody,
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/WatchRules.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/WatchRules.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/WatchRules.lua	2026-12-29 08:27:18.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/WatchRules.lua	2026-12-29 08:43:23.081545192 +0000

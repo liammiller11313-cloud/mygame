@@ -521,8 +521,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/newcomer_evening.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/tests/rig/scenes/newcomer_evening.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/newcomer_evening.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/tests/rig/scenes/newcomer_evening.luau	2026-12-29 09:22:34.285487089 +0000
-@@ -0,0 +1,372 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/tests/rig/scenes/newcomer_evening.luau	2026-12-29 09:32:29.029524518 +0000
+@@ -0,0 +1,394 @@
 +--[[
 +	newcomer_evening — somebody's first minutes with the real client and the real server behind it (wire/live.luau), as a
 +	stranger spends them: every word that comes onto the screen with its second, and a picture every `every` seconds.
@@ -538,6 +538,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		shop=1              they open the shop at the gate and stay in it
 +		mode=Classic        they ask for this one and not for PLAY NOW's
 +		friend=12           a friend is on the server and joins the round so many seconds after PLAY NOW (friendrounds=9)
++		running=Campaign    somebody plays that already, for after=90 seconds (running=vote: they are at the vote)
 +		invite=5            a friend asks them into a party, so many seconds after SKIP is there
 +		until=wave|fight    where it ends: a zombie within 40 studs (wave), or most= seconds after PLAY NOW
 +]]
@@ -558,6 +559,27 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	local life = live.server.lib("Config/LeaderboardConfig").blankLifetime()
 +	life.rounds = tonumber(X.rounds)
 +	profile = { version = 1, dollars = 500, lifetime = life, tourPaid = true }
++end
++if X.running then
++	-- Somebody plays here already, and is in the first wave or the vote as they come.
++	local other, G = nil, live.G
++	G.core.S.task.spawn(function()
++		other = live.server.join("Bea", { userId = 1002 })
++		live.server.till(function()
++			return other.loaded and live.server.service("ProfileService"):isReady(other.player)
++		end, 30, "Bea is here")
++		live.server.service("ProfileService"):getLifetime(other.player).rounds = 9
++		other.fire("RequestMode", if X.running == "vote" then "Campaign" else X.running)
++		live.server.till(function()
++			return other.root() ~= nil
++		end, 90, "Bea is in the round")
++		other.fire("SetReady", true)
++		live.server.use("checks").help({ other })
++		other.fight()
++	end)
++	for _ = 1, (if X.running == "vote" then 8 else num("after", 90)) * G.core.S.hz do
++		G.step()
++	end
 +end
 +live.join(profile)
 +local zero = live.wire.now()
@@ -851,7 +873,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	end
 +end
 +-- Whoever has never played learns to walk before anything comes, and reads from which side it does.
-+if not X.rounds and not X.friend and at["the first zombie is within 40 studs"] then
++if not X.rounds and not X.friend and not X.running and at["the first zombie is within 40 studs"] then
 +	local walk, howl = said["WALK"], nil
 +	for text, when in said do
 +		if string.find(text, "THE HORDE, FAR OFF", 1, true) then

@@ -1,8 +1,9 @@
 # pause: pausing alone (alpha 80d, the attack)
 
 **Can an honest person's pause end without them pressing anything?** In two ways only, and neither is `gates`' rule:
-somebody else's game finishes loading on that server (as in 80c, and right; it is said aloud now), or they go down for good
-in it (nothing can hurt them there). The six seconds of `gates` are never reached by the real client: behind the list it
+somebody else's game finishes loading on that server (as in 80c, and right; it is said aloud now), or they die in it. The
+only way to that: they lie on the floor already, Wally has no more help for them, and the round is lost in four seconds with
+or without the menu; there they still bleed. The six seconds of `gates` are never reached by the real client: behind the list it
 asks for nothing at all, whatever finger, key, stick or button stays down.
 **Can they come out of it with something missing?** Until now yes, and in 80c as well: the health of pills, a fire, a pipe
 bomb, a shield, a turret, a walrus. Not any more.
