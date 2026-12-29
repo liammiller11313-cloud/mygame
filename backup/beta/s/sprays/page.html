@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../../kit/sheet.css"><script src="../../kit/node_modules/roughjs/bundled/rough.js"></script><script src="../../kit/kit.js"></script>
+<style>.t{position:absolute;width:116px;height:116px;top:830px;background:#1b1814;border:2px solid #4a4032;border-radius:12px;padding:4px}.t img{width:100%;height:100%;display:block}.g{position:absolute;top:783px;font:500 27px/1 Oswald;letter-spacing:1.5px;color:var(--amber);white-space:nowrap}.g.a{color:var(--ink)}
+#hud,#back{position:absolute;max-width:none;width:auto;height:auto;object-fit:fill}</style>
+<div class="sheet"><div class="title">SPRAYS</div><div class="sub">leave a picture for your friends</div><div class="num">SKETCH 6</div>
+<div class="pic" style="left:60px;top:168px;width:900px;height:585px"><img src="scene/wall.png"></div>
+<div class="pic" id="w" style="left:986px;top:168px;width:554px;height:585px"><img id="back" src="scene/fp.png"><div style="position:absolute;inset:0;background:rgba(8,7,5,.58)"></div><img id="hud" src="out/wheel_pc1080__new.png"></div>
+<div id="row"></div>
+<div class="note" style="left:86px;top:186px">gone when the round ends</div>
+<div class="note" style="left:425px;top:596px">as big as you</div>
+<div class="note" style="left:350px;top:694px">never on a clue or a keypad</div>
+<div class="note" style="left:1010px;top:184px">hold PING, then pick</div>
+<div class="note" style="left:1072px;top:702px">one each, new replaces old</div>
+<svg class="draw" id="d"></svg></div><script>
+const G=[['EVERYBODY',['01-wally-waves','02-this-way','03-stay-in-the-light','04-moon','05-gg','06-hold-here']],['FOR SCRIP',['07-helicopter','08-no-signal','09-midnight-diner']],['EARNED',['10-out-alive','11-devil-bulb']],['ALPHA PLAYERS ONLY',['12-alpha']]];
+let x=60,h='';G.forEach(([n,l],i)=>{const a=x;l.forEach(f=>{h+=`<div class="t" ${i==3?'style="border-color:#eeaa4a;left:'+x+'px"':'style="left:'+x+'px"'}><img src="${f}.png"></div>`;x+=116+4});h+=i<3?`<div class="g" style="left:${a}px">${n}</div>`:`<div class="g a" style="right:${1600-(x-4)}px">${n}</div>`;x+=i<3?16:0});document.getElementById('row').innerHTML=h;
+// the game's own screen (1920 wide), its middle in the picture's middle
+const k=.92,cx=277,cy=304,H=document.getElementById('hud'),B=document.getElementById('back');for(const e of[H,B]){e.style.width=1920*k+'px';e.style.height=1080*k+'px';e.style.left=cx-960*k+'px';e.style.top=cy-512*k+'px'}
+K.init();K.arrow([492,592],[432,500],{bend:18});K.arrow([716,708],[842,584],{bend:34});K.arrow([1048,230],[1200,338],{bend:34});console.log(x)</script>

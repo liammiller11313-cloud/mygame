@@ -1,0 +1,12 @@
+/* the game's paper (UITheme.Gunsmith, Gunsmith/Paper.lua, FeedbackCard.lua): sizes in the game's own px */
+.screen{position:absolute;left:0;top:0;transform-origin:0 0}
+.sheetp{position:absolute;background:linear-gradient(rgb(226,217,192),rgb(196,177,134));border-radius:7px;box-shadow:0 14px 0 -4px rgba(8,5,3,.35),0 24px 60px rgba(0,0,0,.75);color:rgb(30,24,16)}
+.tp{position:absolute;width:var(--w,120px);height:var(--h,34px);background:linear-gradient(rgb(218,201,154),rgb(190,167,117));opacity:.92;box-shadow:0 2px 5px rgba(8,5,3,.35)}
+.tape{position:absolute;display:flex;align-items:center;justify-content:center;font-family:Elite;color:rgb(30,24,16);background:linear-gradient(rgb(230,152,58),rgb(200,126,44));filter:drop-shadow(3px 5px 0 rgba(8,5,3,.5));
+ --t:8px;clip-path:polygon(0 0,100% 0,calc(100% - var(--t)) 8.3%,100% 16.6%,calc(100% - var(--t)) 25%,100% 33.3%,calc(100% - var(--t)) 41.6%,100% 50%,calc(100% - var(--t)) 58.3%,100% 66.6%,calc(100% - var(--t)) 75%,100% 83.3%,calc(100% - var(--t)) 91.6%,100% 100%,0 100%,var(--t) 91.6%,0 83.3%,var(--t) 75%,0 66.6%,var(--t) 58.3%,0 50%,var(--t) 41.6%,0 33.3%,var(--t) 25%,0 16.6%,var(--t) 8.3%)}
+.tape.plain{background:linear-gradient(rgb(218,201,154),rgb(190,167,117))}
+.tape span{padding-top:.18em}
+.tg{position:absolute;background:linear-gradient(rgb(216,203,172),rgb(184,168,130));border-radius:5px;color:rgb(24,20,14);font-family:Elite;box-shadow:3px 6px 10px rgba(0,0,0,.55);text-align:center}
+.tg:before{content:"";position:absolute;left:var(--hx,50%);top:var(--hy,9px);width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#18140e}
+.ph{position:absolute;background:#efe6cf;box-shadow:2px 5px 12px rgba(8,5,3,.5)}
+.ph svg{position:absolute;display:block}

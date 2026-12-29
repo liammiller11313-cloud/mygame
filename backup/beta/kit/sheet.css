@@ -1,0 +1,26 @@
+@font-face{font-family:Elite;src:url(node_modules/@fontsource/special-elite/files/special-elite-latin-400-normal.woff2)}
+@font-face{font-family:Oswald;font-weight:400;src:url(node_modules/@fontsource/oswald/files/oswald-latin-400-normal.woff2)}
+@font-face{font-family:Oswald;font-weight:500;src:url(node_modules/@fontsource/oswald/files/oswald-latin-500-normal.woff2)}
+@font-face{font-family:Oswald;font-weight:700;src:url(node_modules/@fontsource/oswald/files/oswald-latin-700-normal.woff2)}
+@font-face{font-family:RobotoC;font-weight:400;src:url(node_modules/@fontsource/roboto-condensed/files/roboto-condensed-latin-400-normal.woff2)}
+@font-face{font-family:RobotoC;font-weight:600;src:url(node_modules/@fontsource/roboto-condensed/files/roboto-condensed-latin-600-normal.woff2)}
+@font-face{font-family:Hand;font-weight:500;src:url(node_modules/@fontsource/caveat/files/caveat-latin-500-normal.woff2)}
+@font-face{font-family:Hand;font-weight:700;src:url(node_modules/@fontsource/caveat/files/caveat-latin-700-normal.woff2)}
+:root{--ink:#efe6d4;--dim:#9d9281;--amber:#eeaa4a;--red:#d8553a;--paper:#15120f;--line:#2a251f}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1600px;height:1000px;overflow:hidden;background:var(--paper);color:var(--ink);font-family:RobotoC,sans-serif}
+/* the sheet: dark drawing paper with a faint grid, a title, a number in the corner */
+.sheet{position:relative;width:1600px;height:1000px;background:
+ radial-gradient(1200px 700px at 50% 42%,rgba(255,190,100,.07),transparent 70%),
+ repeating-linear-gradient(0deg,rgba(255,240,215,.028) 0 1px,transparent 1px 40px),
+ repeating-linear-gradient(90deg,rgba(255,240,215,.028) 0 1px,transparent 1px 40px),var(--paper)}
+.title{position:absolute;left:56px;top:34px;font:64px/1 Elite;letter-spacing:.5px}
+.sub{position:absolute;left:60px;top:108px;font:700 38px/1 Hand;color:var(--amber)}
+.num{position:absolute;right:56px;top:40px;font:500 24px/1 Oswald;letter-spacing:2px;color:var(--dim);border:2px solid #4a4236;padding:10px 14px 11px;transform:rotate(1.5deg)}
+.pic{position:absolute;overflow:hidden;background:#0c0a08;box-shadow:0 0 0 3px #3a332a,0 18px 40px rgba(0,0,0,.55)}
+.pic img{width:100%;height:100%;object-fit:cover;display:block}
+.tag{position:absolute;font:500 24px/1 Oswald;letter-spacing:1.5px;background:rgba(14,11,9,.86);color:var(--amber);padding:9px 13px 10px}
+.tag.dim{color:var(--dim)}
+.note{position:absolute;font:700 38px/1.02 Hand;color:var(--ink);text-shadow:0 2px 6px #000,0 0 14px rgba(0,0,0,.8)}
+.note.amber{color:var(--amber)}.note.small{font-size:31px}
+svg.draw{position:absolute;left:0;top:0;width:1600px;height:1000px;pointer-events:none}

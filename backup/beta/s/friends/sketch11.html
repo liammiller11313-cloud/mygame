@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../../kit/sheet.css"><script src="../../kit/node_modules/roughjs/bundled/rough.js"></script><script src="../../kit/kit.js"></script>
+<style>.card{position:absolute;left:872px;top:664px;width:672px;height:282px;background:linear-gradient(#1b1a14,#121109);border:2.5px solid rgb(170,120,52);border-radius:22px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.55)}
+.card img{position:absolute;left:0;top:0;height:282px;width:290px;object-fit:cover;object-position:50% 60%;filter:brightness(1.25);-webkit-mask:linear-gradient(90deg,#000 78%,transparent)}
+.card b{position:absolute;left:300px;font-weight:400;white-space:nowrap}</style>
+<div class="sheet"><div class="title">SWAP TWO BUTTONS</div><div class="sub">every hand is different</div><div class="num">SKETCH 11</div>
+<div class="pic" style="left:56px;top:176px;width:924px;height:427px;border-radius:52px"><img src="r3/places_iphone14__page.png"></div>
+<div class="pic" style="left:1040px;top:176px;width:504px;height:427px"><img style="position:absolute;width:1613.8px;height:745.7px;left:-1015.3px;top:-156px;object-fit:fill" src="r4/places_iphone14__pad.png"></div>
+<div class="tag" style="left:1040px;top:126px">AFTER</div>
+<div class="pic" style="left:56px;top:640px;width:440px;height:306px;border-radius:16px"><img style="object-fit:fill" src="t5/places_ipad10__page.png"></div>
+<div class="note" style="left:528px;top:636px">no dragging,<br>so nothing gets lost</div>
+<div class="note" style="left:528px;top:752px">on a tablet:<br>higher or lower</div>
+<div class="note" style="left:528px;top:868px">one choice for phone,<br>one for tablet</div>
+<div class="tag" style="left:872px;top:622px">BRING A FRIEND</div><div class="card"><img src="charm.png">
+<b style="top:34px;font:44px/1 Elite">YOU BROUGHT</b><b style="top:82px;font:44px/1 Elite">MOTH</b>
+<b style="top:144px;font:500 38px/1 Oswald;color:#ffb042;letter-spacing:.5px">60 SCRIP EACH</b>
+<b style="top:212px;font:700 36px/1 Hand;color:var(--ink)">for you and for your friend</b></div>
+<svg class="draw" id="d"></svg></div>
+<script>K.init();
+const s=924/1688,p=(x,y)=>[56+x*s,176+y*s],q=(x,y)=>[1040+(x-1062)*.95603,176+(y-219)*.95603];
+const N='http://www.w3.org/2000/svg',g=document.getElementById('d');
+const dash=(c,r,w,o)=>{const e=document.createElementNS(N,'circle');for(const[k,v]of Object.entries({cx:c[0],cy:c[1],r,fill:'none',stroke:'#ffb042','stroke-width':w||5,'stroke-dasharray':'11 7',opacity:o||1}))e.setAttribute(k,v);g.appendChild(e)};
+dash(p(1357,426),70*s,5);dash(p(1234,439),56*s,5);
+// from one to the other and back, under them
+for(const[a,b,k]of[[p(1352,500),p(1232,503),-52],[p(1232,503),p(1352,500),52]])K.arrow(a,b,{bend:k,strokeWidth:4.5,head:15,roughness:.4,seed:3,stroke:'#ffb042'});
+// the tablet's pad: where it stands, and where HIGHER takes it
+const t=440/1180,m=(x,y)=>[56+x*t,640+y*t];for(const[x,y,r]of[[976,441,31],[903,527,31],[1043,527,31],[1111,527,31],[896,616,29],[961,607,31],[1036,607,39],[1121,604,42]])dash(m(x,y-238),r*t,2,.95);
+K.arrow([m(976,0)[0]-46,m(0,600)[1]],[m(976,0)[0]-46,m(0,330)[1]],{strokeWidth:4,head:14,roughness:.6});
+K.arrow([986,414],[1034,414],{bend:0,strokeWidth:5,head:22});
+</script>

@@ -1,0 +1,34 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../../kit/sheet.css"><link rel="stylesheet" href="paper.css"><script src="../../kit/node_modules/roughjs/bundled/rough.js"></script><script src="../../kit/kit.js"></script><script src="art.js"></script>
+<style>.ln{position:absolute;text-align:center;font-family:Elite;white-space:nowrap}.dk{position:absolute;inset:0;background:rgba(4,3,2,.46)}
+.phone{position:absolute;background:#050505;border-radius:36px;box-shadow:0 0 0 3px #4d463c,0 18px 40px rgba(0,0,0,.6);padding:9px}.phone>div{position:relative;overflow:hidden;border-radius:28px;width:100%;height:100%}</style>
+<div class="sheet"><div class="title">WHAT'S NEW</div><div class="sub">one sheet of paper after an update, then never again</div><div class="num">SKETCH 5</div>
+<div class="pic" style="left:56px;top:176px;width:1000px;height:562px"><div class="screen" style="width:1920px;height:1080px;transform:scale(.5209)"><img src="clean/root.png" style="width:1920px;height:1080px"><div class="dk"></div>
+ <div class="sheetp" style="left:566px;top:96px;width:1236px;height:842px;transform:rotate(-.6deg)">
+  <div class="tp" style="left:170px;top:-20px;transform:rotate(-7deg)"></div><div class="tp" style="right:170px;top:-20px;transform:rotate(5deg)"></div>
+  <div class="ln" style="left:0;width:100%;top:58px;font-size:112px;line-height:1">BETA IS HERE</div>
+  <div id="p1"></div>
+  <div class="tape" style="left:96px;top:676px;width:300px;height:104px;font-size:62px;transform:rotate(-1.2deg);--t:11px"><span>OK</span></div>
+ </div>
+ <img src="r/closed_big.png" style="position:absolute;left:1396px;top:640px;width:440px;height:auto">
+ <svg style="position:absolute;left:0;top:0" width="1920" height="1080"><path d="M1636 738C1560 690 1470 722 1392 752" stroke="#8a6b3a" stroke-width="6" fill="none"/></svg>
+ <div class="tg" style="left:1150px;top:730px;width:270px;height:150px;transform:rotate(-5deg);--hx:246px;--hy:14px"><div style="font-size:47px;line-height:1;margin-top:32px">FOR YOU</div><div style="font:500 24px/1 Oswald;letter-spacing:.5px;margin-top:16px;color:#4a3a20">YOU WERE HERE FIRST</div></div>
+</div></div>
+<img src="r/open_big.png" style="position:absolute;left:1078px;top:204px;width:474px;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,0 86%,1.1% 83%,.5% 80%,1.6% 77%,.8% 74%,2% 71%,1.2% 68%,2.2% 65%,1.6% 62%,0 58%)">
+<div class="phone" style="left:1064px;top:716px;width:486px;height:238px"><div><div class="screen" style="width:1688px;height:780px;transform:scale(.2773,.2821)"><img src="clean/phone.png" style="width:1688px;height:780px"><div class="dk"></div>
+ <div class="sheetp" style="left:210px;top:46px;width:1268px;height:672px"><div class="tp" style="left:140px;top:-20px;transform:rotate(-7deg)"></div><div class="tp" style="right:140px;top:-20px;transform:rotate(5deg)"></div>
+  <div class="ln" style="left:0;width:100%;top:44px;font-size:104px;line-height:1">BETA IS HERE</div><div id="p2"></div>
+  <div class="tape" style="left:300px;top:548px;width:320px;height:100px;font-size:62px;--t:11px"><span>OK</span></div></div>
+ <div class="tg" style="left:1046px;top:596px;width:200px;height:92px;transform:rotate(-4deg);--hx:180px;font-size:44px;line-height:1"><div style="margin-top:34px">FOR YOU</div></div><img src="r/closed_big.png" style="position:absolute;left:1236px;top:540px;width:260px;height:auto">
+</div></div></div>
+<div class="note" style="left:70px;top:790px;width:200px">comes once</div>
+<div class="note" style="left:400px;top:812px;width:420px">read it again in SETTINGS</div>
+<div class="note" style="left:1130px;top:172px;width:400px">only for alpha players</div>
+<div class="note" style="left:1150px;top:634px;width:400px">press it, and it opens</div>
+<div class="note" style="left:676px;top:892px;width:330px">the same on a phone</div>
+<svg class="draw" id="d"></svg></div>
+<script>
+const L=['THE HOUSES ARE OPEN','SPRAYS','RULE OF THE WEEKEND'],A=[door,spray,cal],R=[-1.6,1.2,-.8];
+const put=(el,x0,y,w,gap,fs)=>{document.getElementById(el).innerHTML=A.map((a,i)=>{const h=w*220/300,x=x0+i*(w+gap);return `<div class="ph" style="left:${x}px;top:${y}px;width:${w+24}px;height:${h+24}px;transform:rotate(${R[i]}deg)"><div style="position:absolute;left:12px;top:12px;width:${w}px;height:${h}px">${a}</div></div><div class="ln" style="left:${x-40}px;width:${w+104}px;top:${y+h+48}px;font-size:${fs}px;line-height:1">${L[i]}</div>`}).join('')};
+put('p1',52,206,336,48,32);put('p2',60,176,342,58,34);
+K.init();K.arrow([230,784],[366,668],{bend:22});K.arrow([770,808],[908,706],{bend:22});K.arrow([1142,652],[990,606],{bend:-14});K.arrow([972,904],[1056,850],{bend:12});
+</script>

@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../../kit/sheet.css"><script src="../../kit/node_modules/roughjs/bundled/rough.js"></script><script src="../../kit/kit.js"></script>
+<style>.r{position:absolute;display:block}.name{position:absolute;transform:translate(-50%,-50%);font:500 26px/1 Oswald;letter-spacing:1.5px;color:#fff3d8;background:rgba(14,11,9,.82);padding:7px 12px 9px;white-space:nowrap}
+.glow{position:absolute;left:40px;top:190px;width:1500px;height:620px;background:radial-gradient(closest-side,rgba(255,184,92,.17),transparent)}.note{white-space:nowrap}</style>
+<div class="sheet"><div class="title">INSIDE VOLT</div><div class="sub">the empty power plant gets rooms</div><div class="num">SKETCH 3</div>
+<div class="glow"></div>
+<img class="r" id="cut" src="cut.png" style="left:92px;top:212px;width:1400px">
+<img class="r" id="off" src="office.png" style="left:1062px;top:8px;width:318px">
+<div id="names"></div>
+<div class="pic" style="left:60px;top:744px;width:440px;height:239px"><img src="../../shots/59b7f114/issue-4-volt-bare.jpg"></div><div class="tag dim" style="left:60px;top:744px">TODAY</div>
+<div class="pic" style="left:518px;top:744px;width:440px;height:239px"><img src="beta.png"></div><div class="tag" style="left:518px;top:744px">BETA</div>
+<svg class="draw" id="d"></svg><div id="notes"></div></div>
+<script src="data.js"></script><script>
+const C={x:92,y:212,w:1400,h:588},O={x:1062,y:8,w:318,h:318*1.02};
+const c=k=>[C.x+CUT[k][0]*C.w,C.y+CUT[k][1]*C.h],o=k=>[O.x+OFF[k][0]*O.w,O.y+OFF[k][1]*O.h];
+K.init();
+const name=(t,p,dx=0,dy=0)=>{const e=document.createElement('div');e.className='name';e.textContent=t;e.style.left=p[0]+dx+'px';e.style.top=p[1]+dy+'px';document.getElementById('names').appendChild(e)};
+const note=(t,x,y)=>{const e=document.createElement('div');e.className='note';e.innerHTML=t;e.style.left=x+'px';e.style.top=y+'px';document.getElementById('notes').appendChild(e)};
+name('SHOP',c('shop'));name('WORKSHOP',c('work'),10,0);name('STORE ROOM',c('store'));name('BREAK ROOM',c('brk'),-3,2);name('OFFICE UPSTAIRS',[944,96]);
+note('boards for the doors',330,176);K.arrow([392,218],[402,312],{bend:-10});
+note('two ways out',660,196);K.arrow([728,238],[728,330],{bend:8});K.arrow([764,632],[758,712],{bend:6});
+K.arrow([742,392],[1068,238],{bend:-46});
+note('a plan of<br>the town',1412,136);K.arrow([1408,176],o('mapedge2'),{bend:16});
+note('one thing to find in every room',1000,868);{const b=c('battery');K.ring(b[0],b[1],56,48,{strokeWidth:3});K.arrow([1120,862],[b[0]-3,b[1]+27],{bend:-20})};
+note('free floor, room to run',1235,800);K.arrow([1330,796],[1312,690],{bend:12});
+</script>

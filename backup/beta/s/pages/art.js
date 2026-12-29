@@ -1,0 +1,18 @@
+// the three small pictures of the paper, 300 x 220 each
+const door=`<svg viewBox="0 0 300 220"><defs><linearGradient id="ng" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2431"/><stop offset="1" stop-color="#2b2a2b"/></linearGradient><linearGradient id="fl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffcf7a" stop-opacity=".95"/><stop offset="1" stop-color="#ffb14a" stop-opacity="0"/></linearGradient><radialGradient id="rm"><stop offset="0" stop-color="#fff0c0"/><stop offset="1" stop-color="#f0a040"/></radialGradient></defs>
+<rect width="300" height="220" fill="url(#ng)"/><path d="M34 176V62L150 14L266 62V176Z" fill="#54382a"/><path d="M20 70L150 14L280 70L280 58L150 2L20 58Z" fill="#2a1d17"/>
+${[84,98,112,126,140,154].map(y=>`<path d="M34 ${y}H266" stroke="#41291e" stroke-width="2"/>`).join('')}
+<rect x="0" y="176" width="300" height="44" fill="#1c1a18"/><path d="M116 176H184L236 220H64Z" fill="url(#fl)"/>
+<rect x="110" y="72" width="80" height="106" fill="#241811"/><rect x="117" y="79" width="66" height="98" fill="url(#rm)"/>
+<path d="M126 177V140h22v37M126 128h22" stroke="#7a4a1c" stroke-width="5" fill="none"/><path d="M160 79v24" stroke="#5a3514" stroke-width="3"/><path d="M151 112l6-12h8l6 12z" fill="#5a3514"/>
+<path d="M183 79L214 68V192L183 177Z" fill="#7b4c2a"/><path d="M190 88l17-5v38l-17 0zM190 132h17v42l-17-6z" fill="#633b20"/><circle cx="191" cy="127" r="3.6" fill="#e8b45a"/>
+<rect x="56" y="96" width="34" height="40" fill="#141a22" stroke="#2a1d17" stroke-width="5"/><path d="M73 96v40M56 116h34" stroke="#2a1d17" stroke-width="4"/><rect x="226" y="96" width="28" height="40" fill="#141a22" stroke="#2a1d17" stroke-width="5"/></svg>`;
+let _s=5;const rnd=()=>(_s=(_s*16807)%2147483647)/2147483647;
+let br='';for(let r=0;r<9;r++)for(let c=-1;c<6;c++)br+=`<rect x="${c*62+(r%2)*31+1.5}" y="${r*25+1.5}" width="59" height="22" fill="hsl(${12+rnd()*7},${36+rnd()*12}%,${26+rnd()*8}%)"/>`;
+let dots='';for(let i=0;i<110;i++)dots+=`<circle cx="${40+rnd()*220}" cy="${25+rnd()*160}" r="${.6+rnd()*1.9}" fill="#ffb03a" opacity="${.35+rnd()*.5}"/>`;
+const spray=`<svg viewBox="0 0 300 220"><defs><filter id="sf" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.1" result="b"/><feTurbulence type="fractalNoise" baseFrequency=".5" numOctaves="2" result="n"/><feDisplacementMap in="b" in2="n" scale="5"/></filter></defs><rect width="300" height="220" fill="#241611"/>${br}
+<g filter="url(#sf)"><path d="M52 122C90 104 140 100 214 106" stroke="#ffab2e" stroke-width="27" fill="none" stroke-linecap="round"/><path d="M168 48C196 74 216 90 238 107C212 122 192 142 176 170" stroke="#ffab2e" stroke-width="27" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>${dots}
+<path d="M92 124v44M130 116v64M206 122v30" stroke="#ffab2e" stroke-width="4.6" stroke-linecap="round" opacity=".92"/></svg>`;
+const cal=`<svg viewBox="0 0 300 220"><rect width="300" height="220" fill="#3a2d22"/><rect x="26" y="26" width="248" height="176" fill="#120d09" opacity=".5"/><rect x="22" y="20" width="248" height="176" fill="#f3ead3"/><rect x="22" y="20" width="248" height="38" fill="#b4531f"/>
+${[60,146,232].map(x=>`<rect x="${x-4}" y="8" width="8" height="26" rx="4" fill="#c9c2b4" stroke="#5c5548" stroke-width="1.5"/>`).join('')}
+${['FRI','SAT','SUN'].map((d,i)=>`<g transform="translate(${64+i*82},0)"><rect x="-37" y="70" width="74" height="112" fill="${'#fbf4e2'}" stroke="#a9977a" stroke-width="2"/><text y="108" text-anchor="middle" font-family="Oswald" font-weight="700" font-size="35" fill="#1e1810">${d}</text><path d="M-19 146L-5 162L22 126" stroke="#d2741c" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>`).join('')}</svg>`;

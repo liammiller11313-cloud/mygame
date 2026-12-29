@@ -34,6 +34,11 @@ cp -rf $N/rescued/tree/. $ST/backup/rescued/ 2>/dev/null
 mkdir -p $ST/backup/ideas/lamplighter $ST/backup/ideas/july $ST/backup/ground2; cp -f $N/ideas/lamplighter/*.py $N/ideas/lamplighter/SHEET.png $ST/backup/ideas/lamplighter/ 2>/dev/null; cp -f $N/ideas/lamplighter/src/*.py $ST/backup/ideas/lamplighter/ 2>/dev/null; cp -f $N/ideas/july/*.py $N/ideas/july/SHEET.png $ST/backup/ideas/july/ 2>/dev/null
 [ -d base2 ] && nice -n 10 diff -ruN -x __pycache__ -x models base base2 > $ST/backup/parts/quick-merge.patch; [ -d ground2 ] && nice -n 10 diff -ruN -x __pycache__ -x models base2 ground2 > $ST/backup/parts/ground2.patch
 nice -n 10 python3 -I $N/backup/models.py $N $ST/backup/models; mkdir -p $ST/backup/plans; cp -f $N/b80/*.md $ST/backup/plans/ 2>/dev/null
+# the Beta plan: ideas, the common look, how each sketch is drawn, the page, and the twelve finished sprays (no private words)
+BT=$ST/backup/beta; mkdir -p $BT/kit $BT/page $BT/sprays $BT/s; cp -f $N/beta/ORDER.md $N/beta/world.txt $BT/ 2>/dev/null; cp -f $N/beta/kit/*.css $N/beta/kit/*.js $N/beta/kit/*.html $BT/kit/ 2>/dev/null
+for f in ideas.txt page/index.html; do sed -E 's/[Cc]ousins/family/g; s/[Cc]ousin/relative/g; s/spacecase201/the owner/Ig' $N/beta/$f > $BT/$f; done; cp -f $N/beta/page/imgs.py $N/beta/page/look.js $N/beta/page/map.json $BT/page/ 2>/dev/null
+for d in road volt clinton blocks sprays sprays/art pages friends rules; do mkdir -p $BT/s/$d; for e in py html js css sh json luau; do for f in $N/beta/s/$d/*.$e; do [ -f "$f" ] && [ $(stat -c %s "$f") -lt 300000 ] && cp -f "$f" $BT/s/$d/; done; done; done
+[ -f $BT/sprays/12-alpha.webp ] || python3 -I $N/backup/sprays.py $N/beta/s/sprays $BT/sprays
 cat > $ST/backup/README.md <<'R'
 # A backup, not a version to play
 
