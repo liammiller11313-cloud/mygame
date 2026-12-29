@@ -1,3 +1,5 @@
+4962159 d80-mine4
+5dae9ad d80a-cost
 0888dce d80a-weld
 7ee5f64 d80a-papers
 01110b3 d80-mine3

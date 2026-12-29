@@ -80,10 +80,22 @@ index 945f645..0f319d2 100644
    wave. Shortening `Relax` makes it relentless; lengthening it makes it tense.
  - **`GoreConfig.Scoring`** decides when a body ragdolls, loses a limb, or comes
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index f3cc27f..8c50e06 100644
+index f3cc27f..18a506a 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
-@@ -225,6 +225,27 @@ Common's claw does `IncapClawScale` (0.35) to somebody on the floor. All of it i
+@@ -32,7 +32,10 @@ free to change.
+    attribute.
+ 
+ 5. **Cleanup.** Anything with a lifetime owns a `Trove` and destroys it. No bare
+-   `:Connect` on a per-entity signal.
++   `:Connect` on a per-entity signal. What a service connects to one player goes
++   into a trove of that player's, cut in `PlayerRemoving`, and never into the
++   service's own: a server that runs all day would keep everybody who was ever on
++   it.
+ 
+ 6. **The server is authoritative.** Clients predict visuals for responsiveness
+    and send intent. The server decides all damage, all deaths, all spawns, and
+@@ -225,6 +228,27 @@ Common's claw does `IncapClawScale` (0.35) to somebody on the floor. All of it i
  none of, hands it over on the press. Never Wally. A medkit is HEAL instead for a friend
  under 70 health of their own or with a fall against them.
  
@@ -111,7 +123,7 @@ index f3cc27f..8c50e06 100644
  **Alone and held.** With nobody on the team on their feet, six taps on SHOVE inside four
  seconds tear a pinned survivor free for 25 health (never the last point), and then not
  again for 90 s (12 s and 15 health for somebody who plays the round alone). `FL_TearFree` is how many taps are still needed, 0 while it cannot be
-@@ -238,6 +259,7 @@ fifth to the eighth in a round are 5 to 8 and go round the same four, and 0 is
+@@ -238,6 +262,7 @@ fifth to the eighth in a round are 5 to 8 and go round the same four, and 0 is
  none. While somebody is helping them, `FL_HelpEndsAt` (server time) and
  `FL_HelpedBy` say until when and who, so every client counts the same seconds;
  `FL_IncapLeft` is how much is left of them on the floor or over an edge.
@@ -119,7 +131,7 @@ index f3cc27f..8c50e06 100644
  `FL_Idle` is AFK, written down from the client's own word
  (`Remotes.Event.SetIdle`): it is a word on screen, and a ready gate that does
  not wait for them, and no rule about health, damage, pay or losing may ever
-@@ -261,6 +283,10 @@ special off a friend a second time, which is said and not counted.
+@@ -261,6 +286,10 @@ special off a friend a second time, which is said and not counted.
  rescue nobody performed, a breather stand-up or a debug command, sends nothing.
  Applies `GameConfig.Survivor` verbatim — the incap/black-and-white rules are the
  L4D ones and must not be simplified.
@@ -130,7 +142,7 @@ index f3cc27f..8c50e06 100644
  
  ### `Survivors/VoiceService.lua` → `"VoiceService"`
  ```lua
-@@ -298,6 +324,11 @@ InventoryService.changed: Signal   -- (player, slot)
+@@ -298,6 +327,11 @@ InventoryService.changed: Signal   -- (player, slot)
  Mirrors everything into `Attributes.Loadout.*`. Handles shell-by-shell reloads
  (interruptible: firing mid-reload keeps the shells already loaded).
  
@@ -142,7 +154,7 @@ index f3cc27f..8c50e06 100644
  ### `Combat/DamageService.lua` → `"DamageService"`
  **The single funnel for all damage in the game.** Nothing anywhere may modify a
  Humanoid's health directly.
-@@ -548,6 +579,23 @@ What is SEEN to leave one is `Specials/Spew`: the Spitter's acid in the air, the
+@@ -548,6 +582,23 @@ What is SEEN to leave one is `Specials/Spew`: the Spitter's acid in the air, the
  Boomer's stream of bile and the burst when it pops. All of it comes after the
  creature has decided, and none of it is read back. See **The acid in the air**.
  
@@ -166,7 +178,7 @@ index f3cc27f..8c50e06 100644
  ### `Assets/PuddleModel.lua`
  ```lua
  PuddleModel.acid(disc: BasePart)                       -- the Spitter's pool
-@@ -637,7 +685,7 @@ tearing free is possible again (`TearAgain`, in `SurvivorService:_canTear`). In
+@@ -637,7 +688,7 @@ tearing free is possible again (`TearAgain`, in `SurvivorService:_canTear`). In
  a wall comes from in front and from one side (`WaveShape`'s `oneSide`: no walkers, nobody left over
  called in from elsewhere, no other place than on that side), and there is no fright. After them half of
  the walls the dice send from behind do come from there, and only `MostBehind` of one are up at once. A
@@ -175,7 +187,7 @@ index f3cc27f..8c50e06 100644
  puts a medkit out first when none lies about (`ItemPlacer`).
  
  ### `Director/SpawnPlacement.lua`
-@@ -666,11 +714,17 @@ The first two relax on the ladder; the last two do not. A failure names which
+@@ -666,11 +717,17 @@ The first two relax on the ladder; the last two do not. A failure names which
  rule did the rejecting, so a starving Director logs `18 in sight, 4 too close`
  rather than `could not spawn`.
  
@@ -194,7 +206,7 @@ index f3cc27f..8c50e06 100644
  ```
  A listed pad may carry `FL_ItemSpawn` or `FL_SpawnPad` (the game's own, below).
  Nobody can reserve one of the game's own, so it is left empty while something is
-@@ -762,6 +816,7 @@ OpenGround.warm()                                        -- 4 s after a round's
+@@ -762,6 +819,7 @@ OpenGround.warm()                                        -- 4 s after a round's
  OpenGround.find(near, far, keepOff?, clear?): (Vector3?, string)  -- one place a path gets to, or why not; yields
  OpenGround.look(near, far)                               -- each wave: has up to 3 places ready for `reached`
  OpenGround.reached(near, far): { Vector3 }               -- known to be reachable; never yields
@@ -202,7 +214,7 @@ index f3cc27f..8c50e06 100644
  ```
  Where the flare and a supply drop go on a map with no `Events/SupplyDrops`: the
  candidates of Campaign's own finder (`Sites.gather`, asked for the whole map) that are
-@@ -771,6 +826,46 @@ in 500 studs or less, at most 5 paths at a time. Nothing on a map under a roof
+@@ -771,6 +829,46 @@ in 500 studs or less, at most 5 paths at a time. Nothing on a map under a roof
  towers read that. ExtractionService asks 10 s before the flare and holds the flare for up to 8 s
  while the answer is coming; no way, no flare.
  
@@ -249,7 +261,7 @@ index f3cc27f..8c50e06 100644
  ### `Events/DarkWave.lua` → `"DarkWave"`
  ```lua
  DarkWave:now(): boolean                     -- TestSwitches' Dark
-@@ -824,6 +919,12 @@ What a player is told of him: the prompt's second line says what he is for, the
+@@ -824,6 +922,12 @@ What a player is told of him: the prompt's second line says what he is for, the
  team hears it when he is found, the `wally` tip (`LessonConfig`) says how to set
  him down, and LIFELINE stands a beacon with his health over him while he is hurt.
  
@@ -262,7 +274,7 @@ index f3cc27f..8c50e06 100644
  ### `Round/GunBench.lua` → `"GunBench"`
  ```lua
  GunBench:adopt(map, root)                   -- MapService.load, before the map's parts are counted
-@@ -883,6 +984,9 @@ WallyService do.
+@@ -883,6 +987,9 @@ WallyService do.
  SleeperService:getNestCount(): number
  SleeperService:forceNest(): boolean   -- debug only; still obeys the rules
  SleeperService:hunt(model: Model)     -- keeps one body on the team until it sees somebody (a wall's)
@@ -272,7 +284,7 @@ index f3cc27f..8c50e06 100644
  ```
  One of a nest breathes (`AudioConfig.Infected.SleeperBreath`, looped on its body, words for it
  once from 30 studs), and they wake with a shriek of their own (`SleeperWake`).
-@@ -1030,18 +1134,21 @@ Same Registry pattern, same lifecycle.
+@@ -1030,18 +1137,21 @@ Same Registry pattern, same lifecycle.
  | `UI/CrosshairController.lua` | `"CrosshairController"` | spread-driven crosshair, in the player's own style (`setStyle`; the spread is not theirs to change); `sample(parent)` draws the picture of it in SETTINGS. For a gun with a `scope` in WeaponConfig it says when the eye is at it, and `getScope()` how far |
  | `UI/ScopeView.lua` | *(none — a helper)* | what that eye sees: a round picture with a mil dot cross, black round it out to the edges of the glass, its middle lit in the player's crosshair color, and a soft shadow when the view swings. CrosshairController steps it. The gun is not hidden meanwhile: `ViewmodelController` holds it down out of the picture, so its bolt is still worked and heard and a shot starts from its muzzle |
  | `UI/HitmarkerController.lua` | `"HitmarkerController"` | hit / headshot / kill marks + damage numbers (a head hit orange, gold when it killed, heavy pops, one boss damage stack per body); builds and steps THE RUN rail (`UI/KillRun.lua`) and CRIT & CONFIRM's kill diamond and struck-through kill tag (`UI/KillConfirm.lua`) |
@@ -297,7 +309,7 @@ index f3cc27f..8c50e06 100644
  | `Audio/Buses.lua` | `"Buses"` | the five sound groups and what turns each one; see **The five sound groups**, under `Audio/AudioService.lua` |
  | `Audio/SoundCut.lua` | *(none — a helper)* | ends a trimmed recording (`AudioConfig`'s `length` and `fadeOut`) for the sounds a client plays out of a pool: the gun in your hands and the interface |
  | `Audio/SoundCheck.lua` | `"SoundCheck"` | fetches every id of the bank once, guns first, says which did not come, and has the cues of a refused one play their old sound (`Shared/Util/SoundStandIn`; the server asks for itself in `AudioService:start`) |
-@@ -1102,6 +1209,7 @@ RoundService:isBreather(): boolean
+@@ -1102,6 +1212,7 @@ RoundService:isBreather(): boolean
  RoundService:getTimeRemaining(): number          -- to the end of the whole round
  RoundService:getWaveTimeRemaining(): number      -- to the end of the current phase
  RoundService:getElapsed(): number
@@ -305,7 +317,7 @@ index f3cc27f..8c50e06 100644
  RoundService.waveChanged: Signal                 -- (index, definition)
  RoundService.phaseChanged: Signal                -- (isBreather, index)
  RoundService.roundEnded: Signal                  -- (outcome)
-@@ -1123,8 +1231,9 @@ RoundService.roundEnded: Signal                  -- (outcome)
+@@ -1123,8 +1234,9 @@ RoundService.roundEnded: Signal                  -- (outcome)
    Victory; a Campaign round is won only by its escape, when CampaignService ends
    it.
  - After `endRound` the results poster has `GameModeConfig.resultsTime(mode)` to
@@ -317,7 +329,7 @@ index f3cc27f..8c50e06 100644
    the match to play the next one, and the lobby counts down to the next round off
    each player's last pick. A wipe, and every Campaign round win or lose, instead
    sends the team back to the main menu
-@@ -1184,7 +1293,7 @@ EVERY MAN FOR THEMSELVES it is Medium, always. MEDIUM is 1 in every column: `scr
+@@ -1184,7 +1296,7 @@ EVERY MAN FOR THEMSELVES it is Medium, always. MEDIUM is 1 in every column: `scr
    in the match is asked; a vote from the menu counts its voter in, as one for a map does. A tie goes to the
    easier one. Nobody voted: MEDIUM, or EASY where nobody is past level `Newcomers`. Alone, the first press
    settles it. Settled (no vote still out could change it), 2 seconds are left, and somebody joining gets
@@ -326,7 +338,7 @@ index f3cc27f..8c50e06 100644
    before the round, the others are asked.
  - **The lobby waits for it** and for nothing else: `holds` is asked when the countdown is over, ends a map
    vote that is still open as the round's start would have, and says no as soon as the winner has stood for
-@@ -1202,6 +1311,33 @@ EVERY MAN FOR THEMSELVES it is Medium, always. MEDIUM is 1 in every column: `scr
+@@ -1202,6 +1314,33 @@ EVERY MAN FOR THEMSELVES it is Medium, always. MEDIUM is 1 in every column: `scr
    `night = { hardness, extra, scrip }`; it is in their sums already. `scripts/economy.py` holds what an
    evening on each of them earns against one on MEDIUM.
  
@@ -360,7 +372,7 @@ index f3cc27f..8c50e06 100644
  ### Every man for themselves (`Round/EveryManService.lua`, `Round/EveryManSpots.lua`)
  
  ```lua
-@@ -1356,11 +1492,19 @@ MatchmakingService:onClientBooted(player: Player)  -- the bootstrap's RequestIni
+@@ -1356,11 +1495,19 @@ MatchmakingService:onClientBooted(player: Player)  -- the bootstrap's RequestIni
  - **The lobby's clock ends.** Another mode in front gives a new one of `LobbyCountdown`, but never further than a
    minute from the first (`LOBBY_LONGEST`): where one player's pick decides, they could hold everybody up for
    as long as they liked.
@@ -380,7 +392,7 @@ index f3cc27f..8c50e06 100644
  ### Quick match (`Round/QuickSearch.lua`, `UI/QuickMatchController.lua`)
  
  ```lua
-@@ -1445,6 +1589,8 @@ LobbyService:hasCompany(player: Player): boolean            -- somebody else is
+@@ -1445,6 +1592,8 @@ LobbyService:hasCompany(player: Player): boolean            -- somebody else is
    browser again, and moves them. Until the move is made nothing else about them
    has changed, so a server that is full or gone leaves them where they were, with
    a sentence.
@@ -389,7 +401,7 @@ index f3cc27f..8c50e06 100644
  
  ### `Round/CampaignService.lua` → `"CampaignService"`
  The third mode's objectives: the light towers, the radio mast (the map's
-@@ -1492,7 +1638,8 @@ CampaignService:hasEscaped(player: Player): boolean
+@@ -1492,7 +1641,8 @@ CampaignService:hasEscaped(player: Player): boolean
    and the amber circle, built at the unlock: the parts the game talks to),
    `TowerPuzzleModels` (what those look like: rows of parts and the lettering on
    them, which nothing looks up) and `TowerPuzzleThings` (the same for the can, the key and
@@ -399,7 +411,7 @@ index f3cc27f..8c50e06 100644
    `Landing` (where the helicopter sets down), `Cutscene` (the server side of the
    escape), `Ladder` (the wave schedule), `ModelKit` (names, ground, the sky
    over a point, supplied models, and the journal that puts every borrowed map
-@@ -1636,6 +1783,9 @@ leaves it alone). Each bone carries the name of its part and where it lies in it
+@@ -1636,6 +1786,9 @@ leaves it alone). Each bone carries the name of its part and where it lies in it
  pose, a clip, a flinch or a fall needs to know nothing of it. `Attributes.Infected.Poses` names the file it moves by when that is
  not its kind's. A new one is a row in `BoneRig`'s list.
  
@@ -409,7 +421,7 @@ index f3cc27f..8c50e06 100644
  - **Both sides run the same function**, in `PreSimulation`, into `Motor6D.Transform`. What
    only one side knows may still the body (Reduce Motion) and never bend it.
  - **`C0` stays as it was**: the server's, and on a screen `InfectedMotion`'s, which keeps
-@@ -1770,6 +1920,31 @@ would be a worse bug than the one this fixes. It samples the line between each
+@@ -1770,6 +1923,31 @@ would be a worse bug than the one this fixes. It samples the line between each
  body's last position and its current one, so a fast fall cannot tunnel through a
  shallow net — endpoints alone miss a 4-stud net from 82 of 115 start heights.
  
@@ -441,7 +453,7 @@ index f3cc27f..8c50e06 100644
  ### `Level/DestructionService.lua` → `"DestructionService"`
  
  Glass that shatters, designer destructibles that splinter, and the world's half of
-@@ -1848,6 +2023,8 @@ are*.
+@@ -1848,6 +2026,8 @@ are*.
  AtmosphereService:setPhaseFromRound(elapsed: number, total: number)
  AtmosphereService:flash(duration: number, intensity: number)   -- explosions, lightning
  AtmosphereService:setBossMood(active: boolean)
@@ -450,7 +462,7 @@ index f3cc27f..8c50e06 100644
  ```
  Interpolates `Lighting.ClockTime`, `Ambient`, `OutdoorAmbient`, `Brightness`,
  `FogEnd`, `ExposureCompensation` and an `Atmosphere` instance's `Density`/`Haze`.
-@@ -1858,6 +2035,13 @@ In Campaign the elapsed time goes through `CampaignService:getSkyElapsed` first:
+@@ -1858,6 +2038,13 @@ In Campaign the elapsed time goes through `CampaignService:getSkyElapsed` first:
  notch darker for every light tower that has gone out, and never lighter than
  `CampaignConfig.Finale.SkyFloor` of the arc once the radio mast is powered.
  
@@ -464,7 +476,7 @@ index f3cc27f..8c50e06 100644
  ### `Combat/ProjectileService.lua` → `"ProjectileService"` — **built**
  ```lua
  ProjectileService:throw(player: Player, itemId: string?, origin: Vector3?, direction: Vector3?, power: number?)
-@@ -1879,6 +2063,23 @@ model is **dressing** on it, the map's own or the one that comes with the game w
+@@ -1879,6 +2066,23 @@ model is **dressing** on it, the map's own or the one that comes with the game w
  no map has any. A missing model is not a failure and is not warned about, and it
  never changes how a throw flies or bounces.
  
@@ -488,7 +500,7 @@ index f3cc27f..8c50e06 100644
  ### `Round/TestSwitches.lua` → `"TestSwitches"`
  ```lua
  TestSwitches:debugTest(value: string): string   -- the FL_DebugTest listener; "done" | "queued" | "refused"
-@@ -1894,7 +2095,12 @@ enchantment book in front of the first live survivor (`EnchantService:dropBook`)
+@@ -1894,7 +2098,12 @@ enchantment book in front of the first live survivor (`EnchantService:dropBook`)
  Last Light on its own clock through ExtractionService's real step, recording
  nothing, `Dark` runs wave 13's lights (`DarkWave:now`), `Wall` brings the wave's next wall or a false alarm
  (`DirectorService:callSurge`), and `Restock` runs `LevelService:restockItems` with a report table and
@@ -502,7 +514,7 @@ index f3cc27f..8c50e06 100644
  `Round/PoseLineup` and `Round/ModelLineup`; the second stands up the things the
  game builds in code, from the builders a round calls and taken down to their looks
  (anchored, found by no ray and no touch, no tags, no attributes, no sounds). Where
-@@ -1918,6 +2124,8 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
+@@ -1918,6 +2127,8 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
  | `UI/MainMenuController.lua` | `"MainMenuController"` | the title, PLAY, the mode page, the nav row, the words on tonight's sheet and on the results poster, and where the menu stands |
  | `UI/WaveController.lua` | `"WaveController"` | wave timer, wave pips, wave announcements |
  | `UI/InfectedController.lua` | `"InfectedController"` | Versus special-infected class picker |
@@ -511,7 +523,7 @@ index f3cc27f..8c50e06 100644
  | `UI/MapVoteController.lua` | `"MapVoteController"` | end-of-round and fresh-server map vote |
  | `UI/DifficultyPage.lua` | `"DifficultyPage"` | HOW HARD IS TONIGHT?, the vote after it: the page, its clock, this player's press and what takes it away. Drawn from `DifficultyVoteState` alone, which carries the whole vote every time; answers with `CastDifficultyVote`. `isOpen()` from the moment it is asked, `getDecided()` from the answer until the round starts, `open()`, `close()`, and two signals: `changed`, and `asked` for a new question. It pushes itself to the menu like the map's (`setVoteOpen(on, "DifficultyPage", quiet)`), and is off with `HardnessConfig.Enabled` |
  | `UI/DifficultyCard.lua` | *(none, a helper)* | one of its four sheets of paper: the tears, all out of Frames, the words, the faces (`UI/PartyFace`), the stamp. Colors by the number of claws, `UITheme.Difficulty` |
-@@ -1925,6 +2133,9 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
+@@ -1925,6 +2136,9 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
  | `UI/ScaleLayer.lua` | *(none — a helper, not a controller)* | resolution independence for every ScreenGui |
  | `UI/GamepadFocus.lua` | *(none — a helper)* | GuiService.SelectedObject, so a controller can reach a screen |
  | `UI/WayBack.lua` | *(none — a helper)* | B and Backspace: which screen a press closes. One listener for all of them; the one on top goes, and only that one. `front()` is that screen, for anything else that belongs to it alone |
@@ -521,7 +533,7 @@ index f3cc27f..8c50e06 100644
  | `UI/TabKeys.lua` | *(none — a helper)* | LB and RB through the tabs of the screen on top, sunk so that they are not a weapon as well, and the two signs at the ends of the row while a controller is in use |
  | `UI/ImageCheck.lua` | *(none — a helper)* | fetches every image id once and warns by name when one will not draw |
  | `UI/TouchController.lua` | `"TouchController"` | the on-screen pad, only under the touch scheme; an ability's button is its readout there, from `AbilityController:getReadout`. `point(verb)` makes one button glow until it is pressed, for whoever is teaching; `takeDrag()` is how far the thumbs on FIRE, JUMP and CROUCH have slid, which `CameraController` turns the view by |
-@@ -1937,7 +2148,7 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
+@@ -1937,7 +2151,7 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
  | `UI/LessonController.lua` | `"LessonController"` | TIPS: one card, one tip at a time, at the moment it matters, with a tick when it is done and never again after that. `MOMENTS` says when each is due and what counts as having done it; what it says is `Shared/Config/LessonConfig`; see *Tips and the first page* |
  | `UI/BriefController.lua` | `"BriefController"` | TONIGHT'S JOB, once, at the ready gate of a first Campaign round, in the place of REQUISITIONS; and HOW TO PLAY, from PAUSE and SETTINGS |
  | `UI/TourController.lua` | `"TourController"` | WALLY SHOWS YOU AROUND: a first-time player through the money, the shop, the inventory, the orders, friends and the modes, with everything dark but the one thing meant; `TourSpot` draws it, `TourFace` is Wally, `Shared/Config/TourConfig` has the words; see *The way round the menu* |
@@ -530,7 +542,7 @@ index f3cc27f..8c50e06 100644
  | `UI/TurretSeat.lua` | *(none — a helper)* | for the one who sits in a turret: their own head, what they wear and whatever else of them the line of sight runs through is not drawn, and the line at the foot of the screen says how to get out. Driven by `TurretController` |
  | `UI/SettingsController.lua` | `"SettingsController"` | every player preference, and the panel that edits them |
  | `UI/UiMotion.lua` | *(none — a helper)* | the motion toolkit every animated piece of UI is built on; see `docs/UI_MOTION.md` |
-@@ -1950,6 +2161,7 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
+@@ -1950,6 +2164,7 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
  | `UI/KillConfirm.lua` | *(none — a helper)* | CRIT & CONFIRM's kill diamond and struck-through kill tag, and the plates SLIDE KILL and a melee finisher get; built and stepped by HitmarkerController |
  | `UI/LifelineBeacon.lua`, `UI/LifelineStamp.lua` | *(none — helpers)* | LIFELINE's beacon drawing, and its SAVED stamp: the name, and under it +40 XP, +$25 for whoever did it |
  | `UI/SplashLight.lua`, `UI/SplashFoot.lua`, `UI/SplashLoad.lua`, `UI/SplashCard.lua` | *(none — helpers)* | the loading screen SplashController runs: the torch and the lamp over the studio's picture, the tip and the bar at the foot, what is fetched for the menu meanwhile, and the plain title card for when it is off |
@@ -538,7 +550,7 @@ index f3cc27f..8c50e06 100644
  | `UI/MenuIntro.lua`, `UI/MenuFeel.lua` | *(none — helpers)* | LIGHTS ON: the title switching on with the bulb behind the menu — held, dark and silent, while the splash's black lifts and while the map vote's card is up — and the focus, press and pull-chain of PLAY and the nav row, scaled on a face inside each button so its hit rect never moves; stepped by MainMenuController |
  | `UI/LastTen.lua` | *(none — a helper)* | LAST TEN: the lobby countdown's last ten seconds, the chip over the shop (`UI/LobbyClock`) in step with it, and the lights going out on zero — a silent zero with the lights left up while the map vote's card is over the menu; stepped by MainMenuController |
  | `UI/VoteWinner.lua` | *(none — a helper)* | LAST TEN's map-vote winner beat; stepped by MapVoteController |
-@@ -1962,19 +2174,33 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
+@@ -1962,19 +2177,33 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
  | `UI/GunOutline.lua` | *(none — a helper)* | the painted outline of a kind of gun, for one with no model |
  | `UI/ShopFloor.lua` | *(none — a helper)* | the shop's balance roll, and Career's fills, streak pips and claims; see `docs/UI_MOTION.md` |
  | `UI/InventoryController.lua` | `"InventoryController"` | INVENTORY: everything that belongs to a player, in six pages, under the menu's light; the first is LoadoutController's editor. `open(page?)`, `close()`, `isOpen()`, `reopen()`, `hasNews()`, `changed`, `spot(name)`; see `docs/INVENTORY.md` |
@@ -574,7 +586,7 @@ index f3cc27f..8c50e06 100644
  | `UI/ModeCards.lua`, `UI/MenuOutside.lua` | *(none — helpers)* | the faces of the mode cards, stepped by MainMenuController; what is heard outside the safe room, and the dust, stepped by MenuCinema |
  | `UI/SafeArea.lua`, `UI/MapDossier.lua`, `UI/FilmGrain.lua` | *(none — helpers)* | for the menu overhaul: the screen's insets and a television's title-safe margin in reference px, with a `changed` signal, and the calls every scrim, tint and bar in the client reaches the edges of the glass by on a phone with a notch (`cover`, `inner`, `bleed`, `edges`); each map's and mode's case-file lines read from MapConfig, PuzzleConfig, WeaponConfig, InfectedConfig, GameModeConfig and CampaignConfig; the film grain (specks and scratches, 12 fps, owner-stepped, none under Reduce Motion). See `docs/UI_MOTION.md` |
  | `UI/ServiceRecord.lua`, `UI/Covering.lua` | *(none — helpers)* | CAREER's SERVICE RECORD view; the list of screens that draw over the round |
-@@ -1988,11 +2214,12 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
+@@ -1988,11 +2217,12 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
  | `UI/CampaignGuide.lua` | *(none — a helper)* | the one next thing to do in a Campaign round, for whoever the camera is behind: `read()` gives the sentence, the line under it, where it is and what the sign over it says, worked out from what the server publishes and never empty. The card, the sign, the outline, the towers' boards, the prompt at their box and the tips all ask it, so no two can disagree; the words are `CampaignConfig.Guide` |
  | `UI/ClueGuide.lua` | *(none — a helper)* | the same for a Classic round: what comes next on the way to the loot room, out of what PuzzleService publishes (`GA.ClueStep`, `PuzzleConfig.GoalTag`); drawn by the sign, the outline and the counter's card |
  | `UI/ClueLine.lua` | *(none — a helper)* | its two lines on that card: an arrow, what to do, how far, and what it is |
@@ -588,7 +600,7 @@ index f3cc27f..8c50e06 100644
  | `UI/EchoBoard.lua` | *(none — a helper)* | REPEAT THE SIGNAL: a light tower's four lamps that show a row and are pressed in the same order (`Level/Generators/Echo`); opened, stepped, sent and closed by GeneratorController, as the next two are |
  | `UI/DialBoard.lua` | *(none — a helper)* | TUNE THE SIGNAL: a radio's knob, two arrows, a screen with a wave on it and LOCK (`Level/Generators/Dial`) |
  | `UI/CrankBoard.lua` | *(none — a helper)* | START THE GENERATOR: a cord to hold and let go while a needle is in the green, and the engine it turns (`Level/Generators/Crank`) |
-@@ -2200,6 +2427,9 @@ Two lights per survivor, and they are not the same light:
+@@ -2200,6 +2430,9 @@ Two lights per survivor, and they are not the same light:
    (`Client/Effects/FlashlightController`), because a gun points where the ARM
    points and a player aims with the CAMERA. `ViewmodelController` switches off
    the owner's world beam for them alone, so nobody sees two coincident lights.
@@ -598,7 +610,7 @@ index f3cc27f..8c50e06 100644
  
  It is always on, with no toggle — a toggle needs a key, and only a keyboard has
  one to spare. `GameConfig.Flashlight` carries the reasoning and the numbers, both
-@@ -2318,7 +2548,7 @@ purchase of survivability rather than of preference.
+@@ -2318,7 +2551,7 @@ purchase of survivability rather than of preference.
  | `Shared/Config/LookConfig.lua` | *(none, data)* | the cards and colors: what each opens at and costs, and which are earned |
  | `Shared/Config/BadgeConfig.lua` | *(none, data)* | the badges, in the order of their page |
  | `Economy/ProfileService.lua` | `"ProfileService"` | `looks`, `badges` and `history` in the profile, and every rule of who has what |
@@ -607,7 +619,7 @@ index f3cc27f..8c50e06 100644
  | `Economy/RoundBook.lua` | `"RoundBook"` | writes each round into the history of whoever was in it |
  
  ```lua
-@@ -2326,7 +2556,7 @@ ProfileService:getLooks(player): { owned, worn }     -- owned: everything that m
+@@ -2326,7 +2559,7 @@ ProfileService:getLooks(player): { owned, worn }     -- owned: everything that m
                                                       -- worn: { Card: id?, Color: id?, Badges: "A,B"? }, nil for none
  ProfileService:getWorn(player): worn                 -- that half alone
  ProfileService:ownsLook(player, id): boolean
@@ -616,7 +628,7 @@ index f3cc27f..8c50e06 100644
  ProfileService:wearLook(player, kind, id): boolean   -- "" takes it off. True when that is what is worn now
  ProfileService:getBadges(player): { [id]: true }
  ProfileService:earnBadge(player, id): boolean        -- true the first time only
-@@ -2353,19 +2583,152 @@ listens to `ProfileService.leaving`, which is fired before, and does not wait in
+@@ -2353,19 +2586,153 @@ listens to `ProfileService.leaving`, which is fired before, and does not wait in
  
  **The second copy.** A server of an older build writes only the fields it knows, so an evening on one would cost a
  player every card they had bought. The workbench had that problem first, and has a second copy under a key of its
@@ -755,7 +767,8 @@ index f3cc27f..8c50e06 100644
 +them. It needs `Players.BanningEnabled` (on unless somebody switched it off in Studio; no script can read or set it), and does
 +not work in Studio. No script can list bans (Creator Hub can: Moderation, Bans), so they are written down in the DataStore `FL_Bans_v1`, key `bans`: `{ v, list = { { i = UserId,
 +a = when, e = until, or -1 } } }`, at most 200, those that are over thrown out at each write. A ban that was lifted on another
-+server is lifted here when they come in (`byRoblox`). For the owner: docs/FAIR_PLAY.md. What stands beside a name is
++server is lifted here when they come in (`byRoblox`). An act waits twenty seconds for the one before it, and what Roblox answers
++later than that changes nothing any more: what was done last stands (`latest`). For the owner: docs/FAIR_PLAY.md. What stands beside a name is
 +the Watchbook's, sent to owners who are looking and to nobody else. Remotes: `BouncerAct` up, `BouncerNews` down.
 +`BouncerConfig.Enabled`.
 +
@@ -771,7 +784,7 @@ index f3cc27f..8c50e06 100644
  ### The gunsmith
  
  `docs/GUNSMITH.md` has all of it: for the owner, and a chapter for each half with what to know before changing something.
-@@ -2377,8 +2740,10 @@ not everything in a week.
+@@ -2377,8 +2744,10 @@ not everything in a week.
  | `Shared/Util/GunBuild.lua` | *(none, a helper)* | a build as one line (`"M4A1\|Sight=Holo;Paint=Rust"`) and the finished numbers of a gun with it, the same on both sides |
  | `Shared/Util/GunName.lua` | *(none, a helper)* | which letters a gun's name may have |
  | `Shared/Util/GunParts.lua`, `GunPaint.lua`, `SmithPieces.lua` | *(none, helpers)* | put a build on a fresh copy of a gun: `GunParts.fit(model, weaponId, line, name)`; the coats of paint; the pieces by name |
@@ -783,7 +796,7 @@ index f3cc27f..8c50e06 100644
  | `Assets/ImportedSmith.lua`, `ImportedSmithPieces.lua` | *(none, helpers)* | what the owner imported, laid out in `ReplicatedStorage` (`FL_Gunsmith`, `FL_Coats`); the second is written by `models/pack_smith.py` |
  | `Economy/GunsmithService.lua` | `"GunsmithService"` | buying, putting on, naming, and what a gun learns. Every request is checked here |
  | `Round/GunBench.lua` | `"GunBench"` | the bench inside a round (its own section above) |
-@@ -2395,9 +2760,9 @@ a long career look like one.
+@@ -2395,9 +2764,9 @@ a long career look like one.
  
  | File | Owns |
  |---|---|
@@ -795,7 +808,7 @@ index f3cc27f..8c50e06 100644
  | `Client/UI/Covering.lua` | the one list of screens that draw over the round; LoadoutController's picker and the orders card both read it. A pure module, not registered and not in CONTROLLERS |
  | `Client/UI/ServiceTag.lua` | a level drawn as a graded chip and a title as RichText, read from `FL_Level`, `FL_Callsign` and `FL_Accent`. Registered and in CONTROLLERS, with no init or start |
  | `Client/UI/NametagController.lua` | teammate tags in prep and breathers (chip, name, AFK, title), compact during a wave; NAMETAGS FULL / COMPACT / OFF in Settings. It asks `LifelineController:isTeammate`, so Versus never tags the other side |
-@@ -2481,6 +2846,8 @@ and the one on the results cannot differ.
+@@ -2481,6 +2850,8 @@ and the one on the results cannot differ.
  | `shots`, `hits`, `accuracy` | `BallisticsService.resolved` fires once for every trigger pull the server turned into a ray, with whether it hit an infected or a survivor. A swing, a rocket and the four Classic Tools never get that far, so none of them is ever a miss |
  | `shotgunDamage` | health really taken off a target by a weapon of class `Shotgun` |
  | `heals`, `bonus`, `lights` | credited by the service that saw it, through `StatsService:credit`: a medkit used on a teammate, a bonus goal met, a light tower's ring stood in |
@@ -804,7 +817,7 @@ index f3cc27f..8c50e06 100644
  | `downs` | every time they were knocked down. `incaps` cannot say this: it is read off an attribute a medkit puts back to 0 |
  | `revives` | getting a teammate up off the floor, a defibrillator, a closet, and a pull from a ledge, the last at most once a minute for the same person hanging |
  | `frees` | a special shoved or killed while it had hold of a teammate, once for each special |
-@@ -2516,6 +2883,8 @@ alone, so two servers a few seconds apart cannot wipe each other's counters.
+@@ -2516,6 +2887,8 @@ alone, so two servers a few seconds apart cannot wipe each other's counters.
  |---|---|---|
  | Three daily orders | `ProgressionConfig.QuestPool`, from the day number | `quests`, `questDay` |
  | First win of the day, 500 XP | `ProgressionConfig.FirstWin`, a fourth order that is always up | the same two |
@@ -813,7 +826,7 @@ index f3cc27f..8c50e06 100644
  | Three weekly orders, 1,000 XP and 80 Scrip each | `ProgressionConfig.WeekPool`, from the week number (Monday to Monday, UTC) | `weekly`, `questWeek`, and `lifetime.weeklies` when all three are done |
  | Winning beside a friend, 100 XP | `ProgressionService`, which asks Roblox at the start of each wave so that nothing waits at the end. Everybody in a private server counts as a friend | nothing |
  | A rescue, $25 at once, the first 6 a round and once in 45 s for the same friend | `EconomyService:payRescue`, from `EconomyConfig.RescueReward`; not in Versus or EVERY MAN FOR THEMSELVES | the money only |
-@@ -2523,9 +2892,13 @@ alone, so two servers a few seconds apart cannot wipe each other's counters.
+@@ -2523,9 +2896,13 @@ alone, so two servers a few seconds apart cannot wipe each other's counters.
  | The daily drop | `ProgressionConfig.DailyDrop`, rolled by the server once a day's claim is accepted | the money only |
  | A campaign escaped | `LeaderboardService`, for whoever was on the helicopter | `lifetime.campaignWins` and one counter a map (`RecordConfig.Campaigns`) |
  | Weapon mastery | nothing is paid: marks and titles | `weaponKills`; the eight counts by kind of weapon are added up from it every time |
@@ -829,7 +842,7 @@ index f3cc27f..8c50e06 100644
  named on the award card through one list, `ProgressionConfig.Bonuses`: another
  one needs a row there and a line in `awardRound`, and no screen has to change.
  
-@@ -2586,7 +2959,12 @@ is not offered anything on Roblox.
+@@ -2586,7 +2963,12 @@ is not offered anything on Roblox.
  
  **What was done before there were badges** is given as the profile loads, all of it in one
  message with `before`. Somebody new has only ALPHA SURVIVOR then, which is told like any
@@ -843,7 +856,7 @@ index f3cc27f..8c50e06 100644
  
  **On Roblox** every earned one with an id is offered four seconds after a join, at every
  round's end and as it is earned, one after the other with 1.5 seconds in between. What
-@@ -2623,6 +3001,41 @@ goes to the edges of the glass, so the photograph, the letterbox and the grounds
+@@ -2623,6 +3005,41 @@ goes to the edges of the glass, so the photograph, the letterbox and the grounds
  the results poster and HOLD ON fill it, and everything read or pressed hangs from a
  frame over the safe area (`SafeArea.inner`).
  
@@ -885,7 +898,7 @@ index f3cc27f..8c50e06 100644
  ### Tips and the first page
  
  A new player is told what to do when there is something to do. `Shared/Config/
-@@ -2643,6 +3056,16 @@ To add one: a row in `LessonConfig`, and a row in `MOMENTS` with `now`, `wait` a
+@@ -2643,6 +3060,16 @@ To add one: a row in `LessonConfig`, and a row in `MOMENTS` with `now`, `wait` a
  puzzle is taught in pictures (`strip`), the first time each kind is met, by the step
  `UI/CampaignGuide` says is next.
  
@@ -980,7 +993,7 @@ index 869b676..1ca5c96 100644
  
  `src/client/Effects/Intro/Sounds.lua` makes the sounds of THE LAST QUIET NIGHT. Four have a recording of their
 diff --git a/docs/BACKLOG.md b/docs/BACKLOG.md
-index 83a6bcd..fadc365 100644
+index 83a6bcd..03350a0 100644
 --- a/docs/BACKLOG.md
 +++ b/docs/BACKLOG.md
 @@ -16,6 +16,35 @@ each one names where the answer ended up.
@@ -1019,7 +1032,7 @@ index 83a6bcd..fadc365 100644
  ## Still open
  
  ### 1. Jump does not work on iPad
-@@ -114,6 +143,47 @@ try. Then check that one led in circles round a pillar still breaks out of it.
+@@ -114,6 +143,54 @@ try. Then check that one led in circles round a pillar still breaks out of it.
  
  ## Gore
  
@@ -1056,7 +1069,14 @@ index 83a6bcd..fadc365 100644
 +Whoever plays alone can pause, and alone means that nobody else is on that server, not even in the menu. It could mean "nobody else in
 +the round"; then somebody who presses PLAY would have to end the pause. As in 80c. The owner decides.
 +
-+### 13. Small things about data and names
++### 13. The dearest thing in the watch
++
++`MoveWatch`'s `shoved` asks for every part within twelve studs of two places, at every look in which somebody was quicker than their
++legs. The whole watch costs a server about 2 in 100 of what it does with eight players and sixty zombies, and 4 to 5 when all eight
++are on bad lines. Without the folder `Infected` in that box (its bodies are the server's), or asked only when something is about to be
++written down, it would be less. It decides whom the watch believes, so not without its tests.
++
++### 14. Small things about data and names
 +
 +`FL_Bans_v1` holds UserIds. If Roblox ever asks for somebody's data to be deleted their entry has to go out of it: LET BACK IN
 +does that, and lifts the ban. REMOVE holds for one server; with only one running, Roblox sends them back to that one, and they stay
@@ -45553,10 +45573,10 @@ index be0f9b9..118966d 100644
  
  return BarricadeService
 diff --git a/src/server/Level/BoardService.lua b/src/server/Level/BoardService.lua
-index d2af4bf..d01b1d1 100644
+index d2af4bf..6a17c97 100644
 --- a/src/server/Level/BoardService.lua
 +++ b/src/server/Level/BoardService.lua
-@@ -1,17 +1,1060 @@
+@@ -1,17 +1,1066 @@
 ---!strict
 +--!nonstrict
  --[[
@@ -46597,10 +46617,14 @@ index d2af4bf..d01b1d1 100644
 +		end))
 +	end
 +
++	-- What listens to each player, cut as they go: a server that runs all day would keep everybody who was ever on it.
++	local wires: { [Player]: any } = {}
 +	local function meet(player: Player)
++		local mine = serviceTrove:add(Trove.new())
++		wires[player] = mine
 +		carry(player, 0)
 +		-- Another body can be another life, or only the same one looking different; which of the two, the state says.
-+		serviceTrove:connect(player.CharacterAdded, function()
++		mine:connect(player.CharacterAdded, function()
 +			task.defer(carry, player, carried(player))
 +		end)
 +	end
@@ -46609,6 +46633,8 @@ index d2af4bf..d01b1d1 100644
 +	end
 +	serviceTrove:connect(Players.PlayerAdded, meet)
 +	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
++		serviceTrove:remove(wires[player])
++		wires[player] = nil
 +		holds[player], offered[player], restUntil[player], sawAt[player] = nil, nil, nil, nil
 +	end)
 +
@@ -53671,7 +53697,7 @@ index 0000000..1345774
 +
 +return Watchbook
 diff --git a/src/server/Survivors/CarryVisualService.lua b/src/server/Survivors/CarryVisualService.lua
-index 0c203ed..2f247a0 100644
+index 0c203ed..a35ddca 100644
 --- a/src/server/Survivors/CarryVisualService.lua
 +++ b/src/server/Survivors/CarryVisualService.lua
 @@ -86,6 +86,7 @@ local MapConfig = require(Shared.Config.MapConfig)
@@ -53756,16 +53782,83 @@ index 0c203ed..2f247a0 100644
  --[[ Brings both mounts in line with the loadout. Cheap to call repeatedly:
       showing the same thing twice does nothing, which matters because `changed`
       fires for every slot and most of them move neither mount. ]]
-@@ -1570,6 +1598,9 @@ function CarryVisualService:start()
- 		serviceTrove:connect(player:GetAttributeChangedSignal(Attributes.Player.IsWalrus), function()
+@@ -1506,6 +1534,9 @@ function CarryVisualService:start()
+ 		warn("[CarryVisualService] no BallisticsService.fired; nobody will animate a shot")
+ 	end
+ 
++	-- What listens to each player, cut as they go: a server that runs all day would keep everybody who was ever on it.
++	local wires: { [Player]: any } = {}
++
+ 	--[[
+ 		A respawn replaces the character, and the new one arrives bare even though
+ 		the slots never changed. CharacterAdded rather than a SurvivorService
+@@ -1517,7 +1548,9 @@ function CarryVisualService:start()
+ 		believe the right things are already on the right survivor.
+ 	]]
+ 	local function watch(player: Player)
+-		serviceTrove:connect(player.CharacterAdded, function()
++		local mine = serviceTrove:add(Trove.new())
++		wires[player] = mine
++		mine:connect(player.CharacterAdded, function()
+ 			worn[player] = nil
+ 			--[[ The loadout is restored a moment after the character exists, so
+ 			     reading it on this frame gets the slots as they were mid-respawn.
+@@ -1536,11 +1569,11 @@ function CarryVisualService:start()
+ 		     publishes. No new signal for it: the attribute is set for exactly the
+ 		     span the reload occupies, including an interrupted one, which is
+ 		     precisely the window the animation should cover. ]]
+-		serviceTrove:connect(player:GetAttributeChangedSignal(LA.IsReloading), function()
++		mine:connect(player:GetAttributeChangedSignal(LA.IsReloading), function()
+ 			setReloading(player, Attributes.get(player, LA.IsReloading, false) == true)
+ 		end)
+ 
+-		serviceTrove:connect(player:GetAttributeChangedSignal(LA.ActiveSlot), function()
++		mine:connect(player:GetAttributeChangedSignal(LA.ActiveSlot), function()
  			self:refresh(player)
  		end)
-+		serviceTrove:connect(player:GetAttributeChangedSignal(Attributes.Player.WornLight), function()
+ 		--[[ What is on a gun can change while it is in the hands, at the bench of a round, and the
+@@ -1549,7 +1582,7 @@ function CarryVisualService:start()
+ 		     gun three times. ]]
+ 		local waiting = false
+ 		for _, name in { LA.PrimaryBuild, LA.SecondaryBuild, LA.PrimaryTag, LA.SecondaryTag } do
+-			serviceTrove:connect(player:GetAttributeChangedSignal(name), function()
++			mine:connect(player:GetAttributeChangedSignal(name), function()
+ 				if waiting then
+ 					return
+ 				end
+@@ -1563,17 +1596,20 @@ function CarryVisualService:start()
+ 			end)
+ 		end
+ 		for _, ammo in { LA.PrimaryAmmo, LA.SecondaryAmmo } do
+-			serviceTrove:connect(player:GetAttributeChangedSignal(ammo), function()
++			mine:connect(player:GetAttributeChangedSignal(ammo), function()
+ 				showLoad(player)
+ 			end)
+ 		end
+-		serviceTrove:connect(player:GetAttributeChangedSignal(Attributes.Player.IsWalrus), function()
++		mine:connect(player:GetAttributeChangedSignal(Attributes.Player.IsWalrus), function()
+ 			self:refresh(player)
+ 		end)
++		mine:connect(player:GetAttributeChangedSignal(Attributes.Player.WornLight), function()
 +			tint(player)
 +		end)
  		--[[ And their state, because a ledge empties the hands (see wantedKeys).
  		     Every other change of state asks for what is already worn, which
  		     costs two string compares. ]]
+-		serviceTrove:connect(player:GetAttributeChangedSignal(Attributes.Player.State), function()
++		mine:connect(player:GetAttributeChangedSignal(Attributes.Player.State), function()
+ 			self:refresh(player)
+ 		end)
+ 	end
+@@ -1583,6 +1619,8 @@ function CarryVisualService:start()
+ 	end
+ 	serviceTrove:connect(Players.PlayerAdded, watch)
+ 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
++		serviceTrove:remove(wires[player])
++		wires[player] = nil
+ 		worn[player] = nil
+ 		holding[player] = nil
+ 		weaponTracks[player] = nil
 diff --git a/src/server/Survivors/InventoryService.lua b/src/server/Survivors/InventoryService.lua
 index 4df1a51..8f2214a 100644
 --- a/src/server/Survivors/InventoryService.lua
@@ -53941,7 +54034,7 @@ index 4df1a51..8f2214a 100644
  	end)
  
 diff --git a/src/server/Survivors/NativeToolService.lua b/src/server/Survivors/NativeToolService.lua
-index 5fbbca0..4ed7f9d 100644
+index 5fbbca0..9668921 100644
 --- a/src/server/Survivors/NativeToolService.lua
 +++ b/src/server/Survivors/NativeToolService.lua
 @@ -57,6 +57,8 @@ local Trove = require(Shared.Util.Trove)
@@ -53982,6 +54075,48 @@ index 5fbbca0..4ed7f9d 100644
  		end
  	end)
  	tool.Parent = backpack
+@@ -652,24 +667,28 @@ end
+ function NativeToolService:init() end
+ 
+ function NativeToolService:start()
++	-- What listens to each player, cut as they go: a server that runs all day would keep everybody who was ever on it.
++	local wires: { [Player]: any } = {}
+ 	local function watch(player: Player)
+-		serviceTrove:connect(player:GetAttributeChangedSignal(LA.ActiveSlot), function()
++		local mine = serviceTrove:add(Trove.new())
++		wires[player] = mine
++		mine:connect(player:GetAttributeChangedSignal(LA.ActiveSlot), function()
+ 			self:refresh(player)
+ 		end)
+ 		--[[ Both edges. Becoming the walrus takes the Tool away; the walrus dying
+ 		     or timing out has to give it back, and no slot changed in between so
+ 		     nothing else here would have noticed. ]]
+-		serviceTrove:connect(player:GetAttributeChangedSignal(LA_WALRUS), function()
++		mine:connect(player:GetAttributeChangedSignal(LA_WALRUS), function()
+ 			self:refresh(player)
+ 		end)
+ 		-- And both edges of a hang, which empties the hands (see refresh).
+-		serviceTrove:connect(player:GetAttributeChangedSignal(Attributes.Player.State), function()
++		mine:connect(player:GetAttributeChangedSignal(Attributes.Player.State), function()
+ 			self:refresh(player)
+ 		end)
+ 		--[[ A new body has a new Backpack and an empty one, so the Tool has to be
+ 		     put back. The slot attribute did not change, so nothing else here
+ 		     would have noticed. ]]
+-		serviceTrove:connect(player.CharacterAdded, function()
++		mine:connect(player.CharacterAdded, function()
+ 			held[player] = nil
+ 			task.defer(function()
+ 				if player.Parent then
+@@ -721,6 +740,8 @@ function NativeToolService:start()
+ 		end
+ 	end)
+ 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
++		serviceTrove:remove(wires[player])
++		wires[player] = nil
+ 		held[player] = nil
+ 		lastHit[player] = nil
+ 		lastShot[player] = nil
 diff --git a/src/server/Survivors/NewcomerKit.lua b/src/server/Survivors/NewcomerKit.lua
 new file mode 100644
 index 0000000..d07f832
@@ -60563,10 +60698,10 @@ index 09c9477..e973a06 100644
  		end
 diff --git a/tests/rig/README.md b/tests/rig/README.md
 new file mode 100644
-index 0000000..a91730f
+index 0000000..3367b8d
 --- /dev/null
 +++ b/tests/rig/README.md
-@@ -0,0 +1,671 @@
+@@ -0,0 +1,680 @@
 +# The test engine
 +
 +What stands in for Roblox when there is no Studio: the game runs in it unmodified, on a clock that is only counted. `core/` is what both sides share.
@@ -60828,6 +60963,13 @@ index 0000000..a91730f
 +| `saves_requests` | how often eight players and a round of Classic ask the stores, by store and kind of key (runs on an older tree as well) |
 +| `truth_pass` | somebody who has paid for a pass stands in no book, though Roblox goes on saying no until they come back |
 +| `papers_cheat` | "The cheat" of docs/PLAYTEST_ALPHA_80D.md as it is written there: a jump of 200 studs is noticed while a hand is on the mouse, not after ten still seconds without a word, and with Watch:act they are put back (`map=`) |
++| `weld_late` | Roblox answers a BAN or a LET BACK IN after the owner has done the next thing: what was done last stands |
++| `weld_pause` | a pause while somebody who was removed knocks, a friend who ends it and is removed, a round that ends inside it, and the next round |
++| `change_yesterday` | somebody with twelve rounds behind them, for the tape (`tape=<file> of=Ana`), on this build and on an older one: the same but for what was meant to change (`mode= map= players= waves= pause=`) |
++| `change_presses` | everything they press in an evening, by the dice, for the tape as well (`dice= players=1 many=`); and no line off the wheel is lost ten seconds after the last |
++| `cost_crowd` | no test but a measuring: what a second costs a server while eight fight sixty Commons (`parts=1` how much of it is Security/, `cheats=8`, `lines=1`), for one tree after the other |
++| `cost_evening` | whole rounds one after the other on one server, kept alive: the processor's time, rays, what goes over the wire (`wire=1` by name), and memory, instances and connections in the menu after each (`mode= rounds=`); connections may not grow |
++| `cost_twelve` | what a server keeps of people who have gone: `joins=` guests who fight and leave, and in the next round nothing holds their Players any more |
 +
 +`tests/rig/worlds/beta_worlds.py` does the same with profiles that seven old builds have written, and says at its top how it is called.
 +`saves_evenings.py` beside it makes up evenings round that day on servers of every build at once, with a store that fails, by seed
@@ -61077,6 +61219,8 @@ index 0000000..a91730f
 +| `company_live` | (alpha 80d, boot=0; `open=wheel`, `pause`, `list`) what somebody said goes with them; NOT SENT after three seconds; put out by the server and in the menu |
 +| `newcomer_evening` | (alpha 80d, boot=0) every word that comes onto the glass with its second, real client and real server; `skip= skips= map= ready= shop= mode= friend= invite= rounds= until=fight every=5`; fails when WALK or the howl's words come too late |
 +| `truth_locale` | (alpha 80d, boot=0) the day on REMOVED AND BANNED in a language that has no dates |
++| `weld_tool` | (alpha 80d) every way a Classic Tool leaves the hand and comes back: the first press fires, and a tap may |
++| `cost_phone` | (alpha 80d) a measuring: what a second of the menu, of a fight and of a Classic Tool costs a client, and the share of what 80d added |
 +| `street_ends` | what the plate on THE STREET says about the end of the season, from eight days to the last minute, and that it names the last day on the player's own calendar (put TZ=America/Chicago in front of the command) |
 +
 +What came with alpha 80a:
@@ -74471,10 +74615,10 @@ index 0000000..ce00196
 +end
 diff --git a/tests/rig/client/main.luau b/tests/rig/client/main.luau
 new file mode 100644
-index 0000000..499d437
+index 0000000..2e15ca9
 --- /dev/null
 +++ b/tests/rig/client/main.luau
-@@ -0,0 +1,573 @@
+@@ -0,0 +1,577 @@
 +--[[
 +	main — runs one scene on one device: boots the game's client, gives the scene its names, reports.
 +
@@ -74874,6 +75018,10 @@ index 0000000..499d437
 +	jsonencode = jsonencode,
 +	jsondecode = jsondecode,
 +	clock = clock,
++	-- For scenes that measure (scenes/cost_phone.luau).
++	stacks = profile,
++	collectgarbage = collectgarbage,
++	gcinfo = gcinfo,
 +	newInstance = function(class: string, name: string?, parent)
 +		return I.make(class, parent, name)
 +	end,
@@ -97947,6 +98095,455 @@ index 0000000..ead068a
 +		S.log("over the results a line of the round is heard %d times", count)
 +		S.expect(S.errors() == 0, "%d errors", S.errors())
 +		local _ = { ana, cat, dan, eve }
++	end,
++}
+diff --git a/tests/rig/scenarios/cost_crowd.luau b/tests/rig/scenarios/cost_crowd.luau
+new file mode 100644
+index 0000000..5708705
+--- /dev/null
++++ b/tests/rig/scenarios/cost_crowd.luau
+@@ -0,0 +1,143 @@
++--[[
++	cost_crowd — what a second costs a server while eight players fight sixty Commons (never fewer: whoever falls is
++	replaced): the processor's time, rays, boxes and remotes. `walk=1` keeps them on their feet all the time. The least of
++	`again=` stretches of `each=` seconds is what the tree costs; the others are the machine. Runs on an older tree as
++	well: the same seed, one after the other, more than once. No test, a measuring. `parts=1` looks at the stack instead and
++	says what share of the time is spent in Security/ and in whatever it calls, by function. `cheats=8` of them run three
++	times too fast in circles through whatever stands there, which is the dearest thing for the watch to look at.
++	`lines=1` gives all eight a bad line of another kind (alpha 80d and later).
++]]
++
++return {
++	seconds = 3000,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local G, W = S.G, S.G.W
++		local V = G.core.T.Vector3
++		local infected = S.service("InfectedService")
++		local function cpu(): number
++			local fields =
++				string.split(string.match(readfile("/proc/self/stat") :: string, "%) (.*)$") :: string, " ")
++			return (tonumber(fields[12]) + tonumber(fields[13])) / 100
++		end
++		local clients =
++			S.round({ map = S.opt("map", "Clinton"), mode = S.opt("mode", "Classic"), players = 8 })
++		S.ready(clients)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 90, "the first wave")
++		S.expect(checks.switch("God:on"))
++		S.wait(4)
++		local home = clients[1].root().Position
++		local count = { ray = 0, box = 0, down = 0 }
++		local ray, box = W.ray, W.overlapBox
++		W.ray = function(...)
++			count.ray += 1
++			return ray(...)
++		end
++		W.overlapBox = function(...)
++			count.box += 1
++			return box(...)
++		end
++		G.onSend = function()
++			count.down += 1
++		end
++		for i, client in clients do
++			client.fight()
++			if i <= S.opt("cheats", 0) then
++				G.core.S.task.spawn(function()
++					local turn = i
++					while not client.gone do
++						local root = client.root()
++						if root then
++							turn += 48 / 30 * 0.05
++							client.body():PivotTo(
++								G.core.T.CFrame.new(
++									home + V.new(math.cos(turn) * 30, 0, math.sin(turn) * (22 + i))
++								)
++							)
++						end
++						S.wait(0)
++					end
++				end)
++			elseif S.opt("walk", 1) == 1 then
++				G.core.S.task.spawn(function()
++					local turn = i
++					while not client.gone do
++						turn += 1
++						client.walkTo(
++							home + V.new(math.cos(turn * 2.4) * 26, 0, math.sin(turn * 2.4) * 26),
++							5,
++							3
++						)
++						S.wait(0.1)
++					end
++				end)
++			end
++		end
++		if S.opt("lines", 0) == 1 then
++			local L = S.use("watch_lib")
++			for i, client in clients do
++				L.line(client, {
++					every = ({ 0, 0.25, 0.5, 1 })[i % 4 + 1],
++					hang = { 0.3, 1 + i / 3 },
++					after = { 0.3, 2 },
++					glide = ({ 0, 0.4 })[i % 2 + 1],
++					on = i > 4,
++				})
++			end
++		end
++		-- (Nobody comes but whom this scenario sends for.)
++		local spawn, mine = infected.spawn, false
++		infected.spawn = function(...)
++			return if mine then spawn(...) else nil
++		end
++		local function fill()
++			mine = true
++			for i = 1, 60 - infected:getCount() do
++				infected:spawn("Common", home + V.new(math.cos(i) * 60, 0, math.sin(i) * 60))
++			end
++			mine = false
++		end
++		fill()
++		S.wait(5)
++		local each, rows = S.opt("each", 30), {}
++		if S.opt("parts", 0) == 1 then
++			profile(true)
++		end
++		for _ = 1, S.opt("again", 4) do
++			count.ray, count.box, count.down = 0, 0, 0
++			local from = cpu()
++			for _ = 1, each do
++				fill()
++				S.wait(1)
++			end
++			table.insert(rows, (cpu() - from) / each * 1000)
++			S.log(
++				"%.1f ms of the processor for a second; %.0f rays, %.1f boxes, %.1f remotes",
++				rows[#rows],
++				count.ray / each,
++				count.box / each,
++				count.down / each
++			)
++		end
++		if S.opt("parts", 0) == 1 then
++			local book, looks = profile()
++			local list = {}
++			for name, n in book do
++				if string.find(name, "Security/", 1, true) then
++					table.insert(list, { name, n[2] / looks * 100, n[1] / looks * 100 })
++				end
++			end
++			table.sort(list, function(a, b)
++				return a[2] > b[2]
++			end)
++			for i = 1, math.min(#list, 24) do
++				S.log("%5.2f%% with all it calls, %5.2f%% itself: %s", list[i][2], list[i][3], list[i][1])
++			end
++		end
++		table.sort(rows)
++		S.log("LEAST %.1f  MIDDLE %.1f", rows[1], rows[math.ceil(#rows / 2)])
++	end,
++}
+diff --git a/tests/rig/scenarios/cost_evening.luau b/tests/rig/scenarios/cost_evening.luau
+new file mode 100644
+index 0000000..9369de3
+--- /dev/null
++++ b/tests/rig/scenarios/cost_evening.luau
+@@ -0,0 +1,169 @@
++--[[
++	cost_evening — what an evening of eight costs a server: whole rounds by bots, one after the other on one server, kept
++	alive so that each goes to its end. For every round: the processor's time for a second of play, rays and boxes, what
++	goes over the wire to the clients and up from them (remotes by number and size, attributes that changed), the most
++	infected at once; and back in the menu, after the garbage: memory, instances, connections. Runs on an older tree as
++	well, which is what it is for: the same seed, one tree after the other. It fails only when a lobby keeps growing.
++
++	    mode=Classic map=Zombieville players=8 rounds=3 help=1 wire=1 (every remote, by name)
++]]
++
++return {
++	seconds = 20000,
++	run = function(S)
++		local bots, checks = S.use("bots"), S.use("checks")
++		local core, W, G = S.G.core, S.G.W, S.G
++		local GA = S.lib("Net/Attributes").Game
++		local V = core.V
++		local mode, map = S.opt("mode", "Classic"), S.opt("map", "Zombieville")
++
++		local function cpu(): number
++			local fields =
++				string.split(string.match(readfile("/proc/self/stat") :: string, "%) (.*)$") :: string, " ")
++			return (tonumber(fields[12]) + tonumber(fields[13])) / 100
++		end
++		local sum = { ray = 0, box = 0, down = 0, bytes = 0, up = 0, attr = 0 }
++		local names, attributes = {}, {}
++		local ray, box = W.ray, W.overlapBox
++		W.ray = function(...)
++			sum.ray += 1
++			return ray(...)
++		end
++		W.overlapBox = function(...)
++			sum.box += 1
++			return box(...)
++		end
++		local before = G.onSend
++		G.onSend = function(client, name, args)
++			sum.down += 1
++			local size = 0
++			for i = 1, args.n do
++				size += V.sizeOf(args[i])
++			end
++			sum.bytes += size
++			local row = names[name] or { 0, 0 }
++			names[name] = row
++			row[1] += 1
++			row[2] += size
++			if before then
++				before(client, name, args)
++			end
++		end
++		local heard = core.I.heardAttribute
++		core.I.heardAttribute = function(instance, name, value)
++			sum.attr += 1
++			attributes[name] = (attributes[name] or 0) + 1
++			if heard then
++				heard(instance, name, value)
++			end
++		end
++		local function wires(): number
++			local n = 0
++			local function of(thing)
++				for _, value in thing._p do
++					if type(value) == "table" and rawget(value, "_list") then
++						n += #value._list
++					end
++				end
++			end
++			for _, service in G.services do
++				if type(service) == "table" and rawget(service, "_p") then
++					of(service)
++				end
++			end
++			for _, thing in G.services.ReplicatedStorage:GetDescendants() do
++				of(thing)
++			end
++			for _, thing in G.services.Players:GetPlayers() do
++				of(thing)
++			end
++			return n
++		end
++
++		local kept, clients = {}, nil
++		for nr = 1, S.opt("rounds", 3) do
++			for key in sum do
++				sum[key] = 0
++			end
++			table.clear(names)
++			table.clear(attributes)
++			local began, from = S.now(), cpu()
++			local help
++			local out = bots.playRound({
++				mode = mode,
++				-- (Only for the first: after a round the vote has begun before a bot can say it. The same seed, the same maps.)
++				map = if nr == 1 then map else nil,
++				players = S.opt("players", 8),
++				skill = S.opt("skill", 0.5),
++				difficulty = S.opt("difficulty", nil),
++				clients = clients,
++				started = function(team)
++					help = if S.opt("help", 1) == 1
++						then checks.help(team.clients or clients or G.clients)
++						else nil
++				end,
++			})
++			local seconds, spent = S.now() - began, cpu() - from
++			if help then
++				help()
++			end
++			bots.stop(out.team)
++			clients = out.clients
++			S.log(
++				"round %d: %s, wave %d, %.1f min, most %d infected; for a second: %.2f ms, %.0f rays, %.1f boxes, %.1f remotes down (%.2f KB), %.1f attributes",
++				nr,
++				tostring(out.outcome),
++				out.wave,
++				seconds / 60,
++				out.most,
++				spent / seconds * 1000,
++				sum.ray / seconds,
++				sum.box / seconds,
++				sum.down / seconds,
++				sum.bytes / seconds / 1024,
++				sum.attr / seconds
++			)
++			if S.opt("wire", 0) == 1 then
++				local rows = {}
++				for name, row in names do
++					table.insert(rows, string.format("%s %d/%.0fKB", name, row[1], row[2] / 1024))
++				end
++				for name, n in attributes do
++					table.insert(rows, string.format("@%s %d", name, n))
++				end
++				table.sort(rows)
++				S.log("wire: %s", table.concat(rows, ", "))
++			end
++			S.till(function()
++				return S.attr(GA.RoundState) == "Lobby"
++			end, 90, "the lobby after round " .. nr)
++			-- (Nobody asks for the next one yet: a minute in the menu.)
++			from = cpu()
++			S.wait(60)
++			local idle = (cpu() - from) / 60 * 1000
++			for _ = 1, 3 do
++				collectgarbage()
++			end
++			local row = { kb = gcinfo(), things = #G.game:GetDescendants(), wires = wires() }
++			table.insert(kept, row)
++			S.log(
++				"  the menu after it: %.2f ms a second, %d KB, %d instances, %d connections",
++				idle,
++				row.kb,
++				row.things,
++				row.wires
++			)
++		end
++		local n = #kept
++		if n > 2 then
++			S.expect(kept[n].wires <= kept[2].wires, "connections: %d, then %d", kept[2].wires, kept[n].wires)
++			-- (Each map has a few hundred things of its own.)
++			S.expect(
++				kept[n].things <= kept[2].things + 1500,
++				"instances: %d, then %d",
++				kept[2].things,
++				kept[n].things
++			)
++		end
++	end,
++}
+diff --git a/tests/rig/scenarios/cost_twelve.luau b/tests/rig/scenarios/cost_twelve.luau
+new file mode 100644
+index 0000000..df171aa
+--- /dev/null
++++ b/tests/rig/scenarios/cost_twelve.luau
+@@ -0,0 +1,119 @@
++--[[
++	cost_twelve — what a server keeps of people who have gone, for one that runs all day: `joins=` of them come one after
++	the other into a round that is on, get a body, fight, say a line, are noticed for something, go to the menu or simply
++	leave, three of them here at any time. In the next round nothing may hold one of their Players or bodies any more.
++	Weighed every `each=` of them, after the garbage (joins=200 each=50 for a long day). Runs on an older tree as well.
++	off=Watch,Gates switches those two parts of alpha 80d off.
++]]
++
++return {
++	seconds = 40000,
++	config = { studio = false },
++	run = function(S)
++		local checks = S.use("checks")
++		local off = S.opt("off", "")
++		local function without(what: string): boolean
++			return string.find("," .. off .. ",", "," .. what .. ",", 1, true) ~= nil
++		end
++		for what, path in { Watch = "WatchRules", Gates = "GateRules" } do
++			if without(what) then
++				S.module("Security/" .. path).Enabled = false
++			end
++		end
++		local survivors = S.service("SurvivorService")
++		local new = readfile((S.config.tree :: string) .. "/src/server/Security/Watchbook.lua") ~= nil
++		local Watchbook = if new then S.module("Security/Watchbook") else nil
++		local clients = S.round({ map = "Clinton", mode = "Classic", players = 2 })
++		local help = checks.help(clients)
++		S.ready(clients)
++		S.wait(5)
++
++		local gone = setmetatable({}, { __mode = "k" }) :: any
++		local bodies = setmetatable({}, { __mode = "k" }) :: any
++		local function weigh(): (number, number, number)
++			for _ = 1, 40 do
++				collectgarbage()
++			end
++			local left, held = 0, 0
++			for _ in gone do
++				left += 1
++			end
++			for _ in bodies do
++				held += 1
++			end
++			return gcinfo(), left, held
++		end
++		local many, each = S.opt("joins", 16), S.opt("each", 16)
++		local here, rows = {}, {}
++		local seconds = S.opt("stay", 6)
++		for turn = 1, many do
++			local one = S.join("Guest" .. turn)
++			S.till(function()
++				return one.loaded
++			end, 30, "a guest")
++			pcall(survivors.spawnSurvivor, survivors, one.player)
++			S.wait(0.5)
++			if one.root() then
++				bodies[one.body()] = true
++				one.fight()
++			end
++			if new then
++				one.fire("MenuSeen")
++			end
++			one.fire("SendCallout", turn % 8 + 1)
++			one.fire("PingLocation", one.root() and one.root().Position or nil)
++			one.fire("SetReady", true)
++			if Watchbook then
++				Watchbook.played(one.player)
++				Watchbook.note(one.player, "Fast", 2)
++			end
++			table.insert(here, one)
++			S.wait(seconds)
++			if #here > S.opt("at_once", 3) then
++				local first = table.remove(here, 1)
++				if turn % 3 == 0 then
++					first.fire("LeaveMatch")
++					S.wait(1)
++				end
++				gone[first.player] = true
++				first.rest()
++				S.leave(first)
++			end
++			if turn % each == 0 then
++				S.wait(5)
++				local kb, players, held = weigh()
++				table.insert(rows, kb)
++				S.log(
++					"%d have come: %d KB, %s KB more for each of the last %d; %d Players that have gone and %d bodies are still held",
++					turn,
++					kb,
++					if rows[#rows - 1] then string.format("%.1f", (kb - rows[#rows - 1]) / each) else "-",
++					each,
++					players,
++					held
++				)
++			end
++		end
++		--[[ RoundBook keeps a page of everybody who was in the round until the next one begins, and what waits for a slow
++		     loader or a late answer lets go of them some minutes later. ]]
++		for _, one in here do
++			gone[one.player] = true
++			one.rest()
++			S.leave(one)
++		end
++		table.clear(here)
++		help()
++		local GA = S.lib("Net/Attributes").Game
++		S.service("RoundService"):endRound("TeamWipe")
++		S.till(function()
++			return S.attr(GA.RoundState) == "Lobby"
++		end, 90, "the lobby")
++		S.round({ map = "Clinton", mode = "Classic", clients = clients })
++		S.wait(S.opt("after", 240))
++		local kb, players, held = weigh()
++		S.log("in the next round: %d KB, %d Players and %d bodies are still held", kb, players, held)
++		-- (The last few still lie in what the round before keeps of its last seconds. It does not get more with more of them.)
++		S.expect(players <= 5, "%d of %d Players that have gone are still held", players, many)
++		S.expect(held <= 12, "%d of their bodies are still held", held)
 +	end,
 +}
 diff --git a/tests/rig/scenarios/engine.luau b/tests/rig/scenarios/engine.luau
@@ -132229,6 +132826,89 @@ index 0000000..c1e16bd
 +for _, each in live.errors() do
 +	fail("the server: %s", each)
 +end
+diff --git a/tests/rig/scenes/cost_phone.luau b/tests/rig/scenes/cost_phone.luau
+new file mode 100644
+index 0000000..9f36eee
+--- /dev/null
++++ b/tests/rig/scenes/cost_phone.luau
+@@ -0,0 +1,77 @@
++--[[
++	cost_phone — what a second costs somebody's machine: in the menu with the strip about Beta up, in a round with the
++	trigger down, and with a Tool of BRICKBATTLER'S PACK in the hand. The processor's time of the engine, how many
++	instances there are, what is sent, and the share of it that is spent in what alpha 80d has added. Runs on an older tree
++	as well, to compare: one after the other, more than once. `for=` seconds of each. A measuring, no test.
++]]
++local X = CFG.extra
++local long = tonumber(X["for"]) or 20
++local function cpu(): number
++	local fields =
++		string.split(string.match(readfile("/proc/self/stat") :: string, "%) (.*)$") :: string, " ")
++	return (tonumber(fields[12]) + tonumber(fields[13])) / 100
++end
++local sent = 0
++P.onSend = function()
++	sent += 1
++end
++-- What is new in 80d and runs by itself, by the name the stack has for it.
++local NEW = { "UI/LastCall", "guardNativeTool", "UI/Bouncer", "isHandsNext" }
++local function measure(what: string, during: (() -> ())?)
++	collectgarbage()
++	collectgarbage()
++	sent = 0
++	local from = cpu()
++	stacks(true)
++	for _ = 1, long do
++		if during then
++			during()
++		end
++		run(1)
++	end
++	local book, looks = stacks()
++	local spent = cpu() - from
++	local shares = {}
++	for _, new in NEW do
++		local most = 0
++		for name, n in book do
++			if string.find(name, new, 1, true) then
++				most = math.max(most, n[2])
++			end
++		end
++		table.insert(shares, string.format("%s %.2f%%", new, most / looks * 100))
++	end
++	collectgarbage()
++	collectgarbage()
++	print(
++		string.format(
++			"COST %-22s %6.1f ms a second, %d on the screens, %d in all, %d KB, %d sent; %s",
++			what,
++			spent / long * 1000,
++			#playerGui:GetDescendants(),
++			#game:GetDescendants(),
++			gcinfo(),
++			sent,
++			table.concat(shares, ", ")
++		)
++	)
++end
++
++menu({ rounds = 40, extra = { badges = { AlphaSurvivor = true } } })
++run(2)
++measure("menu")
++round({ secondary = "ClassicSlingshot", slot = "Primary", mates = 3 })
++Registry = require(moduleAt("shared/Util/Registry"))
++local Input = Registry.find("InputController")
++run(3)
++Input:raise(Input.Action.Fire, true)
++measure("round, trigger down")
++Input:raise(Input.Action.Fire, false)
++local LA = require(moduleAt("shared/Net/Attributes")).Loadout
++local Weapons = require(moduleAt("shared/Config/WeaponConfig"))
++me:SetAttribute(LA.ActiveSlot, "Secondary")
++local tool = newInstance("Tool", Weapons.get("ClassicSlingshot").modelName, nil)
++newInstance("Part", "Handle", tool)
++tool.Parent = me.Character
++run(1)
++measure("round, a Classic Tool")
 diff --git a/tests/rig/scenes/engine.luau b/tests/rig/scenes/engine.luau
 new file mode 100644
 index 0000000..73531dd
@@ -136444,10 +137124,10 @@ index 983634c..9a37267 100644
  end
 diff --git a/tests/rig/scenes/honest_count.luau b/tests/rig/scenes/honest_count.luau
 new file mode 100644
-index 0000000..2fedfaa
+index 0000000..b14d850
 --- /dev/null
 +++ b/tests/rig/scenes/honest_count.luau
-@@ -0,0 +1,221 @@
+@@ -0,0 +1,224 @@
 +--[[
 +	honest_count — what the real client sends in a fight by somebody who does everything as fast as hands can, counted on
 +	the real server's side: every remote, and the most of all together in any ten seconds, against GateRules.Flood; and
@@ -136458,6 +137138,9 @@ index 0000000..2fedfaa
 +		python3 -I tests/rig/screens.py . honest_count pc1080 boot=0
 +]]
 +
++if DEVICE.touch then
++	return -- it is about keys and the mouse wheel
++end
 +local X = CFG.extra
 +local live = loadchunk(readfile(CFG.rig .. "/wire/live.luau"), "=tests/rig/wire/live.luau")()(
 +	E,
@@ -142956,16 +143639,19 @@ index 0000000..a74ca15
 +end
 diff --git a/tests/rig/scenes/screens_ring.luau b/tests/rig/scenes/screens_ring.luau
 new file mode 100644
-index 0000000..deed4e3
+index 0000000..7817e8b
 --- /dev/null
 +++ b/tests/rig/scenes/screens_ring.luau
-@@ -0,0 +1,195 @@
+@@ -0,0 +1,198 @@
 +--[[
 +	screens_ring — the owner's buttons and page with a controller alone (pcpad, boot=0): everything there is to press can be
 +	walked to, and the ring is never on nothing nor on something that cannot be seen: after a question, an answer, a
 +	page that comes anew, a row that goes, CLOSE and B.
 +]]
 +
++if not DEVICE.pad then
++	return
++end
 +local Config = require(moduleAt("shared/Config/GameConfig"))
 +me._p.UserId = Config.Owners[1]
 +me._p.Name, me.DisplayName = "spacecase201", "spacecase201"
@@ -147947,15 +148633,18 @@ index 0000000..e948fdc
 +end
 diff --git a/tests/rig/scenes/words_live.luau b/tests/rig/scenes/words_live.luau
 new file mode 100644
-index 0000000..13c590b
+index 0000000..d158bb6
 --- /dev/null
 +++ b/tests/rig/scenes/words_live.luau
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,145 @@
 +--[[
 +	words_live — the message wheel with the real server behind it: the wheel is held open and let go as soon as it is
 +	ready, over and over, and every line that goes out is said; the two never disagree about the ten seconds, whatever the
 +	line is like. ping=0.4 for a slow one. For a computer (pc1080). boot=0.
 +]]
++if DEVICE.touch then
++	return -- it is held with a key and led with the mouse
++end
 +
 +local X = CFG.extra
 +local live = loadchunk(readfile(CFG.rig .. "/wire/live.luau"), "=tests/rig/wire/live.luau")()(

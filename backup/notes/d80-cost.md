@@ -51,6 +51,12 @@ Client (`cost_phone`, iphone14, three pairs):
    not, the whole Player with it. In the engine 37 KB for each visitor, 8 KB after the mend. Shown by `cost_twelve` (16 of 16 still held before, 3 after, and 3 with 80 visitors as well).
    Mended: a trove for each player, cut as they go.
 
+## Run after the last change
+
+Both ways of signals, 0 fails: `cost_twelve`, `boards_server`, `boards_horde`, `boards_off`, `inventory_pack`, `leaving`, `rejoin`, `leave_pay`, `joined_evening`, `classic_short`, `company_acts`, `gates_guns`, `newguns_round`,
+`att_rounds_piles`, `boot`, `modes`. With immediate: `cost_evening rounds=3 seed=3` (441 connections after each round). Scenes `last_hands_friend` on pc1080 and iphone14, `cost_phone` on ipad9 and pc1080, `engine` on pc1080. All check
+scripts but `pad_glyph_previz` (failed before). selene 0 errors, 7 warnings. `all` was not run.
+
 ## Read, and right
 
 - `Security/MoveWatch`: each body 6.7 times a second, a ray, and a box where the ray finds nothing. A second ray for walls in a look that brings something new. The search for a way round a wall has its 360 rays as an
@@ -67,6 +73,8 @@ Client (`cost_phone`, iphone14, three pairs):
 - **`shoved` in MoveWatch is the dearest thing in it.** It asks for every part within 12 studs of two places, at every look in which somebody was quicker than their legs, and not only when something is about to be held
   against them, as its comment says. With all eight on bad lines the watch is 4.6 in 100 of the server instead of 2 (3.5 of that is `shoved`); with eight who run three times too fast through a crowd 10 in 100. One
   cheat is about 1. Cheaper would be to leave the folder `Infected` out of the box (its bodies are the server's). Not done: it decides whom the watch believes, and that is not to be touched on the morning it goes out. For the BACKLOG.
+- **Memory after each of eight rounds with two new guests each** (`att_rounds_piles`, garbage thrown out each time): 80c 31.8 to 41.9 MB, 80d 32.4 to 41.6, mended 32.1 to 41.5. About 1 MB a round in all
+  three, with no table, connection or instance that the scenario counts growing. So it is not new. How much of it is the engine's own (it writes down every call to a store and every message) and how much the game's I have not found out.
 - RoundBook keeps a page, and with it the Player, of everybody who was in a round until the next one begins. By design, and it does not add up.
 
 ## For tests/rig/README.md

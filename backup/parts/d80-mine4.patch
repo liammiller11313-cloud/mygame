@@ -1,0 +1,109 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/docs/ARCHITECTURE.md /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/docs/ARCHITECTURE.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/docs/ARCHITECTURE.md	2026-12-29 11:24:45.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/docs/ARCHITECTURE.md	2026-12-29 11:25:25.448499601 +0000
+@@ -32,7 +32,10 @@
+    attribute.
+ 
+ 5. **Cleanup.** Anything with a lifetime owns a `Trove` and destroys it. No bare
+-   `:Connect` on a per-entity signal.
++   `:Connect` on a per-entity signal. What a service connects to one player goes
++   into a trove of that player's, cut in `PlayerRemoving`, and never into the
++   service's own: a server that runs all day would keep everybody who was ever on
++   it.
+ 
+ 6. **The server is authoritative.** Clients predict visuals for responsiveness
+    and send intent. The server decides all damage, all deaths, all spawns, and
+@@ -2716,7 +2719,8 @@
+ them. It needs `Players.BanningEnabled` (on unless somebody switched it off in Studio; no script can read or set it), and does
+ not work in Studio. No script can list bans (Creator Hub can: Moderation, Bans), so they are written down in the DataStore `FL_Bans_v1`, key `bans`: `{ v, list = { { i = UserId,
+ a = when, e = until, or -1 } } }`, at most 200, those that are over thrown out at each write. A ban that was lifted on another
+-server is lifted here when they come in (`byRoblox`). For the owner: docs/FAIR_PLAY.md. What stands beside a name is
++server is lifted here when they come in (`byRoblox`). An act waits twenty seconds for the one before it, and what Roblox answers
++later than that changes nothing any more: what was done last stands (`latest`). For the owner: docs/FAIR_PLAY.md. What stands beside a name is
+ the Watchbook's, sent to owners who are looking and to nobody else. Remotes: `BouncerAct` up, `BouncerNews` down.
+ `BouncerConfig.Enabled`.
+ 
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/docs/BACKLOG.md /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/docs/BACKLOG.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/docs/BACKLOG.md	2026-12-29 11:24:45.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/docs/BACKLOG.md	2026-12-29 11:25:04.952244749 +0000
+@@ -176,7 +176,14 @@
+ Whoever plays alone can pause, and alone means that nobody else is on that server, not even in the menu. It could mean "nobody else in
+ the round"; then somebody who presses PLAY would have to end the pause. As in 80c. The owner decides.
+ 
+-### 13. Small things about data and names
++### 13. The dearest thing in the watch
++
++`MoveWatch`'s `shoved` asks for every part within twelve studs of two places, at every look in which somebody was quicker than their
++legs. The whole watch costs a server about 2 in 100 of what it does with eight players and sixty zombies, and 4 to 5 when all eight
++are on bad lines. Without the folder `Infected` in that box (its bodies are the server's), or asked only when something is about to be
++written down, it would be less. It decides whom the watch believes, so not without its tests.
++
++### 14. Small things about data and names
+ 
+ `FL_Bans_v1` holds UserIds. If Roblox ever asks for somebody's data to be deleted their entry has to go out of it: LET BACK IN
+ does that, and lifts the ban. REMOVE holds for one server; with only one running, Roblox sends them back to that one, and they stay
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/tests/rig/README.md /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/tests/rig/README.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/tests/rig/README.md	2026-12-29 11:24:45.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/tests/rig/README.md	2026-12-29 11:25:04.952928686 +0000
+@@ -259,6 +259,13 @@
+ | `saves_requests` | how often eight players and a round of Classic ask the stores, by store and kind of key (runs on an older tree as well) |
+ | `truth_pass` | somebody who has paid for a pass stands in no book, though Roblox goes on saying no until they come back |
+ | `papers_cheat` | "The cheat" of docs/PLAYTEST_ALPHA_80D.md as it is written there: a jump of 200 studs is noticed while a hand is on the mouse, not after ten still seconds without a word, and with Watch:act they are put back (`map=`) |
++| `weld_late` | Roblox answers a BAN or a LET BACK IN after the owner has done the next thing: what was done last stands |
++| `weld_pause` | a pause while somebody who was removed knocks, a friend who ends it and is removed, a round that ends inside it, and the next round |
++| `change_yesterday` | somebody with twelve rounds behind them, for the tape (`tape=<file> of=Ana`), on this build and on an older one: the same but for what was meant to change (`mode= map= players= waves= pause=`) |
++| `change_presses` | everything they press in an evening, by the dice, for the tape as well (`dice= players=1 many=`); and no line off the wheel is lost ten seconds after the last |
++| `cost_crowd` | no test but a measuring: what a second costs a server while eight fight sixty Commons (`parts=1` how much of it is Security/, `cheats=8`, `lines=1`), for one tree after the other |
++| `cost_evening` | whole rounds one after the other on one server, kept alive: the processor's time, rays, what goes over the wire (`wire=1` by name), and memory, instances and connections in the menu after each (`mode= rounds=`); connections may not grow |
++| `cost_twelve` | what a server keeps of people who have gone: `joins=` guests who fight and leave, and in the next round nothing holds their Players any more |
+ 
+ `tests/rig/worlds/beta_worlds.py` does the same with profiles that seven old builds have written, and says at its top how it is called.
+ `saves_evenings.py` beside it makes up evenings round that day on servers of every build at once, with a store that fails, by seed
+@@ -508,6 +515,8 @@
+ | `company_live` | (alpha 80d, boot=0; `open=wheel`, `pause`, `list`) what somebody said goes with them; NOT SENT after three seconds; put out by the server and in the menu |
+ | `newcomer_evening` | (alpha 80d, boot=0) every word that comes onto the glass with its second, real client and real server; `skip= skips= map= ready= shop= mode= friend= invite= rounds= until=fight every=5`; fails when WALK or the howl's words come too late |
+ | `truth_locale` | (alpha 80d, boot=0) the day on REMOVED AND BANNED in a language that has no dates |
++| `weld_tool` | (alpha 80d) every way a Classic Tool leaves the hand and comes back: the first press fires, and a tap may |
++| `cost_phone` | (alpha 80d) a measuring: what a second of the menu, of a fight and of a Classic Tool costs a client, and the share of what 80d added |
+ | `street_ends` | what the plate on THE STREET says about the end of the season, from eight days to the last minute, and that it names the last day on the player's own calendar (put TZ=America/Chicago in front of the command) |
+ 
+ What came with alpha 80a:
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/tests/rig/scenes/honest_count.luau /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/tests/rig/scenes/honest_count.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/tests/rig/scenes/honest_count.luau	2026-12-29 11:24:45.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/tests/rig/scenes/honest_count.luau	2026-12-29 11:25:04.953040326 +0000
+@@ -8,6 +8,9 @@
+ 		python3 -I tests/rig/screens.py . honest_count pc1080 boot=0
+ ]]
+ 
++if DEVICE.touch then
++	return -- it is about keys and the mouse wheel
++end
+ local X = CFG.extra
+ local live = loadchunk(readfile(CFG.rig .. "/wire/live.luau"), "=tests/rig/wire/live.luau")()(
+ 	E,
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/tests/rig/scenes/screens_ring.luau /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/tests/rig/scenes/screens_ring.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/tests/rig/scenes/screens_ring.luau	2026-12-29 11:24:45.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/tests/rig/scenes/screens_ring.luau	2026-12-29 11:25:13.624007125 +0000
+@@ -4,6 +4,9 @@
+ 	page that comes anew, a row that goes, CLOSE and B.
+ ]]
+ 
++if not DEVICE.pad then
++	return
++end
+ local Config = require(moduleAt("shared/Config/GameConfig"))
+ me._p.UserId = Config.Owners[1]
+ me._p.Name, me.DisplayName = "spacecase201", "spacecase201"
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/tests/rig/scenes/words_live.luau /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/tests/rig/scenes/words_live.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/tests/rig/scenes/words_live.luau	2026-12-29 11:24:45.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/tests/rig/scenes/words_live.luau	2026-12-29 11:25:25.471794679 +0000
+@@ -3,6 +3,9 @@
+ 	ready, over and over, and every line that goes out is said; the two never disagree about the ten seconds, whatever the
+ 	line is like. ping=0.4 for a slow one. For a computer (pc1080). boot=0.
+ ]]
++if DEVICE.touch then
++	return -- it is held with a key and led with the mouse
++end
+ 
+ local X = CFG.extra
+ local live = loadchunk(readfile(CFG.rig .. "/wire/live.luau"), "=tests/rig/wire/live.luau")()(

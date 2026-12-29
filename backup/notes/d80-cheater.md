@@ -89,3 +89,11 @@ All of the watch still only counts (`Act = false`).
 2. Slingshot of the pack: shoot the floor over and over for half a minute, high and low. `Watch`: nothing noted.
 3. Hop (space held) for a minute with Incoming Replication Lag 0.5. `Watch`: nothing noted.
 4. The owner: a friend who has a line under their name leaves and comes back. The line is still there.
+
+## Last results
+
+`all signals=immediate` on this tree, on the final code: 170 of 172 fine. The two:
+- `gates_flood`: it looks into the book after Eve has been sent to another server, and her page goes with her since the parts were joined. The game notices her every ten seconds. The same on the first tree; `honest` and `company` have mended the test.
+- `watch_lines` (the round): one `Hits` against a bot whose line hangs. The same fault as above; `honest` has mended it in `Habits`, and with that it is clean.
+
+`cheater_watch` both signals, `part=lines` on the final code with seeds 6, 18, 32, 42, 47, 48, 51 to 56: one `Air` (seed 53). The check scripts ran once before the last changes in MoveWatch: all but `pad_glyph_previz`, as before; afterward selene (0 errors, 7 old warnings), audit and remotes once more.
