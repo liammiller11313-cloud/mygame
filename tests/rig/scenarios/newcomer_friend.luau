@@ -55,10 +55,11 @@ return {
 			end,
 		}
 		local PLAN = {
+			-- (Ten seconds, and twenty from the moment they come.)
 			{ "vote", 0.5 },
-			{ "vote", 10 },
-			{ "vote", 18.5 },
-			{ "vote", 19.7 },
+			{ "vote", 5 },
+			{ "vote", 8.5 },
+			{ "vote", 9.7 },
 			{ "film", 0 },
 			{ "film", 0.4 },
 			{ "film", 3 },

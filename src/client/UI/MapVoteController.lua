@@ -75,7 +75,8 @@
 	The Registry name and isOpen, dismiss and getDecided; the menu told through
 	setVoteOpen on every show and hide; the vote's own FreeCursor claim; the
 	pad captured on show and released on hide; the 0.4 s trailing send; a
-	deadline that only ever moves earlier; the close 0.35 s after the map
+	deadline that only ever moves earlier, but for somebody who comes into the
+	short vote of a first round (onVoteUpdated); the close 0.35 s after the map
 	reports Ready or at RESULT_HOLD; HIDE lasting until the next vote; MAIN
 	MENU hiding and then opening the menu; and processed input, and input
 	after the result, ignored. One RenderStepped drives all of it.
@@ -1258,9 +1259,8 @@ local function onVoteUpdated(payload: any)
 	state.tally = payload.tally
 	state.voters = tonumber(payload.voters) or 0
 	--[[ The deadline can MOVE: the server collapses the clock the moment the
-	     result can no longer change. Only ever accepted EARLIER than what we
-	     hold — a later one would be the vote appearing to extend itself. A
-	     real shortening says DECIDED and burns the fuse down to it. ]]
+	     result can no longer change. A real shortening says DECIDED and burns the
+	     fuse down to it. ]]
 	local moved = tonumber(payload.endsAt)
 	if moved and (state.endsAt <= 0 or moved < state.endsAt) then
 		local earlier = state.endsAt - moved
@@ -1272,6 +1272,13 @@ local function onVoteUpdated(payload: any)
 			state.shortenT = 0
 			refreshDecided()
 		end
+	elseif moved and not state.settled and moved - state.endsAt >= BOARD.SettledBy then
+		--[[ And LATER in one case: somebody new was alone and had the short vote, and a friend has come
+		     (GameModeConfig.FirstRound). The fuse grows back to what a team's would have left by now. ]]
+		state.duration += moved - state.endsAt
+		state.endsAt = moved
+		state.shortenFrom = state.fuseFraction
+		state.shortenT = 0
 	end
 	refreshTallies()
 	refreshWords()

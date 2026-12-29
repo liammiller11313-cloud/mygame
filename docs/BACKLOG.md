@@ -165,11 +165,11 @@ body. Not built.
 little enough. They could come out of a ModuleScript in the place's ServerStorage that is not in the repository, or the
 repository could be made private. The owner decides.
 
-### 11. A first round alone still votes for the map
+### 11. Small things about a first round
 
-Twenty seconds of it for somebody who presses nothing, about four maps they have never seen. It could have a shorter clock, like
-the three others in `GameModeConfig.FirstRound`, or no vote at all. Left as it is: it is a choice. And the funnel cannot say
-"lost without a kill": Roblox fills in the step. SHOP at TONIGHT'S JOB is a page on which somebody new can buy nothing yet.
+The funnel cannot say "lost without a kill": Roblox fills in the step. SHOP at TONIGHT'S JOB is a page on which somebody new can
+buy nothing yet. The vote for the map is ten seconds for them since the second build of alpha 80d (`GameModeConfig.FirstRound.Vote`,
+decided by the owner). A first round could still go without a vote at all.
 
 ### 12. No pause while a stranger stands in the menu
 

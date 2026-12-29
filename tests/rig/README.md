@@ -256,6 +256,8 @@ Its other parts:
 | `company_round` | a whole round by eight bots with the watch allowed to act, a REMOVE, a BAN and a LEAVE MATCH in it (`mode=`, `map=`, `help=1`) |
 | `newcomer_friend` | a friend who joins somebody's first round at another second each time (19 of them, Campaign and Classic): the gate, the prep, the steps (`case=`, `friend=0`) |
 | `newcomer_ways` | what strangers do instead: leave in the film, close the app, press three times, leave in wave 1 and come back (`case=`) |
+| `first_vote` | for how long the vote for the map is open and the lobby counts: ten seconds for somebody new and alone, twenty for everybody else, and twenty again as soon as somebody comes, on every screen in one frame; a party's server, a party that is not sent, another mode, the menu and back, a round that does not begin, the round after it; no vote is cut off before its clock says so (`case=` `mode=`) |
+| `vote_dice` | lobbies in which people come, go, pick, vote and look for a match by dice while the map is voted for: every clock keeps its word (`dice=` `many=` `show=1`; more than twenty lobbies want `cpu=500`) |
 | `saves_requests` | how often eight players and a round of Classic ask the stores, by store and kind of key (runs on an older tree as well) |
 | `truth_pass` | somebody who has paid for a pass stands in no book, though Roblox goes on saying no until they come back |
 | `papers_cheat` | "The cheat" of docs/PLAYTEST_ALPHA_80D.md as it is written there: a jump of 200 studs is noticed while a hand is on the mouse, not after ten still seconds without a word, and with Watch:act they are put back (`map=`) |
@@ -514,6 +516,7 @@ What came with alpha 80b:
 | `screens_often` | (alpha 80d) the fifth invitation: why it was not sent can be read |
 | `company_live` | (alpha 80d, boot=0; `open=wheel`, `pause`, `list`) what somebody said goes with them; NOT SENT after three seconds; put out by the server and in the menu |
 | `newcomer_evening` | (alpha 80d, boot=0) every word that comes onto the glass with its second, real client and real server; `skip= skips= map= ready= shop= mode= friend= invite= rounds= until=fight every=5`; fails when WALK or the howl's words come too late |
+| `first_vote` | (alpha 80d) the clock and the fuse of the short vote on the glass, and how they grow when a friend comes |
 | `truth_locale` | (alpha 80d, boot=0) the day on REMOVED AND BANNED in a language that has no dates |
 | `weld_tool` | (alpha 80d) every way a Classic Tool leaves the hand and comes back: the first press fires, and a tap may |
 | `cost_phone` | (alpha 80d) a measuring: what a second of the menu, of a fight and of a Classic Tool costs a client, and the share of what 80d added |

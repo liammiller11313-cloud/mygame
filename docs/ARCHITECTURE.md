@@ -2731,7 +2731,11 @@ and sends one custom event `RoundEnd` for everybody at the end of each round (`S
 round's end from `RoundBook.written(player, row, left, again)`, and that the loading screen is gone from the remote `MenuSeen`.
 `Round/FirstRound.lua`, a plain module, says who has never finished a round, and whether the round that is on is one player's
 first and nobody else's. RoundService takes the short gate, prep and first quiet of `GameModeConfig.FirstRound` by it, and
-`Round/Campaign/Intro` the film (`IntroConfig.FirstRound`). For the owner: docs/FIRST_STEPS.md.
+`Round/Campaign/Intro` the film (`IntroConfig.FirstRound`). Before there is a round `MatchmakingService:isFirstAlone()` asks it: the
+countdown and the vote for the map are `FirstRound.Vote` seconds then, and whoever comes while they run brings the twenty back, counted
+from when it was opened (`lengthen` in both). The vote goes by the lobby's own count (`MatchmakingService:isShort()`), and the lobby is
+never short under a vote that is open for longer (`MapVoteService:isWhole()`), or one would cut the other off. It is the one case in
+which a vote's end moves later. For the owner: docs/FIRST_STEPS.md.
 
 ### The gunsmith
 

@@ -67,7 +67,9 @@ return {
 			local from = S.now()
 			pick(a)
 			local clock = said()
-			S.expect(math.abs(clock - (20 - (S.now() - from))) < 1.5, "the clock says %.1f s", clock)
+			-- Ten for whoever is new and alone, since alpha 80d (GameModeConfig.FirstRound).
+			local whole = (S.lib("Config/GameModeConfig").FirstRound or {}).Vote or 20
+			S.expect(math.abs(clock - (whole - (S.now() - from))) < 1.5, "the clock says %.1f s", clock)
 			a.fire("CastMapVote", "Crossroads")
 			S.wait(3.5)
 			S.expect(not S.service("MapVoteService"):isActive(), "one press settles the map")

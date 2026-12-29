@@ -3,9 +3,10 @@
 	FirstRound: who has never finished a round yet, and whether the round that is on is one player's first and
 	nobody else's.
 
-	Two things ask. The film before a Campaign round, which a first round can go without (Round/Campaign/Intro,
-	IntroConfig.FirstRound); and the round's own clock, which waits for somebody new and alone no longer than they
-	need (GameModeConfig.FirstRound, RoundService).
+	Three things ask. The film before a Campaign round, which a first round can go without (Round/Campaign/Intro,
+	IntroConfig.FirstRound); the round's own clock, which waits for somebody new and alone no longer than they
+	need (GameModeConfig.FirstRound, RoundService); and the lobby before it, for the same reason (MatchmakingService,
+	isFirstAlone, which the vote for the map goes by as well).
 
 	By the finished rounds in their profile, and only where that is known for certain: a profile that is late, or
 	that could not be read, is anybody's, and an old player is never treated as a new one by mistake. UI/PlayNow goes

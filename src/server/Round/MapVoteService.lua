@@ -4,6 +4,7 @@
 
 	Runs while the scoreboard is already on screen, so it costs no extra dead
 	time. Twenty seconds, one vote each, changeable until the clock runs out.
+	(Ten for somebody in their very first round who is alone: GameModeConfig.FirstRound.)
 
 	Two rules that matter more than they look:
 
@@ -44,6 +45,9 @@ local serviceTrove = Trove.new()
 
 local active = false
 local endsAt = 0
+-- Since when it is open, and whether it is the short one of somebody new who is alone (GameModeConfig.FirstRound.Vote).
+local openedAt = 0
+local short = false
 local tieRandom = Random.new()
 --[[ The cards of the vote that is open, kept so a player who joins during it
      is shown the same vote everybody else is looking at. ]]
@@ -188,6 +192,28 @@ local function shortenIfSettled()
 		return
 	end
 	endsAt = soon
+	short = false -- it ends because it is decided now, whoever comes
+end
+
+-- Whether the lobby's own countdown is the short one. Only in the lobby: the vote after a round is everybody's.
+local function isLobbyShort(): boolean
+	local state = roundState()
+	local matchmaking = Registry.find("MatchmakingService")
+	return (state == "Lobby" or state == "")
+		and matchmaking ~= nil
+		and matchmaking.started == true
+		and matchmaking:isShort()
+end
+
+--[[ Somebody has come while one who was new and alone was being asked: it is a team's vote from here on, as long as one
+     would be that was opened then. True when that has moved its end. ]]
+local function lengthen(): boolean
+	if not active or not short or isLobbyShort() then
+		return false
+	end
+	short = false
+	endsAt = math.max(endsAt, openedAt + VOTE.DurationSeconds)
+	return true
 end
 
 --[[ Resolves the vote. See the header for why a tie deliberately moves away from
@@ -261,6 +287,11 @@ function MapVoteService:getEndsAt(): number
 	return endsAt
 end
 
+-- Whether one is open that has a team's time and has not been settled: the lobby counts no less than that then.
+function MapVoteService:isWhole(): boolean
+	return active and endsAt - openedAt > VOTE.DurationSeconds - 0.1
+end
+
 -- The mode of the round that comes next, and whether that is settled (upcomingMode). DifficultyVoteService asks as well.
 function MapVoteService:getUpcomingMode(): (string, boolean)
 	return upcomingMode()
@@ -294,7 +325,9 @@ function MapVoteService:beginVote(mode: string?): string
 	end
 
 	active = true
-	endsAt = serverNow() + VOTE.DurationSeconds
+	openedAt = serverNow()
+	short = isLobbyShort()
+	endsAt = openedAt + (if short then GameModeConfig.FirstRound.Vote else VOTE.DurationSeconds)
 
 	local cards = {}
 	for _, id in options do
@@ -509,6 +542,9 @@ function MapVoteService:_step()
 			return
 		end
 	end
+	if lengthen() then
+		broadcastTally()
+	end
 	if serverNow() >= endsAt then
 		self:_finish(resolve())
 	end
@@ -541,7 +577,12 @@ function MapVoteService:init()
 		if not active then
 			return
 		end
+		local longer = lengthen()
 		Remotes.Event.MapVoteStarted:FireClient(player, { options = currentCards, endsAt = endsAt })
+		if longer then
+			broadcastTally()
+			return
+		end
 		Remotes.Event.MapVoteUpdated:FireClient(
 			player,
 			{ tally = tally(), voters = countVoters(), endsAt = endsAt }
