@@ -202,6 +202,81 @@ What came with alpha 80b:
 | `special_pass` | the passes: bought in the menu and in a round, owned with no file in the place, the file in the place and the pass off sale, Roblox not answering, the owner of the game, and a loadout that was saved with one |
 | `special_fair` | no test but a measuring: every gun that costs Dollars, and the two, against a Common, five of them, each special, a Tank and a horde without an end. The table in docs/WEAPON_BALANCE.md is from it, one gun a run (`guns= times=12 seed=1` to `4`, `player=good`). With `check=1` for the two alone it fails when one of them has left the place that table gives it |
 
+What came with alpha 80d, the message wheel by Roblox's rules:
+
+| Scenario | Looks at |
+|---|---|
+| `words_rules` | the wheel's lines and what a ping is said with: no end marks, no more than twelve, short |
+| `words_wheel` | ten seconds between two lines from one player whatever their game sends, pings as quick as ever, Roblox's filter asked once for each line and player, and what comes of one that takes words out, does not answer, or answers when they have left |
+| `words_off` | CalloutConfig.ByTheRules = false: the wheel of alpha 80c |
+
+Its other parts:
+
+| Scenario | Looks at |
+|---|---|
+| `watch_honest` | nobody honest is noticed (Security/MoveWatch): every thing in this game that moves a body, one after the other; `part=evening mode= map=` for whole rounds by bots |
+| `watch_lines` | bad lines and a late server: hangs of one to five seconds, bodies that arrive in jerks, glide or are thought on, long frames, five frames a second; then a round in which everybody has another one (`only=walks`, `only=round`, `mode=`, `map=`; `only=fuzz sets=12` for lines the dice make up) |
+| `watch_cheats` | two and three times the speed, flying, hovering, over a crowd, across the map, through walls and into the loot room: each noticed within seconds, by its own name (`map=`) |
+| `watch_acts` | with Act on: put back to where they stood, beside whoever stands there now, out of the round after the fifth time, new in the next one; `only=lines` a round of bad lines in which nobody is moved |
+| `watch_off` | with Enabled off nothing happens; and what the owner reads of a day, out of the store, with no name in it |
+| `watch_lib` | (no test itself) what they have in common |
+| `gates_flood` | `per=2000` messages a second to every remote with a listener, in the menu and in a round: what one costs, what comes back, what the others get, and who is noticed for it. `table=1` for all of them |
+| `gates_guns` | more shots, hits and rounds than there are: too fast, two guns by turns, blades, from behind a wall, round a corner, from the floor, a pin and the grave, an empty Tool; and an honest hand whose line hangs (`only=` `hang=`) |
+| `gates_honest` | whole rounds in every mode with lines that hang: nobody stands in the book (`mode=` `map=` `hang=` `every=` `skill=`) |
+| `gates_money` | guns, looks, parts, abilities, gifts and titles for nothing; a pass that was only said to be bought, one Roblox answers late for, one it does not answer for (`only=things/pass`) |
+| `gates_off` | every switch of Security/GateRules off: alpha 80c |
+| `gates_pause` | playing on in one's own pause, and a turret that was there before |
+| `gates_people` | what can be done to others: invitations, votes, READY, a pause in company, revives and heals in no time, an ability twice, the menu for a new body, pings |
+| `gates_rooms` | the loot room of each map, the vault's code and the light towers without the work |
+| `gates_versus` | the infected side of VERSUS: a body before its time, and one that outruns its legs |
+| `bouncer_ban` | REMOVE, BAN and LET BACK IN on the server: who is out and for how long, what Roblox is asked for, what is kept of it, brothers and sisters, a ban that is over, Roblox refusing in every way, a store that is down, two servers, 260 bans |
+| `bouncer_round` | somebody removed in a party, in the vote, in a wave with the golden gun, and as the last one alive: the same as if they had closed the game, done both ways and compared |
+| `bouncer_lifted` | somebody banned on this server and let back in from another: they come in here as well, and whoever was only removed does not |
+| `bouncer_strangers` | whoever is no owner, with a client of their own making; the owner against themselves; a flood (also `studio=true`) |
+| `bouncer_off` | on a copy with BouncerConfig.Enabled = false |
+| `bouncer_lib` | (no test itself) an owner who presses the buttons |
+| `stairs_count` | the steps of somebody new as Roblox gets them: each once, upwards, when true; old players, profiles that could not be read or come late, leaving, a dropped line, another day, VERSUS, the switch (`case=`) |
+| `stairs_studio` | the same in a Studio: nothing goes out, and the switches Stairs, Stairs:new and Intro:BigSkip |
+| `stairs_clock` | the gate, the prep and the first quiet of a first round, alone, with somebody, with somebody who comes, paused, and switched off (`case=`) |
+| `stairs_film` | who has the film with each of the three words of IntroConfig.FirstRound (`case=`) |
+| `beta_day` | the whole server on the days round the one Beta goes out (BetaConfig.Out): who has ALPHA SURVIVOR and the card ALPHA, who is told, who gets Roblox's, and that nobody new does |
+| `honest_moves` | conveyors, a body moved while its line is dead, a phone put away in a jump, the edge of the ground, a map that is late, dead lines of 6 to 12 s, a crowd, tall and tiny bodies: nobody is noticed (each by itself, `only=`) |
+| `honest_dice` | an honest machine worked out by itself on lines of the dice, thrown about by the server meanwhile (`sets=` `seed=`) |
+| `honest_hands` | quick honest hands: guns by turns, the Classic Tools, ten seconds of a trigger in one go, a blade and a shove (`only=swap/sling/hang/late/blade`, `all=true` for every pair) |
+| `honest_cost` | what the watch costs with eight players and sixty Commons, and that it moves nobody with Act off |
+| `cheater_watch` | ways past Security/MoveWatch for somebody who has read it, ways to have it write somebody else down, and the honest things that look like either (`part=self`, `others`, `honest`, `lines` with `seed=` and `sets=`) |
+| `cheater_book` | the owner's pages against somebody who wants them wrong: out and in again, twenty times in a day, and `joins=200` strangers who send everything there is |
+| `pause_things` | what somebody alone has as they pause is what they have after it: pills, a bomb, a fire, a turret, a shield, a strike, the cold, a walrus (`only=`); and a stray press now and then does not end a pause |
+| `pause_held` | a pause while a Hunter, a Jockey, a Charger, a Tongue or a Tank has them or is coming |
+| `company_table` | every state a survivor can be in, against every way out of a round (closing the game, REMOVE, BAN, a slow BAN, LEAVE MATCH, that twice, by the server, and with the game closed in the same moment): what the others are left with, and whether the next round comes (a handful; `only=whole` for all, a quarter of an hour; `ways=`) |
+| `company_lobby` | the same before there is a round: parties, the search, both votes, the map loading |
+| `company_acts` | the owner's buttons at the owner's worst moments, a Roblox that never answers, and whoever was removed knocking at the door |
+| `company_words` | eight people on the message wheel, and a filter that is slow or silent |
+| `company_evening` | the two evenings of the dice with REMOVE and BAN in the place of leaving (`which=evening` or `chaos`) |
+| `company_round` | a whole round by eight bots with the watch allowed to act, a REMOVE, a BAN and a LEAVE MATCH in it (`mode=`, `map=`, `help=1`) |
+| `newcomer_friend` | a friend who joins somebody's first round at another second each time (19 of them, Campaign and Classic): the gate, the prep, the steps (`case=`, `friend=0`) |
+| `newcomer_ways` | what strangers do instead: leave in the film, close the app, press three times, leave in wave 1 and come back (`case=`) |
+| `saves_requests` | how often eight players and a round of Classic ask the stores, by store and kind of key (runs on an older tree as well) |
+| `truth_pass` | somebody who has paid for a pass stands in no book, though Roblox goes on saying no until they come back |
+| `papers_cheat` | "The cheat" of docs/PLAYTEST_ALPHA_80D.md as it is written there: a jump of 200 studs is noticed while a hand is on the mouse, not after ten still seconds without a word, and with Watch:act they are put back (`map=`) |
+| `weld_late` | Roblox answers a BAN or a LET BACK IN after the owner has done the next thing: what was done last stands |
+| `weld_pause` | a pause while somebody who was removed knocks, a friend who ends it and is removed, a round that ends inside it, and the next round |
+| `change_yesterday` | somebody with twelve rounds behind them, for the tape (`tape=<file> of=Ana`), on this build and on an older one: the same but for what was meant to change (`mode= map= players= waves= pause=`) |
+| `change_presses` | everything they press in an evening, by the dice, for the tape as well (`dice= players=1 many=`); and no line off the wheel is lost ten seconds after the last |
+| `cost_crowd` | no test but a measuring: what a second costs a server while eight fight sixty Commons (`parts=1` how much of it is Security/, `cheats=8`, `lines=1`), for one tree after the other |
+| `cost_evening` | whole rounds one after the other on one server, kept alive: the processor's time, rays, what goes over the wire (`wire=1` by name), and memory, instances and connections in the menu after each (`mode= rounds=`); connections may not grow |
+| `cost_twelve` | what a server keeps of people who have gone: `joins=` guests who fight and leave, and in the next round nothing holds their Players any more |
+
+`tests/rig/worlds/beta_worlds.py` does the same with profiles that seven old builds have written, and says at its top how it is called.
+`saves_evenings.py` beside it makes up evenings round that day on servers of every build at once, with a store that fails, by seed
+(`seeds=1-20`, `day=no`, `same=yes`, `trace=1`): who has ALPHA SURVIVOR, nothing lost, nothing twice. `saves_pages.py`: the page of the day of
+what players say, written by 80c and this build at once, and the list of bans by two owners.
+What the engine learned for them: `Players:BanAsync` and `UnbanAsync` with what they refuse, `client.kicked`, other accounts of one
+person (`others = { userId }` at a join), `X.banDelay`, `X.banDown`, `X.bans`; `S.E.charts`, what went to AnalyticsService; and
+`X.passMemory` (false: Roblox does not remember its
+first no about a pass for the length of a visit); `S.G.core.E.patch = function(path, source) return newSource or nil end` before `S.restart()`, for another word in a config that is
+frozen.
+
 Those that end in `_off` want a copy of the project in which the part is switched off in its config.
 
 A line `-- all also runs it with: datastore=down` in a scenario makes `all` start it a second time that way. A file that returns a function (`bots`, `checks`) is a library and not started.
@@ -416,6 +491,32 @@ What came with alpha 80b:
 | `special_buy` | bought while an older answer is on its way, while dead, as the line drops and as the server closes; and somebody who had their Robux back, for the hand, the loadouts and all that was theirs |
 | `special_whole` | a whole Classic or Campaign (`mode=`) played by four bots who carry both, and what it costs beside `guns=plain` |
 | `special_pages` | the shop's PASSES, INVENTORY and the loadout's lists with the LAMPLIGHTER and the FOURTH OF JULY: `state=sale`, `off`, `silent` (Roblox does not answer) and `owner` (boot=0) |
+| `words_wheel` | (alpha 80d) the message wheel under a thumb, a mouse (`locked=1`: the mouse of a fight) and a controller: a line chosen and said, the ten seconds it counts and says nothing, ready with the button still held, pings in between, a line Roblox did not let through, and what the others see |
+| `words_live` | (alpha 80d) the wheel with the real server behind it (pc1080, boot=0, `ping=0.4` for a slow line): every line that is let go of as soon as the wheel is ready is said, and never less than ten seconds after the one before |
+| `watch_page` | (alpha 80d) LOOKED LIKE CHEATING, the last line of the count on WHAT PLAYERS SAY |
+| `bouncer_list` | (alpha 80d) the two buttons on a name, every question answered with yes, with NO and not at all, two quick taps, people who come and go meanwhile (`who=stranger`, `round=1`; boot=0) |
+| `bouncer_page` | (alpha 80d) REMOVED AND BANNED: empty, full, two hundred, a store that is down, Studio, no answer, nonsense, a name typed (boot=0) |
+| `bouncer_live` | (alpha 80d) the same with the real server behind the real client: noticed, banned, removed, banned after leaving, found by name, let back in (boot=0) |
+| `stairs_timeline` | (alpha 80d, boot=0) second by second from the first frame to the first zombie, real client and real server; `first= off=1 map=1 skip=1 ready=1 rounds=` |
+| `stairs_film` | (alpha 80d) the large SKIP through the whole film: on the glass, over no word; touch, click, held and let go too soon |
+| `stairs_whose` | (alpha 80d, boot=0) who has the large one |
+| `beta_menu` | (alpha 80d) the strip at the top of the menu about Beta (UI/LastCall): its words on every day, that it lies on nothing, a press unfolds it, what it gives way to, who does not see it |
+| `beta_off` | (alpha 80d) the menu and INVENTORY without it: BetaConfig.LastCall off, or Beta out with `beta=1` (boot=0) |
+| `pause_live` | (alpha 80d, boot=0) a pause in the middle of everything, real client and real server, with the finger, key or stick still down (`only=`, `hold=`, `ping=`) |
+| `pause_guest` | (alpha 80d, boot=0) a pause that somebody else's game ends, and how whoever paused hears of it (`settings=1`: out of SETTINGS) |
+| `tool_shut` | (alpha 80d) a Classic Tool that Roblox may not set off by itself: empty, in a reload, behind a page, on the floor |
+| `honest_count` | (alpha 80d, pc1080, boot=0) what the real client sends in a fight, counted on the real server |
+| `cheater_page` | (alpha 80d) WHAT PLAYERS SAY with every kind of thing that can be noticed |
+| `screens_strip` | (alpha 80d) the strip about Beta beside everything else the menu has up: rich, long names, a party, a countdown, QUICK MATCH's last word, a controller on glass, under each page, turned |
+| `screens_crowd` | (alpha 80d) an evening of everything that can come up on the menu by itself, in any order (`seed= steps=`): nothing lies on the strip nor it on anything |
+| `screens_owner` | (alpha 80d, boot=0) WHO IS HERE with thirty long names, keys typed on REMOVED AND BANNED and after it, the round that begins and ends, the owner who dies |
+| `screens_ring` | (alpha 80d, pcpad, boot=0) the owner's buttons and page with a controller alone: everything can be reached, the ring is never on nothing |
+| `screens_often` | (alpha 80d) the fifth invitation: why it was not sent can be read |
+| `company_live` | (alpha 80d, boot=0; `open=wheel`, `pause`, `list`) what somebody said goes with them; NOT SENT after three seconds; put out by the server and in the menu |
+| `newcomer_evening` | (alpha 80d, boot=0) every word that comes onto the glass with its second, real client and real server; `skip= skips= map= ready= shop= mode= friend= invite= rounds= until=fight every=5`; fails when WALK or the howl's words come too late |
+| `truth_locale` | (alpha 80d, boot=0) the day on REMOVED AND BANNED in a language that has no dates |
+| `weld_tool` | (alpha 80d) every way a Classic Tool leaves the hand and comes back: the first press fires, and a tap may |
+| `cost_phone` | (alpha 80d) a measuring: what a second of the menu, of a fight and of a Classic Tool costs a client, and the share of what 80d added |
 | `street_ends` | what the plate on THE STREET says about the end of the season, from eight days to the last minute, and that it names the last day on the player's own calendar (put TZ=America/Chicago in front of the command) |
 
 What came with alpha 80a:

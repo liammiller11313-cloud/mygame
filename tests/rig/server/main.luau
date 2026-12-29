@@ -283,6 +283,9 @@ function X.allow(pattern: string)
 end
 function X.join(name: string, options: any?): any
 	local client = G.join(name, options)
+	if client.refused then -- banned: Roblox lets them no further than this
+		return client
+	end
 	K.equip(client)
 	K.boot(client, options)
 	return client

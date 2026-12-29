@@ -43,6 +43,8 @@ local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
+local Habits = require(script.Parent.Parent.Security.Habits)
+
 local CodeService = {}
 
 local ATTEMPT_THROTTLE = 1.0 -- seconds between tries, per player
@@ -161,7 +163,10 @@ local function onRedeem(player: Player, raw: any)
 	local now = os.clock()
 
 	if now < entry.lockedUntil or now < entry.readyAt then
-		answer(player, false, REASON.Busy)
+		-- Told, because their button waits for a word; but not as often as somebody cares to ask.
+		if Habits.mayAsk(player, "code") then
+			answer(player, false, REASON.Busy)
+		end
 		return
 	end
 	entry.readyAt = now + ATTEMPT_THROTTLE

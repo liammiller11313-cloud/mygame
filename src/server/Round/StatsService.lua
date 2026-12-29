@@ -36,6 +36,8 @@ local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
+local LeaveMatch = require(script.Parent.LeaveMatch)
+
 local STATE = Enums.SurvivorState
 
 --[[ Pushed to clients on this interval rather than on every kill. A player
@@ -708,7 +710,7 @@ function StatsService:start()
 	     used to be paid the whole of it for watching the rest from the menu. Heard
 	     here rather than read off the body going, because somebody back from a
 	     dropped connection and waiting for theirs has none to lose. ]]
-	serviceTrove:connect(Remotes.Event.LeaveMatch.OnServerEvent, function(player: Player)
+	serviceTrove:connect(LeaveMatch.left, function(player: Player)
 		if roundRunning() then
 			since[known(player)] = nil
 			stays[known(player)] = nil

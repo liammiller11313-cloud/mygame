@@ -10,6 +10,7 @@
 	before the round says it is starting, so a screen knows in the frame its menu goes. By
 	UserId, so that dropping out and coming back does not show it twice. Somebody who comes
 	in later than that has missed it, and has it with their next Campaign round.
+	Somebody in their very first round has it or not by IntroConfig.FirstRound.
 
 	── HOW LONG THE GATE WAITS ─────────────────────────────────────────────────
 	The round stands at its READY gate meanwhile, as it would without a film. The gate has a
@@ -41,6 +42,8 @@ local IntroConfig = require(Shared.Config.IntroConfig)
 local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local RigUtil = require(Shared.Util.RigUtil)
+
+local FirstRound = require(script.Parent.Parent.FirstRound)
 
 local GA = Attributes.Game
 local PA = Attributes.Player
@@ -145,6 +148,20 @@ end
 
 -- ── the gate ────────────────────────────────────────────────────────────────
 
+--[[ Whether this round has no film because the only ones who have it still to see are in their first round, and
+     IntroConfig.FirstRound gives it to them later. They are not written down as having seen it. ]]
+local function goesWithout(roster: { Player }): boolean
+	if IntroConfig.FirstRound ~= "Later" then
+		return false
+	end
+	for _, player in roster do
+		if not seen[player.UserId] and not FirstRound.isNew(player) then
+			return false
+		end
+	end
+	return true
+end
+
 --[[ The prep of a Campaign round is opening for `roster`. Returns by how many seconds the
      gate's cap is to be longer: none when nobody here has it still to see. ]]
 function Intro.begin(roster: { Player }): number
@@ -157,6 +174,9 @@ function Intro.begin(roster: { Player }): number
 		return 0
 	end
 	Intro.prepare()
+	if goesWithout(roster) then
+		return 0
+	end
 	for _, player in roster do
 		if player.Parent == Players and not seen[player.UserId] and not watching[player] then
 			seen[player.UserId] = true
@@ -271,13 +291,17 @@ function Intro.voices(row: string?): (string, string)
 		)
 end
 
--- FL_DebugTest "Intro": the film.
-function Intro.show(): (string, string)
+-- FL_DebugTest "Intro": the film. And "Intro:BigSkip": as somebody in their first round has it with that word.
+function Intro.show(how: string?): (string, string)
+	local big = how ~= nil and string.lower(how) == "bigskip"
+	if how and how ~= "" and not big then
+		return "refused", "it is Intro, or Intro:BigSkip"
+	end
 	-- (The bodies first: they have to be on every screen by the time it is built.)
 	if IntroConfig.Enabled and left == 0 and #Players:GetPlayers() > 0 then
 		Intro.prepare()
 	end
-	local names, why = tell("Test")
+	local names, why = tell(if big then "Test:BigSkip" else "Test")
 	if not names then
 		return "refused", why :: string
 	end

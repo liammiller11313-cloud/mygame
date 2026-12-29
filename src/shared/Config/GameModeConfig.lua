@@ -1073,6 +1073,28 @@ end
 
 --[[ Matchmaking. One place, one round per server. See MatchmakingService. ]]
 --[[
+	Somebody's very first round, when nobody else is in it (server/Round/FirstRound). They have watched a film a minute
+	long and want to play, and what the round waits for after it is there for a team: time to agree on what to buy,
+	time to find each other. Measured from PLAY NOW to a zombie within 40 studs (scenes/stairs_timeline), by somebody
+	who presses nothing else, it was 165 seconds, and 63 of those are the film.
+
+	All three only ever take time off, and only while they are alone. The moment a second one is in the round it is a
+	team's, with a team's numbers. Off, everybody has the same.
+]]
+GameModeConfig.FirstRound = table.freeze({
+	Enabled = true,
+	--[[ How long the round waits for their READY, in place of Classic.ReadyCap (45). What stands on the screen then is
+	     TONIGHT'S JOB, three pictures with ten words under them. READY ends it at once, as ever. ]]
+	ReadyCap = 25,
+	--[[ And from there to wave 1, in place of Classic.PrepDuration (15). There is nobody to find, and the first tips,
+	     how to walk and how to look round, go on into the quiet a wave begins with. ]]
+	Prep = 8,
+	--[[ That quiet, in the first wave, before the howl that says they are coming. It was 8 to 12: 6 to 10 of
+	     DirectorConfig.WaveShape and 2 of Alone. From the howl to the first of them it is 3.5 seconds as always. ]]
+	Quiet = 2,
+})
+
+--[[
 	LAST LIGHT — the extraction at the end of the final wave. See
 	Round/ExtractionService.
 

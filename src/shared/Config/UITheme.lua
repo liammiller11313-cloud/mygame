@@ -2687,6 +2687,12 @@ UITheme.Gunsmith = table.freeze({
 	Leave = 0.75,
 })
 
+--[[ The paper at the top of the menu about the day Beta goes out (UI/LastCall): the bench's paper and ink, and a rubber
+     stamp in the green of an office. ]]
+UITheme.LastCall = table.freeze({
+	Stamp = Color3.fromRGB(38, 98, 56),
+})
+
 --[[ The live ledger on the in-round orders card: pending XP, the level it will
      bank, and the moments (a level, an order, a mark) that light it one at a
      time. Everything it shows is unbanked until the round ends, so it is drawn

@@ -267,6 +267,8 @@ local CONTROLLERS = {
 	"UI/LeaderboardController",
 	-- WHO IS HERE, in the place of Roblox's own list. It asks PlayController about the party when it is looked at.
 	"UI/PlayerListController",
+	-- REMOVED AND BANNED, which the list opens for an owner of the game.
+	"UI/BouncerPage",
 	-- The PLAY flow: quick play, private lobbies, and the server browser. Loaded
 	-- with the other panels and before the menu that opens it.
 	"UI/PlayController",

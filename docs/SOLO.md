@@ -68,6 +68,8 @@ round.** The smaller ALL MODES beside it is the old way.
   starts, both are asked.
 - Wally's first card has PLAY NOW as the bright button and SHOW ME AROUND FIRST as the quiet one. Whoever presses PLAY NOW
   is offered the tour after that round, for the same money.
+- What the round waits for before wave 1 is less for somebody new and alone, and where new players stop is counted: both in
+  `FIRST_STEPS.md`.
 - As long as the profile has not come, or could not be read, PLAY is PLAY.
 
 **To change it:** `TourConfig.PlayNow = false`, and PLAY, the card and the vote are as they were. The words are in

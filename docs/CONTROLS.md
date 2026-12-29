@@ -314,8 +314,8 @@ A friend who is down, hanging or held gets no mark. The rescue marker is on them
 already, and a ping never stands on top of one, nor passes across it: it moves over.
 It keeps off the waypoint's arrow and the big seconds between waves in the same way.
 
-**Held for a fifth of a second it is the message wheel**: HELP!, LET'S GO!, AMMO
-HERE!, THANKS!, RELOADING!, WAIT!, I NEED HEALING!, YES! Move the mouse, slide the
+**Held for a fifth of a second it is the message wheel**: HELP, LET'S GO, AMMO
+HERE, THANKS, RELOADING, WAIT, I NEED HEALING, YES. Move the mouse, slide the
 thumb or push the right stick toward one and let go to say it; let go in the middle
 to say nothing. Where there is a cursor, behind a turret or dead and watching, take
 it to the line. The mouse and the stick do not turn you while it is open, and you
@@ -328,8 +328,17 @@ was a ping, though the wheel has flashed up.
 Both make a sound and both are written in the captions, and with SUBTITLES off
 the mark, the message and the sound are still there. The server names what was
 pinged and only ever passes on one of the eight lines, so neither can be made to
-say anything else. One every 1.6 seconds, and at most five messages in fifteen.
-What each is called, and all the numbers, are in `CalloutConfig`.
+say anything else. A ping every 1.6 seconds, and ten seconds between two messages.
+Until then the wheel opens with its lines dimmed and says NEXT LINE IN 7 SECONDS;
+keep holding, and it is ready the moment the count is through. What each is called,
+and all the numbers, are in `CalloutConfig`.
+
+The ten seconds are Roblox's, and so are the missing exclamation marks: ready-made
+words that players send each other must not look like chat (its "Preset system
+guidelines"). The server also asks Roblox's text filter about each line, once for each
+player. When the filter does not answer within three seconds, or takes a word out, nothing is said, the
+player reads NOT SENT. TRY AGAIN IN A MOMENT or ROBLOX DOES NOT ALLOW THIS LINE, and
+the next line is ready at once.
 
 **And some of it nobody has to press.** Survivors speak up by themselves: when something has
 them, when they are on their last life, to say thanks for a rescue, a medkit or a gift, when

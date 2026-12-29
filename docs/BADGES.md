@@ -48,5 +48,6 @@ misses one.
   card with everything on it. Nobody earns one by that.
 - If the server's Output says that Roblox said no, the id belongs to another experience or
   the badge is switched off.
-- ALPHA SURVIVOR stops on the day of Beta: `BEFORE_BETA` at the top of
-  `src/server/Economy/BadgeService.lua` is set to `false`. Whoever has it keeps it.
+- ALPHA SURVIVOR stops on the day of Beta: `Out` in `src/shared/Config/BetaConfig.lua` is set to `true`, and
+  `docs/BETA_DAY.md` has the whole day in order. Whoever has it keeps it. Whoever played before there were badges and
+  comes back only after that day still gets it, so the badge stays enabled on Roblox.

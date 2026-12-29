@@ -77,6 +77,7 @@ Covering.Screens = table.freeze({
 	"BriefController",
 	"GunsmithController",
 	"PlayerListController",
+	"BouncerPage",
 	-- Its page to write on, not Wally's question on the menu; and the page where the owner reads those.
 	"FeedbackController",
 	"FeedbackPage",

@@ -1534,6 +1534,9 @@ function CarryVisualService:start()
 		warn("[CarryVisualService] no BallisticsService.fired; nobody will animate a shot")
 	end
 
+	-- What listens to each player, cut as they go: a server that runs all day would keep everybody who was ever on it.
+	local wires: { [Player]: any } = {}
+
 	--[[
 		A respawn replaces the character, and the new one arrives bare even though
 		the slots never changed. CharacterAdded rather than a SurvivorService
@@ -1545,7 +1548,9 @@ function CarryVisualService:start()
 		believe the right things are already on the right survivor.
 	]]
 	local function watch(player: Player)
-		serviceTrove:connect(player.CharacterAdded, function()
+		local mine = serviceTrove:add(Trove.new())
+		wires[player] = mine
+		mine:connect(player.CharacterAdded, function()
 			worn[player] = nil
 			--[[ The loadout is restored a moment after the character exists, so
 			     reading it on this frame gets the slots as they were mid-respawn.
@@ -1564,11 +1569,11 @@ function CarryVisualService:start()
 		     publishes. No new signal for it: the attribute is set for exactly the
 		     span the reload occupies, including an interrupted one, which is
 		     precisely the window the animation should cover. ]]
-		serviceTrove:connect(player:GetAttributeChangedSignal(LA.IsReloading), function()
+		mine:connect(player:GetAttributeChangedSignal(LA.IsReloading), function()
 			setReloading(player, Attributes.get(player, LA.IsReloading, false) == true)
 		end)
 
-		serviceTrove:connect(player:GetAttributeChangedSignal(LA.ActiveSlot), function()
+		mine:connect(player:GetAttributeChangedSignal(LA.ActiveSlot), function()
 			self:refresh(player)
 		end)
 		--[[ What is on a gun can change while it is in the hands, at the bench of a round, and the
@@ -1577,7 +1582,7 @@ function CarryVisualService:start()
 		     gun three times. ]]
 		local waiting = false
 		for _, name in { LA.PrimaryBuild, LA.SecondaryBuild, LA.PrimaryTag, LA.SecondaryTag } do
-			serviceTrove:connect(player:GetAttributeChangedSignal(name), function()
+			mine:connect(player:GetAttributeChangedSignal(name), function()
 				if waiting then
 					return
 				end
@@ -1591,20 +1596,20 @@ function CarryVisualService:start()
 			end)
 		end
 		for _, ammo in { LA.PrimaryAmmo, LA.SecondaryAmmo } do
-			serviceTrove:connect(player:GetAttributeChangedSignal(ammo), function()
+			mine:connect(player:GetAttributeChangedSignal(ammo), function()
 				showLoad(player)
 			end)
 		end
-		serviceTrove:connect(player:GetAttributeChangedSignal(Attributes.Player.IsWalrus), function()
+		mine:connect(player:GetAttributeChangedSignal(Attributes.Player.IsWalrus), function()
 			self:refresh(player)
 		end)
-		serviceTrove:connect(player:GetAttributeChangedSignal(Attributes.Player.WornLight), function()
+		mine:connect(player:GetAttributeChangedSignal(Attributes.Player.WornLight), function()
 			tint(player)
 		end)
 		--[[ And their state, because a ledge empties the hands (see wantedKeys).
 		     Every other change of state asks for what is already worn, which
 		     costs two string compares. ]]
-		serviceTrove:connect(player:GetAttributeChangedSignal(Attributes.Player.State), function()
+		mine:connect(player:GetAttributeChangedSignal(Attributes.Player.State), function()
 			self:refresh(player)
 		end)
 	end
@@ -1614,6 +1619,8 @@ function CarryVisualService:start()
 	end
 	serviceTrove:connect(Players.PlayerAdded, watch)
 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
+		serviceTrove:remove(wires[player])
+		wires[player] = nil
 		worn[player] = nil
 		holding[player] = nil
 		weaponTracks[player] = nil

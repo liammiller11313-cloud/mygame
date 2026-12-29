@@ -54,6 +54,9 @@ local Remotes = require(Shared.Net.Remotes)
 local Signal = require(Shared.Util.Signal)
 local Trove = require(Shared.Util.Trove)
 
+local GateRules = require(script.Parent.Parent.Security.GateRules)
+local Watchbook = require(script.Parent.Parent.Security.Watchbook)
+
 local PassService = {}
 
 --[[
@@ -333,6 +336,48 @@ function PassService:refreshAll(player: Player, force: boolean?)
 	end
 end
 
+--[[
+	── A PURCHASE IS A CLIENT'S WORD ────────────────────────────────────────────
+	PromptGamePassPurchaseFinished is fired on the server because the player's own game says that the window was closed
+	with a yes, and a changed one can say it without a window. So Roblox is asked again some minutes later
+	(GateRules.Pass). Whatever it answers, nothing is taken away: they keep the pass for this visit, and the next visit
+	asks Roblox and nobody else. A no to the last question is only written into the Watchbook, for the owner to read.
+
+	Not `refresh`, whose answer goes into the cache: that says yes already, and has to go on saying it. And one that
+	throws is no answer. It is asked again until there is one.
+]]
+local asking = (setmetatable({}, { __mode = "k" }) :: any) :: { [Player]: { [string]: boolean } }
+local function askAgain(player: Player, pass: PassConfig.Pass)
+	local rule = GateRules.Pass
+	local mine = asking[player] or {}
+	asking[player] = mine
+	if mine[pass.id] or #rule.Ask == 0 or not GateRules.Enabled or GameConfig.isOwner(player) then
+		return
+	end
+	mine[pass.id] = true
+	task.spawn(function()
+		local said = os.clock()
+		for _, after in rule.Ask do
+			task.wait(math.max(said + after - os.clock(), 0))
+			while player.Parent do
+				local ok, owns = pcall(function()
+					return MarketplaceService:UserOwnsGamePassAsync(player.UserId, pass.gamePassId)
+				end)
+				if ok and owns == true then
+					return
+				elseif ok then
+					break
+				end
+				task.wait(rule.Retry)
+			end
+			if not player.Parent then
+				return
+			end
+		end
+		Watchbook.note(player, "Pass")
+	end)
+end
+
 local function onJoin(player: Player)
 	state[player] = {}
 	--[[ Off the join thread. UserOwnsGamePassAsync is a web call per pass, and
@@ -450,9 +495,14 @@ function PassService:start()
 			if not pass then
 				return
 			end
-			ownedTable(player)
+			--[[ Somebody Roblox itself has said yes about needs no second question, and nobody else is asked about
+			     either: a word about a player who has gone would put a page up for them again. ]]
+			local before = ownedTable(player)[pass.id]
 			setOwned(player, pass.id, true)
 			publish(player)
+			if before ~= true then
+				askAgain(player, pass)
+			end
 		end
 	)
 end

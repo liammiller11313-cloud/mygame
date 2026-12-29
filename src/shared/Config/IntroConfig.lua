@@ -30,6 +30,19 @@ local IntroConfig = {}
 
 IntroConfig.Enabled = true
 
+--[[ What somebody gets who has never finished a round (server/Round/FirstRound). They have come to shoot zombies, and
+     the film is the longest thing between PLAY NOW and the first of them. One of three words, and it changes nothing
+     for anybody who has a round behind them:
+
+       "Film"     the film, as everybody has it
+       "BigSkip"  the film, and SKIP is large and lit, at the top of the picture, from its first second to its last
+       "Later"    no film. Their first round starts at the READY gate, and they have the film with the next Campaign
+                  round after one they have finished. In a team where somebody else has it still to see they see it
+                  with them all the same: the gate waits for that one either way, and it is better than a page.
+
+     In Studio, FL_DebugTest "Intro:BigSkip" plays it with the large SKIP to whoever is there. ]]
+IntroConfig.FirstRound = "BigSkip"
+
 -- ── the clock ───────────────────────────────────────────────────────────────
 
 IntroConfig.PressAt = 8 -- the clock stands still here, for the remote...
@@ -500,6 +513,8 @@ IntroConfig.Words = table.freeze({
 	Night = "THE LAST QUIET NIGHT",
 	Press = "TURN ON THE TV",
 	Skip = "SKIP",
+	-- On the large one, for a key or a button, which is held (SkipHold).
+	SkipHeld = "HOLD TO SKIP",
 	-- Under the title on a FIND THE WAY OUT map, which has no towers; everywhere else it is CampaignConfig.Copy.FilmLine.
 	WayOutLine = "Turn on the lights. Open the exit door. Get out.",
 	Show = "COUNTY NEWS",

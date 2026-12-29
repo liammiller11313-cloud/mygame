@@ -10,6 +10,8 @@
 	UI/NameCard. More kinds come with later versions (lights, sprays), which is why it says kind everywhere.
 ]]
 
+local BetaConfig = require(script.Parent.BetaConfig)
+
 local LookConfig = {}
 
 -- Off, nothing can be bought or put on, and everybody has the plain card.
@@ -25,7 +27,8 @@ export type Look = {
 	price: number,
 	color: Color3?,
 	--[[ For one that is earned: a counter of the lifetime record (LeaderboardConfig.blankLifetime) and how far it has to
-	     be. "Alpha" is everybody who plays before Beta. ]]
+	     be. "Alpha" is everybody who plays before Beta: until that day everybody there is, and after it whoever has
+	     the badge ALPHA SURVIVOR (BetaConfig.Out). ]]
 	earn: { stat: string, count: number }?,
 	how: string?,
 	--[[ It lies under a lamp of THE LONG NIGHT (SeasonConfig) and is had there and nowhere else while that goes on.
@@ -157,14 +160,18 @@ function LookConfig.byKind(kind: string): { Look }
 	return out
 end
 
---[[ Whether an earned one is had, by the player's lifetime record. It is asked every time and stored nowhere, so
-     whoever had done it before there was a card for it has it at once. ]]
-function LookConfig.isEarned(look: Look, lifetime: { [string]: number }): boolean
+--[[ Whether an earned one is had, by the player's lifetime record, and ALPHA by the badges they have. It is asked every
+     time and stored nowhere, so whoever had done it before there was a card for it has it at once. ]]
+function LookConfig.isEarned(
+	look: Look,
+	lifetime: { [string]: number },
+	badges: { [string]: boolean }?
+): boolean
 	local earn = look.earn
 	if not earn then
 		return false
 	elseif earn.stat == "Alpha" then
-		return true
+		return not BetaConfig.Out or (badges ~= nil and badges.AlphaSurvivor == true)
 	end
 	return (lifetime[earn.stat] or 0) >= earn.count
 end

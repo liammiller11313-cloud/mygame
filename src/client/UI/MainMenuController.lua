@@ -909,6 +909,10 @@ local function setPage(page: string, back: boolean?)
 	if state.playNow then
 		MainMenuController:refreshPlayLine(inviteFrom)
 	end
+	-- At once, and not at its next look: on a phone the modes begin where it lies.
+	if state.lastCall and modes then
+		state.lastCall:step(1)
+	end
 end
 
 -- ── lobby presentation ──────────────────────────────────────────────────────
@@ -1659,6 +1663,9 @@ function MainMenuController:open()
 	]]
 	state.intro:play(if state.booted then "return" else "boot")
 	state.booted = true
+	if state.lastCall then
+		state.lastCall:hide()
+	end
 	state.feel:step(0, state.intro:level())
 	updateFlicker(os.clock())
 	--[[ And the frame round it, for the same reason: the intro has just
@@ -1711,6 +1718,7 @@ function MainMenuController:close()
 		callController("BriefController", "close")
 	end
 	callController("FeedbackPage", "close")
+	callController("BouncerPage", "close")
 	--[[ And the PLAY panel, and whatever the row at the foot has up. Left up,
 	     they cover the round the menu has just made way for: LOADOUTS and four
 	     others stayed over a player's own body while the controls under them
@@ -2213,6 +2221,9 @@ local function update(dt: number)
 			callController("MenuTonight", "step", dt, level)
 			callController("MenuParty", "step", level, state.intro:isPlaying())
 			state.cards:step(dt, level)
+			if state.lastCall then
+				state.lastCall:step(dt)
+			end
 			if
 				state.playNow
 				and state.playNow:step(level, state.intro:isPlaying(), state.committed or state.pending ~= "")
@@ -3663,6 +3674,22 @@ local function layoutColumns(referenceHeight: number, referenceWidth: number)
 	     row below UITheme.Nameplate.CompactBelow, and that row is centred in
 	     the top bar, clear of tonight's poster under it. ]]
 	callController("MenuNameplate", "layout", referenceHeight, topBar)
+	-- And the strip about Beta in the room that leaves in the bar (UI/LastCall).
+	if state.lastCall then
+		local nameplate = Registry.find("MenuNameplate")
+		state.lastCall:layout(
+			referenceWidth,
+			topBar,
+			if nameplate then nameplate:left(referenceWidth) else (1 - MENU.COLUMN_X) * referenceWidth,
+			-- FADING's letters begin about a quarter down their line.
+			top
+				+ TEXT.Body
+				+ LAYOUT.ElementGap
+				+ titleLine * 0.25,
+			inset,
+			not compact
+		)
+	end
 
 	--[[ Tonight's poster (UI/MenuTonight), in the band between the letterbox's two
 	     bars; and between PLAY's column and the poster's left edge the subtitle
@@ -3885,6 +3912,8 @@ local function build()
 	     used to be: UI/MenuNameplate. Reached through the Registry, the way the
 	     backdrop is and for the same reason, and placed by layoutColumns. ]]
 	callController("MenuNameplate", "attach", menuLayer)
+	-- What is said before Beta goes out, or nil: UI/LastCall.
+	state.lastCall = require(script.Parent.LastCall).new(menuLayer, gui, titleKicker, trove)
 	-- And the subtitle line under PLAY, in this layer because it is a word.
 	callController("MenuCinema", "attachOver", menuLayer)
 	buildResults()

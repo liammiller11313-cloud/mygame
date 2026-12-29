@@ -67,6 +67,7 @@ local Enums = require(Shared.Enums)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
 local LessonConfig = require(Shared.Config.LessonConfig)
 local Registry = require(Shared.Util.Registry)
+local Remotes = require(Shared.Net.Remotes)
 local TipConfig = require(Shared.Config.TipConfig)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
@@ -272,6 +273,11 @@ local function finish()
 		if screen and screen.Enabled and not (menuGui and held:IsDescendantOf(menuGui)) then
 			GamepadFocus.capture(held)
 		end
+	end
+
+	if not inRound() then
+		-- Only counted (server/Economy/StairsService).
+		Remotes.Event.MenuSeen:FireServer()
 	end
 
 	if card then

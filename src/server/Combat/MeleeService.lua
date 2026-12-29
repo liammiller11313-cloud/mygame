@@ -67,6 +67,8 @@ local Trove = require(Shared.Util.Trove)
 local Types = require(Shared.Types)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
+local Habits = require(script.Parent.Parent.Security.Habits)
+
 --[[ One body inside the swept cone, already measured. `isSurvivor` is decided
      here rather than re-derived later, because the shove treats the two kinds of
      body as completely different events. ]]
@@ -290,7 +292,8 @@ local function validateActor(player: Player, origin: any, direction: any): Actor
 
 	local claimed = origin :: Vector3
 	local aim = direction :: Vector3
-	if aim.Magnitude < EPSILON then
+	-- (And one of 1e30 is a number on arrival, and no direction once it is made a unit of.)
+	if aim.Magnitude < EPSILON or aim.Magnitude > 1e6 then
 		return nil
 	end
 
@@ -625,6 +628,9 @@ function MeleeService:start()
 		if typeof(payload) ~= "table" then
 			return
 		end
+		if Habits.paused(player) then
+			return
+		end
 		-- clientTime rides along in the payload and is ignored. A swing takes in
 		-- 45 degrees to either side, and the two to four studs a Common has gone
 		-- since the attacker saw it rarely carry it out of that. A gun's line is
@@ -639,7 +645,7 @@ function MeleeService:start()
 	end))
 
 	trove:add(Remotes.Event.Shove.OnServerEvent:Connect(function(player: Player, payload: any)
-		if typeof(payload) ~= "table" then
+		if typeof(payload) ~= "table" or Habits.paused(player) then
 			return
 		end
 		MeleeService:shove(player, payload.origin, payload.direction)
@@ -716,6 +722,8 @@ function MeleeService:swing(
 	-- unspammable; a client swinging at its real fire rate never notices.
 	local now = os.clock()
 	local state = stateFor(player)
+	-- Every swing asked for, granted or not, as with the guns: nothing is refused for it.
+	Habits.hurry(player, "swing", WeaponConfig.getFireDelay(definition))
 	if now - state.lastSwingAt < WeaponConfig.getFireDelay(definition) * FIRE_DELAY_LENIENCY then
 		return records
 	end
@@ -991,6 +999,7 @@ function MeleeService:shove(player: Player, origin: Vector3, direction: Vector3)
 	local now = os.clock()
 	local state = stateFor(player)
 	local cooldown = if isFatigued(state, now) then SHOVE.FatigueCooldown else SHOVE.Cooldown
+	Habits.hurry(player, "shove", SHOVE.Cooldown)
 	-- Lenient like the swing: two packets bunched by the network are not a
 	-- player shoving faster than the client let them.
 	if now - state.lastShoveAt < cooldown * FIRE_DELAY_LENIENCY then

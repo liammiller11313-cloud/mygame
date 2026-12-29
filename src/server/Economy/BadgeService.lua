@@ -29,6 +29,11 @@
 	Counts. Whatever a profile says on the first join with this is given at once, and told in one card (`before`).
 	What it cannot say, a tower or a loot room of long ago, is not known and has to be done once more.
 
+	── "PLAY BEFORE BETA." ─────────────────────────────────────────────────────
+	Everybody who comes in has ALPHA SURVIVOR, until the day Beta goes out (BetaConfig.Out). From then on nobody is
+	given it here. Whoever was last here before there were badges gets it from ProfileService, which knows them by
+	their profile the first time a server of Beta reads it; all this file does is tell them.
+
 	── ON ROBLOX ───────────────────────────────────────────────────────────────
 	Every earned one that has an id is offered at every join, after every round and as it is earned, one after the
 	other with a breath in between: nineteen at once are thirty-eight web calls, and Roblox allows a server only so
@@ -64,10 +69,6 @@ local PA = Attributes.Player
 local MODES = GameModeConfig.Modes
 local ROUND = Enums.RoundState
 local STATE = Enums.SurvivorState
-
---[[ "Play before Beta." Everybody who plays has it, for as long as this says so. THE DAY BETA GOES OUT IT IS SET TO
-     FALSE: whoever has it keeps it, and nobody gets it any more. ]]
-local BEFORE_BETA = true
 
 --[[ The badges that are a number of the service record (ProfileService.getRecord) and how far it has to be. `live` is
      the field of StatsService's row that will be added to it when the round is over. ]]
@@ -354,10 +355,13 @@ local function onLoaded(player: Player)
 	end
 	local desk = deskOf(player)
 	local due = owed(player)
-	if BEFORE_BETA then
-		table.insert(due, "AlphaSurvivor")
-	end
 	local new: { string } = {}
+	if ask("ProfileService", "isBeforeBeta", player) == true then
+		table.insert(due, "AlphaSurvivor")
+	elseif ask("ProfileService", "hasSurvivedAlpha", player) == true then
+		-- Written down as the profile was read, and news to them.
+		table.insert(new, "AlphaSurvivor")
+	end
 	for _, id in due do
 		if keep(player, id) then
 			table.insert(new, id)
@@ -372,8 +376,15 @@ local function onLoaded(player: Player)
 		BadgeService:earn(player, id)
 	end
 	table.clear(desk.early)
+	--[[ ALPHA SURVIVOR is written before Roblox is asked for theirs, and not with the next save. Until then the profile of
+	     somebody new is an empty one, and if the server went down, Beta would find nobody in it who was ever here (THE
+	     DAY BETA GOES OUT in ProfileService), with the badge on Roblox for everybody to see. ]]
+	local here = table.find(new, "AlphaSurvivor") ~= nil
 	task.delay(OFFER_AFTER, function()
 		if desks[player] == desk then
+			if here then
+				ask("ProfileService", "flush", player)
+			end
 			offer(player)
 		end
 	end)

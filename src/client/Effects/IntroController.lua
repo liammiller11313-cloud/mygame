@@ -230,10 +230,19 @@ local function callController(name: string, method: string, ...): any
 	return nil
 end
 
--- "Round", "Test", "Voices" (or "Voices:Dana"), or nil: whether this player is to see it, and why.
+-- "Round", "Test" (or "Test:BigSkip"), "Voices" (or "Voices:Dana"), or nil: whether this player is to see it, and why.
 local function word(): string?
 	local said = player:GetAttribute(PA.Intro)
 	return if typeof(said) == "string" and said ~= "" then said else nil
+end
+
+-- Whether this player has never finished a round, and that is known (as UI/PlayNow asks it, and the server's Round/FirstRound).
+local function isNew(): boolean
+	local progress = Registry.find("ProgressionController")
+	return progress ~= nil
+		and progress:isReady()
+		and not progress:isDegraded()
+		and progress:getLifetime().rounds == 0
 end
 
 local function running(): boolean
@@ -528,7 +537,11 @@ local function roster(run: any): { Player }
 	local list = {}
 	for _, other in Players:GetPlayers() do
 		local there = Attributes.get(other, PA.State, "Spectating") ~= Enums.SurvivorState.Spectating
-		if other == player or run.said == "Test" or (there and other:GetAttribute(PA.LeftMatch) ~= true) then
+		if
+			other == player
+			or string.sub(run.said, 1, 4) == "Test"
+			or (there and other:GetAttribute(PA.LeftMatch) ~= true)
+		then
 			table.insert(list, other)
 		end
 	end
@@ -560,7 +573,7 @@ local function build(run: any)
 		if film == run then
 			out(run, "skipped")
 		end
-	end)
+	end, run.big)
 	-- First what takes longest to come: the voices are made somewhere else.
 	guarded("voices", function()
 		run.voice = require(PARTS.Voice).prepare(run.lines)
@@ -968,6 +981,8 @@ local function begin(why: string)
 		lines = {},
 		cursor = {},
 		phone = scheme() == "Touch",
+		-- SKIP large, for somebody in their first round (IntroConfig.FirstRound).
+		big = why == "Test:BigSkip" or (why == "Round" and IntroConfig.FirstRound == "BigSkip" and isNew()),
 		-- What CutsceneController's hideScreens reads.
 		screen = { gui = titles.gui },
 		trove = Trove.new(),
@@ -1155,6 +1170,10 @@ local function awaits(): boolean
 	end
 	if word() == "Round" then
 		return answered ~= turn()
+	end
+	-- Their first round goes without one. (Where a team brings it back, the film asks for the meshes by itself.)
+	if IntroConfig.FirstRound == "Later" and isNew() then
+		return false
 	end
 	return coming and not had and not running() and callController("SettingsController", "isKept") ~= false
 end

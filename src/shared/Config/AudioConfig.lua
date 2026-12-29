@@ -62,6 +62,8 @@ export type SoundDefinition = {
 	     (Enums.Infected). See `captions`, under AudioConfig.Infected. ]]
 	caption: string?,
 	kind: string?,
+	-- Seconds those words may wait for a free line, where it is not SubtitleController's own CUE_STALE.
+	captionWaits: number?,
 }
 
 local function sound(
@@ -1793,6 +1795,9 @@ local function captions(kind: string, words: { [string]: string })
 end
 -- Nobody's in particular, so it has no kind and no color of its own.
 AudioConfig.Infected.HordeHowl.caption = "[THE HORDE, FAR OFF]"
+-- It says from which side they come, so its words may wait for a free line as long as it is heard. In a first round it
+-- goes up two seconds into the wave, and the radio and THEY'RE COMING have the line then.
+AudioConfig.Infected.HordeHowl.captionWaits = 6
 AudioConfig.Infected.SleeperBreath.caption = "[SLOW BREATHING]"
 AudioConfig.Infected.SleeperBreath.looped = true
 AudioConfig.Infected.SleeperWake.caption = "[THEY WAKE UP]"

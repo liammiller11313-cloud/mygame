@@ -143,7 +143,7 @@ local enabled = true
 
 -- The same for the specials' sounds, on its own switch.
 local cuesEnabled = true
--- The one sound waiting for the line: { key, position, text, side, age }.
+-- The one sound waiting for the line: { key, position, text, side, age, stale }.
 local waiting = nil :: any
 -- When each sound was last written, by its AudioConfig.Infected key.
 local writtenAt: { [string]: number } = {}
@@ -320,7 +320,7 @@ local function update(dt: number)
 	clock += dt
 	if waiting then
 		waiting.age += dt
-		if waiting.age > CUE_STALE then
+		if waiting.age > waiting.stale then
 			waiting = nil
 		end
 	end
@@ -494,6 +494,7 @@ function SubtitleController:cue(key: string, position: Vector3)
 		text = string.format('<font color="%s">%s</font>', hex(color), row.caption),
 		side = nil,
 		age = 0,
+		stale = row.captionWaits or CUE_STALE,
 	}
 end
 

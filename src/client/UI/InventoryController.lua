@@ -200,13 +200,13 @@ local LINES = {
 		if not config then
 			return "soon"
 		end
-		local badges = Own.badges()
+		local badges, list = Own.badges(), Own.badgeList()
 		return string.format(
 			"%d of %d",
-			count(config.Order, function(id: string)
-				return badges[id] == true
+			count(list, function(badge: any)
+				return badges[badge.id] == true
 			end),
-			#config.Order
+			#list
 		)
 	end,
 	Records = function(): string

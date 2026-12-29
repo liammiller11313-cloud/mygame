@@ -27,6 +27,12 @@
 	on an owner's screen, and that protects nothing: this does.
 
 	The faces also go to Roblox's own analytics, where the Creator Dashboard draws them over the weeks.
+
+	── AND HOW MANY MOVED LIKE CHEATS ──────────────────────────────────────────
+	On the same page of the day: how many people the server noticed for what (Security/Watchbook), and how many played.
+	Two rows of numbers and nothing else, no name, no UserId, and not even which of them it was. As long as nobody is
+	put back for anything (Security/WatchRules) this is where one sees whether the watch is right: on a day of honest
+	people it says nobody.
 ]]
 
 local AnalyticsService = game:GetService("AnalyticsService")
@@ -42,6 +48,7 @@ local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
 local PlayerText = require(script.Parent.PlayerText)
+local Watchbook = require(script.Parent.Parent.Security.Watchbook)
 
 local FACES = #FeedbackConfig.Faces
 local DAY = 86400
@@ -100,6 +107,9 @@ type Page = {
 	phone: { number },
 	told: number,
 	notes: { Note },
+	-- How many people were in a round, and how many of them were noticed, by what it was (Watchbook.Kinds).
+	played: number,
+	odd: { [string]: number },
 }
 
 local FeedbackService = {}
@@ -152,7 +162,7 @@ local function threes(): { number }
 end
 
 local function newPage(): Page
-	return { by = {}, first = threes(), phone = threes(), told = 0, notes = {} }
+	return { by = {}, first = threes(), phone = threes(), told = 0, notes = {}, played = 0, odd = {} }
 end
 
 local function whole(value: any): number
@@ -190,6 +200,12 @@ local function readPage(raw: any): Page
 		end
 	end
 	page.told = math.max(whole(raw.told), #page.notes)
+	page.played = whole(raw.played)
+	for kind, people in if typeof(raw.odd) == "table" then raw.odd else {} do
+		if Watchbook.Kinds[kind] and whole(people) > 0 then
+			page.odd[kind] = whole(people)
+		end
+	end
 	return page
 end
 
@@ -211,6 +227,10 @@ local function join(older: Page, newer: Page): Page
 		addThrees(page.first, from.first)
 		addThrees(page.phone, from.phone)
 		page.told += from.told
+		page.played += from.played
+		for kind, people in from.odd do
+			page.odd[kind] = (page.odd[kind] or 0) + people
+		end
 	end
 	for _, from in { newer, older } do
 		for _, note in from.notes do
@@ -230,6 +250,19 @@ local function pageOfToday(): Page
 		waiting[day] = page
 	end
 	return page
+end
+
+--[[ What the Watchbook has counted since the last time, onto today's page. ]]
+local function gather()
+	local played, odd = Watchbook.takePlayed(), Watchbook.takeDay()
+	if played == 0 and next(odd) == nil then
+		return
+	end
+	local page = pageOfToday()
+	page.played += played
+	for kind, people in odd do
+		page.odd[kind] = (page.odd[kind] or 0) + people
+	end
 end
 
 -- ── the store ───────────────────────────────────────────────────────────────
@@ -269,6 +302,7 @@ local function write(): boolean
 	if inStudio or not store or writing then
 		return true
 	end
+	gather()
 	local day: number? = nil
 	for one in waiting do
 		day = if day then math.min(day, one) else one
@@ -385,6 +419,22 @@ local function chart(player: Player, face: number, where: Where)
 			[Enum.AnalyticsCustomFieldKeys.CustomField02.Name] = if where.mode ~= ""
 				then where.mode
 				else "Menu",
+		})
+	end)
+end
+
+--[[ The first time somebody is noticed for something on this visit: how bad it was, and what. ]]
+local charted: { [Player]: { [string]: boolean } } = setmetatable({}, { __mode = "k" }) :: any
+local function chartNoticed(player: Player, kind: string, how: number)
+	local mine = charted[player] or {}
+	charted[player] = mine
+	if mine[kind] then
+		return
+	end
+	mine[kind] = true
+	pcall(function()
+		AnalyticsService:LogCustomEvent(player, "Noticed", math.floor(how * 10) / 10, {
+			[Enum.AnalyticsCustomFieldKeys.CustomField01.Name] = kind,
 		})
 	end)
 end
@@ -548,6 +598,7 @@ local function readDay(day: number): Read
 end
 
 local function pageFor(back: number): any
+	gather()
 	local day = today() - back
 	local reading = readDay(day)
 	local page = reading.page
@@ -591,6 +642,8 @@ local function pageFor(back: number): any
 		by = by,
 		notes = notes,
 		told = joined.told,
+		played = joined.played,
+		odd = joined.odd,
 		missing = reading.missing,
 		studio = inStudio,
 	}
@@ -654,6 +707,7 @@ function FeedbackService:start()
 
 	serviceTrove:connect(Remotes.Event.SendFeedback.OnServerEvent, onSend)
 	serviceTrove:connect(Remotes.Event.AskFeedback.OnServerEvent, onAsk)
+	serviceTrove:add(Watchbook.noted:connect(chartNoticed))
 
 	if inStudio then
 		return
@@ -668,6 +722,7 @@ function FeedbackService:start()
 	end))
 	game:BindToClose(function()
 		local deadline = os.clock() + CLOSE_WAIT
+		gather()
 		while next(waiting) ~= nil or writing do
 			if os.clock() > deadline then
 				break

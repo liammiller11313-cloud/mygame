@@ -57,6 +57,7 @@ local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
 local QuickSearch = require(script.Parent.QuickSearch)
+local LeaveMatch = require(script.Parent.LeaveMatch)
 local Teleport = require(script.Parent.Teleport)
 
 local MM = GameModeConfig.Matchmaking
@@ -2562,7 +2563,7 @@ function MatchmakingService:start()
 
 	--[[ Who walked out of a round, for pickForParty. `wasRunning` as well, because
 	     the last one out can end the round before this hears of it. ]]
-	serviceTrove:connect(Remotes.Event.LeaveMatch.OnServerEvent, function(player: Player)
+	serviceTrove:connect(LeaveMatch.left, function(player: Player)
 		self:stopSearch(player, "")
 		if roundIsRunning() then
 			leftAt[player] = roundWaveIndex()

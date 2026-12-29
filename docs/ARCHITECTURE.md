@@ -32,7 +32,10 @@ free to change.
    attribute.
 
 5. **Cleanup.** Anything with a lifetime owns a `Trove` and destroys it. No bare
-   `:Connect` on a per-entity signal.
+   `:Connect` on a per-entity signal. What a service connects to one player goes
+   into a trove of that player's, cut in `PlayerRemoving`, and never into the
+   service's own: a server that runs all day would keep everybody who was ever on
+   it.
 
 6. **The server is authoritative.** Clients predict visuals for responsiveness
    and send intent. The server decides all damage, all deaths, all spawns, and
@@ -283,6 +286,10 @@ special off a friend a second time, which is said and not counted.
 rescue nobody performed, a breather stand-up or a debug command, sends nothing.
 Applies `GameConfig.Survivor` verbatim — the incap/black-and-white rules are the
 L4D ones and must not be simplified.
+`SendCallout`: a line off the wheel goes through `PlayerText.filtered` once for each line,
+player and visit (`lineRefused`). Not said when the filter does not answer or changes it:
+then `Callout {player, phrase, refused = true}` goes to its sender alone. Nor when the answer
+takes longer than `CalloutConfig.LineLate` seconds: the moment it was about is over by then.
 
 ### `Survivors/VoiceService.lua` → `"VoiceService"`
 ```lua
@@ -1133,7 +1140,7 @@ Same Registry pattern, same lifecycle.
 | `UI/PromptController.lua` | `"PromptController"` | interact prompts and hold progress, in the same words on every device; what taking something would drop; not what is only near and behind a wall (`Util/ReachClear`); a used crate's EMPTY · BACK IN 94; what broke a hold off; SHOVE NICK FREE; GIVE PAIN PILLS TO NICK; the taps of somebody held with nobody left to come; on touch the prompt is the button, sized to its own words |
 | `UI/Refusal.lua` | *(none, a helper)* | what a press that did nothing sounds and looks like: one sound, at most twice a second, and a short jolt of the piece it was about (a red edge only under REDUCE MOTION) |
 | `UI/BoardsController.lua` | `"BoardsController"` | boards in Classic: `offer(root)` for the prompt, the words on sets and stack (each screen writes its own, on its own copy of `Attributes.Work`), the pale planks, the count beside the slots. Started after PromptController |
-| `UI/CalloutController.lua` | `"CalloutController"` | pings and messages: a tap on PING asks the server to mark what is under the crosshair, a hold opens `UI/CalloutWheel.lua`, and what comes back (`Remotes.Event.Callout`) is drawn as a mark on the thing or a chip over the speaker, and so is what survivors say by themselves (`VoiceService`; the SURVIVOR CALLOUTS setting). `SurvivorService` decides what was pinged and what it is called, with `Shared/Config/CalloutConfig.lua`, and sends it to the pinger's own side only. Marks keep off LIFELINE's beacons, the waypoint's arrow and the countdown, each of which says where it is (`getBoxes`, `getCountdownRect`) |
+| `UI/CalloutController.lua` | `"CalloutController"` | pings and messages: a tap on PING asks the server to mark what is under the crosshair, a hold opens `UI/CalloutWheel.lua`, and what comes back (`Remotes.Event.Callout`) is drawn as a mark on the thing or a chip over the speaker, and so is what survivors say by themselves (`VoiceService`; the SURVIVOR CALLOUTS setting). `SurvivorService` decides what was pinged and what it is called, with `Shared/Config/CalloutConfig.lua`, and sends it to the pinger's own side only. Ten seconds between two messages (`CalloutConfig.LineEvery`, Roblox's rule), during which the wheel opens dimmed and counts; pings keep their 1.6. Marks keep off LIFELINE's beacons, the waypoint's arrow and the countdown, each of which says where it is (`getBoxes`, `getCountdownRect`) |
 | `UI/SubtitleController.lua` | `"SubtitleController"` | callouts and captions, one line at a time. A line of rank 2, somebody in trouble, goes in front and cuts the running one short, which comes back after it; while nobody is speaking, also what a special infected is heard to do and which side it is on (`InfectedCue`, the INFECTED CAPTIONS setting) |
 | `UI/PinCard.lua` | *(a helper)* | the words on the screen of somebody who is held: HUNTER HAS YOU, NICK IS 14 M AWAY, and TAP SHOVE while `FL_TearFree` says it would help. `OverlayController` draws them on its status card |
 | `UI/OverlayController.lua` | `"OverlayController"` | vignette, incap/death screens (and who is getting you up, and in how long), the card of somebody who is held (`getCardBox` is where that card stands, down or held, for the marks that keep off it), chapter cards, bile, and when `UI/LensBlood.lua` draws |
@@ -2091,7 +2098,10 @@ enchantment book in front of the first live survivor (`EnchantService:dropBook`)
 Last Light on its own clock through ExtractionService's real step, recording
 nothing, `Dark` runs wave 13's lights (`DarkWave:now`), `Wall` brings the wave's next wall or a false alarm
 (`DirectorService:callSurge`), and `Restock` runs `LevelService:restockItems` with a report table and
-prints one line per item section. `Badge` shows a badge's card and earns nobody one. `Season` hands over to
+prints one line per item section. `Badge` shows a badge's card and earns nobody one. `Beta:<days>` is the strip in the menu that
+many days before Beta, `Bouncer` puts three made-up people on REMOVED AND BANNED, `Stairs` says which first step everybody is on,
+`Watch` what the server has noticed about how they move, `Words` lets the wheel's filter fail, and `Intro:BigSkip` is the film of a
+first round. `Season` hands over to
 `SeasonService:debug`, which puts the profiles aside (`ProfileService:lendSeason`) as `Smith` does. `Stage`, `Job`, `Boards`,
 `Gold` and `Morning` are Classic's and go to the service that has them, which answers with a word and a reason (`test`). `Poses` and `Models` hand over to
 `Round/PoseLineup` and `Round/ModelLineup`; the second stands up the things the
@@ -2180,11 +2190,14 @@ false; the module registers and does nothing else. See `docs/RANDOM_EVENTS.md`,
 | `UI/NametagController.lua` | `"NametagController"` | teammate nametags in prep and breathers |
 | `UI/GoalBook.lua` | `"GoalBook"` | what the player is working toward, in words, with `~N ROUNDS` estimates |
 | `UI/MenuNameplate.lua` | `"MenuNameplate"` | the menu's top-right plate: chip, name, XP bar, career line, wallet |
+| `UI/LastCall.lua` | *(none — a helper)* | the strip of paper in the menu's top bar that says Beta is coming, with ALPHA SURVIVOR on it (`Config/BetaConfig`). Made, laid out and stepped by MainMenuController, and never made with `LastCall` off or once Beta is out |
 | `UI/MenuCinema.lua` | `"MenuCinema"` | the menu's letterbox, gate and film grain, and the subtitle line under PLAY; builds, steps and gates `UI/MenuOutside`; stepped by MainMenuController |
 | `UI/MenuTonight.lua` | `"MenuTonight"` | NOW SHOWING: takes over the lobby panel MainMenuController builds (`attach`) and is the only writer of where its lines stand; the map's picture, STARRING and the pips; `getLeft()` for whatever has to stop short of it |
 | `UI/PicturePatches.lua` | *(none — a helper)* | `attach(label, behind)` once for a label that may show a picture with a red cross in it: small patches in the color of what is beside it, from `PictureConfig.Covers`, that stay where they belong however the label is cropped, resized, tinted or faded. MenuTonight, VoteCaseFile and MapVoteController |
 | `UI/MenuParty.lua` | `"MenuParty"` | who you are playing with, on the menu itself: the row of round places between the title and PLAY, an invitation's card (X and Y on a controller), and one line of news; attached, laid out and stepped by MainMenuController, told the party by PlayController (`show`) |
-| `UI/PlayerListController.lua` | `"PlayerListController"` | WHO IS HERE, in the place of Roblox's player list, which `MainMenuController.applyCoreGui` keeps off for as long as `PlayerListConfig.Enabled`: `open()`, `close()`, `toggle()`, `isOpen()`, `leavesControls()` (true while Tab is only held). Its round button is told where it may be by MainMenuController (`setButtonVisible` in a round, beside the pause button's; `setMenu`), and PlayController says when the party is another one (`partyChanged`). No loop and no remote; rows listen to attributes only while it is up. The callsign or title somebody wears stands between their badges and what they are doing, where a row has the room. Off, nothing of it is built |
+| `UI/PlayerListController.lua` | `"PlayerListController"` | WHO IS HERE, in the place of Roblox's player list, which `MainMenuController.applyCoreGui` keeps off for as long as `PlayerListConfig.Enabled`: `open()`, `close()`, `toggle()`, `isOpen()`, `leavesControls()` (true while Tab is only held). Its round button is told where it may be by MainMenuController (`setButtonVisible` in a round, beside the pause button's; `setMenu`), and PlayController says when the party is another one (`partyChanged`). No loop, and no remote but an owner's (`BouncerAct`); rows listen to attributes only while it is up. The callsign or title somebody wears stands between their badges and what they are doing, where a row has the room. Off, nothing of it is built |
+| `UI/BouncerButtons.lua` | *(none — a helper)* | REMOVE, BAN and LET BACK IN for one person, with their questions: `new(parent, onDone, onAsk?)`, `set(person, can)`, `resize(w, h)`, `asking()`, `rest()`, `first()`, `destroy()`. A strip never changes its height, and what has just appeared takes no press for `BouncerConfig.Settle` |
+| `UI/BouncerPage.lua` | `"BouncerPage"` | REMOVED AND BANNED, for the owner: who left in the last half hour, who is banned, a name to type. Opened from the head of WHO IS HERE, to which its CLOSE leads back (`close()` alone does not). Only built on an owner's machine |
 | `UI/NameCard.lua` | (a plain module) | the seventeen name cards of `LookConfig` (the plain one, twelve to buy or earn, and the four of THE LONG NIGHT), drawn out of frames, lines and gradients: `NameCard.new(parent, width)` (`width / 4` high) with `show(info)`, `resize(width)`, `live(on)`, `destroy()`; `NameCard.of(player)` reads what somebody wears, `NameCard.watch(player, fn)` says when that changes. A worn color is moved toward black or white until it can be read on the card. A new card is a row in `LookConfig` and a design under the same id here |
 | `UI/PartyPage.lua`, `UI/PartyFace.lua` | *(none — helpers)* | the PARTY page of the PLAY panel (places, code, everybody else here, READY, Roblox's invite window), made by PlayController; one round place, used by both and by the card |
 | `UI/BestLine.lua` | *(none, a helper)* | YOUR BEST or NEW BEST for the results poster: Classic's `bestWave`, Campaign's `bestCampaignWave`, against the wave this round reached. Read when RoundEnded comes, which is before the new record does. Nothing for a first round, a record that was not read, Versus, EVERY MAN and somebody who only watched. `UITheme.Reveal.Best` |
@@ -2665,6 +2678,61 @@ Remotes: `SendFeedback` and `AskFeedback` up, `FeedbackAnswer` and `FeedbackPage
 The marks `felt1`, `felt4` and `felt12` in `taught` say that a question was asked; SHOW TIPS AGAIN keeps them.
 `FeedbackConfig.Enabled`. For the owner: docs/FEEDBACK.md.
 
+At the foot of the count stands LOOKED LIKE CHEATING: how many people were noticed for what that day, out of how many who
+played (`odd`, kind to people, and `played` in the day's page). The kinds are the Watchbook's, the words `BouncerConfig.word`'s.
+The same goes to Roblox as the custom event `Noticed`, once for each person, kind and visit. No name and no UserId in either.
+
+### What nobody can do, and who is sent away
+
+| module | registry name | what it does |
+|---|---|---|
+| `Security/Watchbook.lua` | *(none, a plain module)* | the server's memory of what somebody did that nobody can: `note(player, kind, how?)`, `of`, `total`, `played`, `takeDay`, `takePlayed`, `noted`, `forget`. It lasts as long as they are here, and half an hour longer (BouncerService), and never punishes. The day counts accounts, not visits. `Flung`, thrown at a speed of the body's own, can be somebody else's doing: nobody is put out for it |
+| `Security/MoveWatch.lua` | `"MoveWatch"` | whether bodies go where legs could take them: Fast, Far, Air, Wall. `excuse(player, seconds, why, own?)` for whoever moves a body on purpose; `own` when it is not the server but something in the player's hand, and then it is still looked at whether they come down again |
+| `Security/WatchRules.lua` | *(none, data)* | its numbers and its two switches, `Enabled` and `Act`. On the server only |
+| `Security/Habits.lua` | *(none, a plain module)* | tells a bad moment from a habit in what clients send: Shots, Hits, Reach. `mayAsk(player, what)` for a handler that answers every press in words, `paused(player)` for everything a survivor can do, `fine(player, what)` takes back what was counted when the same thing is in order again. Each gun has a clock of its own and drawing them has one; a Classic Tool's pace is its own and is not asked. It keeps twelve seconds of where each body has been, for shots that come late |
+| `Security/GateService.lua` | `"GateService"` | hears every remote beside whoever answers it, and counts (Flood) |
+| `Security/GateRules.lua` | *(none, data)* | the numbers and switches of those two. On the server only. `Pass.Ask` is empty until it has been tried in the published game (docs/BACKLOG.md) |
+| `Security/BouncerService.lua` | `"BouncerService"` | REMOVE and BAN, for `GameConfig.isOwner` and nobody else. `turnedAway(player)`: sent away at the door as they came in, and RoundService says nothing of their going |
+| `Round/LeaveMatch.lua` | *(none, a plain module)* | LEAVE MATCH by the player's press or by the server's: `left` and `putOut(player)` |
+
+**MoveWatch** asks first whose body it is (network owner, anchored, seat, state), so whatever moves a survivor the way this
+game does it, `SetNetworkOwner(nil)` and back again, is known without a word. Whoever moves one otherwise calls `excuse`. With
+`Act` false it writes into the Watchbook and touches nobody; with `Act` it puts them back to where they last stood honestly,
+and after `OutAfter` notes in one round takes them out of it through `Round/LeaveMatch`. **Whoever has to hear of LEAVE
+MATCH connects to `LeaveMatch.left`, never to the remote.**
+
+**Every handler refuses for itself**, silently and by its own rules. Habits is told what was asked for and finds out whether it
+goes on, and only that is written down. A new remote that acts on the round asks `Habits.paused(player)` as well: in a paused
+round (PauseService) nothing is done. The numbers never go into `src/shared`, where a client could read them.
+
+**What a survivor has running keeps its time in a pause.** An ability's module may have `waited(seconds)`, which AbilityService
+calls once as the round goes on; a special's may have `onPaused(model, paused)` for whatever moves by itself, like the mover on
+a Jockey's victim (InfectedService); `InfectedBrain:waited` moves the brain's own deadlines, and ProjectileService those of
+bombs, fires and puddles. A new effect with a deadline on `os.clock` needs one of these.
+
+**A Classic Tool** fires by its own scripts. Roblox sets it off by itself as well, with a tap on the world and with R2 when
+nothing of ours has the button. For as long as FIRE would do nothing (empty, in a reload, a page up, on the floor)
+`WeaponController` sets the Tool's `ManualActivationOnly`, and only our own `Tool:Activate()` can.
+
+**REMOVE** is `Player:Kick` and a UserId in memory (`isOut(userId)`): whoever comes back to this server is sent away at the
+door. **BAN** is `Players:BanAsync` for the whole game, for a day or a week without the person's other accounts, for good with
+them. It needs `Players.BanningEnabled` (on unless somebody switched it off in Studio; no script can read or set it), and does
+not work in Studio. No script can list bans (Creator Hub can: Moderation, Bans), so they are written down in the DataStore `FL_Bans_v1`, key `bans`: `{ v, list = { { i = UserId,
+a = when, e = until, or -1 } } }`, at most 200, those that are over thrown out at each write. A ban that was lifted on another
+server is lifted here when they come in (`byRoblox`). An act waits twenty seconds for the one before it, and what Roblox answers
+later than that changes nothing any more: what was done last stands (`latest`). For the owner: docs/FAIR_PLAY.md. What stands beside a name is
+the Watchbook's, sent to owners who are looking and to nobody else. Remotes: `BouncerAct` up, `BouncerNews` down.
+`BouncerConfig.Enabled`.
+
+### The first steps
+
+`Economy/StairsService.lua` (`"StairsService"`) counts the first nine steps of somebody new for Roblox's onboarding funnel,
+and sends one custom event `RoundEnd` for everybody at the end of each round (`StairsConfig`). It keeps nothing. It hears of a
+round's end from `RoundBook.written(player, row, left, again)`, and that the loading screen is gone from the remote `MenuSeen`.
+`Round/FirstRound.lua`, a plain module, says who has never finished a round, and whether the round that is on is one player's
+first and nobody else's. RoundService takes the short gate, prep and first quiet of `GameModeConfig.FirstRound` by it, and
+`Round/Campaign/Intro` the film (`IntroConfig.FirstRound`). For the owner: docs/FIRST_STEPS.md.
+
 ### The gunsmith
 
 `docs/GUNSMITH.md` has all of it: for the owner, and a chapter for each half with what to know before changing something.
@@ -2895,7 +2963,12 @@ is not offered anything on Roblox.
 
 **What was done before there were badges** is given as the profile loads, all of it in one
 message with `before`. Somebody new has only ALPHA SURVIVOR then, which is told like any
-other. That one is `BEFORE_BETA` at the top of the file: false on the day Beta goes out.
+other. That one ends with `BetaConfig.Out`. From then on `ProfileService` decides, the first
+time a server of Beta reads a profile, whether its player was here before (THE DAY BETA
+GOES OUT in its header), writes that down as `beta` in the same write as the badge, and
+`BadgeService` only tells them. `docs/BETA_DAY.md` has that day in order. ALPHA SURVIVOR is written into the save
+before Roblox is asked for theirs, so no server that dies can leave somebody with the one and not the other. And once there
+is a mark, `ProfileService.hasLook` goes by the badge for the card ALPHA, whatever the switch says.
 
 **On Roblox** every earned one with an id is offered four seconds after a join, at every
 round's end and as it is earned, one after the other with 1.5 seconds in between. What

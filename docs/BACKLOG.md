@@ -18,18 +18,30 @@ each one names where the answer ended up.
 
 ## The day Beta goes out
 
-What has to change on that one day, all of it in one version:
+All in the code hangs on `BetaConfig.Out` since alpha 80d, and the day in order is `docs/BETA_DAY.md`.
 
-- [ ] `GameConfig.Version` says BETA. It stands in the corner of the main menu.
-- [ ] `BEFORE_BETA = false` at the top of `src/server/Economy/BadgeService.lua`: ALPHA SURVIVOR is not given any more, and whoever
-      has it keeps it.
-- [ ] The name card **ALPHA** ("for playing before Beta") stops with it. Today everybody has it, and nothing about it is stored:
-      `LookConfig.isEarned` says yes to anybody. From that day on it has to go by the badge in the profile.
-- [ ] Whoever played before the badge was there (before alpha 80a) and has not been back since has neither. When a Beta server
-      reads a profile for the first time, one that has rounds in it and no badge belongs to such a player, and gets both. A new
-      player's profile is empty at that moment. So the profile needs a mark that a Beta server has seen it.
-- [ ] `docs/STORE_PAGE.md` says "This game is in alpha", and so does the text on Roblox.
-- [ ] Restart all servers (Creator Dashboard).
+- [ ] `BetaConfig.At` once the day is certain, two weeks before at the latest.
+- [ ] `BetaConfig.Out = true` on the day itself, and restart all servers.
+- [ ] The text on Roblox: it stands ready in `docs/STORE_PAGE.md` under *The text for Beta day*.
+- [ ] Perhaps: whoever came in once before 80a and did nothing has `beta = "Empty"` and no badge. A later build could still
+      give it to them.
+- [ ] Perhaps: somebody whose save was lost but who has ALPHA SURVIVOR on Roblox could be given it back in the game
+      (`UserHasBadgeAsync`, for `New` and `Empty` only).
+
+---
+
+## After a week of alpha 80d
+
+- [ ] Read LOOKED LIKE CHEATING in WHAT PLAYERS SAY on some days, and the event `Noticed` on the Creator Hub. No line under anybody
+      known to be honest: `WatchRules.Act = true`, and whoever flies, jumps across the map or runs far too fast is put back to where they stood.
+- [ ] Buy a pass in the published game with an account that has not got it and with `GateRules.Pass.Ask = { 240, 720 }`, stay a
+      quarter of an hour, and look at that name in WHO IS HERE. Nothing there: the two numbers can stay. A PASS ROBLOX DID NOT
+      CONFIRM there: leave the list empty, because then Roblox goes on saying no about people who have paid.
+- [ ] Read the onboarding funnel (`docs/FIRST_STEPS.md`): on which step do new players stop?
+- [ ] The owner enters `docs/QUICK_WORDS.md` in Creator Hub, and answers the content questions with `docs/CONTENT_QUESTIONS.md`.
+      Before that they look through the zombies and the four maps for painted blood, open wounds, alcohol, casinos and symbols.
+- [ ] Three pictures of the game's page have to be taken again (last wave, Versus, Every Man), and the mode menu is not for Home.
+      `docs/STORE_PAGE.md`.
 
 ---
 
@@ -130,6 +142,54 @@ try. Then check that one led in circles round a pillar still breaks out of it.
 ---
 
 ## Gore
+
+### 8. What is in the air still lands in a pause
+
+A rocket, a bottle or a pipe bomb that is flying comes down though the horde stands still. Since alpha 80d a pipe bomb on the
+ground keeps its fuse, and fires and puddles burn no further. Abilities go on cooling down in a pause, on purpose
+(`PauseService` says why).
+
+### 9. The Classic Tools and an empty magazine
+
+Their own scripts fire whether our magazine is empty or not. An honest client does not ask them to, and since alpha 80d Roblox's
+own tap and R2 are shut as well while there is nothing in it (`WeaponController.guardNativeTool`). A changed client still can. It
+is noted when it shows (`NativeToolService`). To close it, the owner's Tool scripts would have to ask the server's count.
+
+### 10. What gets past the watch
+
+Some things do, on purpose: it is worse to pull an honest player around than to miss a cheater (`Security/MoveWatch`, WHAT GETS
+AWAY). An empty message from the client once a second would tell a line that hung from a jump, and could say what touched the
+body. Not built.
+
+`WatchRules` and `GateRules` are on the server only, but this repository is public, and whoever reads them knows how much is just
+little enough. They could come out of a ModuleScript in the place's ServerStorage that is not in the repository, or the
+repository could be made private. The owner decides.
+
+### 11. A first round alone still votes for the map
+
+Twenty seconds of it for somebody who presses nothing, about four maps they have never seen. It could have a shorter clock, like
+the three others in `GameModeConfig.FirstRound`, or no vote at all. Left as it is: it is a choice. And the funnel cannot say
+"lost without a kill": Roblox fills in the step. SHOP at TONIGHT'S JOB is a page on which somebody new can buy nothing yet.
+
+### 12. No pause while a stranger stands in the menu
+
+Whoever plays alone can pause, and alone means that nobody else is on that server, not even in the menu. It could mean "nobody else in
+the round"; then somebody who presses PLAY would have to end the pause. As in 80c. The owner decides.
+
+### 13. The dearest thing in the watch
+
+`MoveWatch`'s `shoved` asks for every part within twelve studs of two places, at every look in which somebody was quicker than their
+legs. The whole watch costs a server about 2 in 100 of what it does with eight players and sixty zombies, and 4 to 5 when all eight
+are on bad lines. Without the folder `Infected` in that box (its bodies are the server's), or asked only when something is about to be
+written down, it would be less. It decides whom the watch believes, so not without its tests.
+
+### 14. Small things about data and names
+
+`FL_Bans_v1` holds UserIds. If Roblox ever asks for somebody's data to be deleted their entry has to go out of it: LET BACK IN
+does that, and lifts the ban. REMOVE holds for one server; with only one running, Roblox sends them back to that one, and they stay
+out until it closes. Roblox makes chat of the platform's own binding in May 2027: the wheel uses remotes and captions of
+ours, so nothing breaks, but Quick Words is the way Roblox names for ready-made words. PAIN PILLS and the ADRENALINE needle could be
+read as drugs by somebody strict: answered with no, and if Roblox complains they need another name and another look.
 
 ### 4. Shoot limbs off properly
 

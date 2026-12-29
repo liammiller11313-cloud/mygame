@@ -400,6 +400,10 @@ local function knockAside(state: State, player: Player, root: BasePart, velocity
 		root:SetNetworkOwner(nil)
 	end)
 	root.AssemblyLinearVelocity = velocity
+	local watch = Registry.find("MoveWatch")
+	if watch then
+		watch:excuse(player, OWNERSHIP_RESTORE_TIME + 1, "knocked aside by a Charger")
+	end
 	task.delay(OWNERSHIP_RESTORE_TIME, function()
 		local survivors: any = Registry.find("SurvivorService")
 		if survivors and survivors:getPinnedBy(player) then

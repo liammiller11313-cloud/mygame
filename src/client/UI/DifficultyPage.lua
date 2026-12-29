@@ -876,7 +876,7 @@ local function stepClock(dt: number, serverNow: number)
 		return
 	end
 	local shared = lobbyEnds > 0 and lobbyEnds - deadline <= SAME_CLOCK
-	local value = math.max(math.ceil((if shared then lobbyEnds else deadline) - serverNow), 0)
+	local value = math.max(0, math.ceil((if shared then lobbyEnds else deadline) - serverNow))
 	local before = state.shown.seconds
 	if changed("seconds", value) then
 		ui.seconds.Text = tostring(value)

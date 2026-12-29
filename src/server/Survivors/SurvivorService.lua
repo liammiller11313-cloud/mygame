@@ -57,7 +57,9 @@ local Types = require(Shared.Types)
 local EngineCompat = require(Shared.Util.EngineCompat)
 local ReachClear = require(Shared.Util.ReachClear)
 
+local PlayerText = require(script.Parent.Parent.Economy.PlayerText)
 local WorkHolds = require(script.Parent.Parent.Round.WorkHolds)
+local Habits = require(script.Parent.Parent.Security.Habits)
 local Refusal = require(script.Parent.Refusal)
 local SlideRules = require(script.Parent.SlideRules)
 local SpawnApart = require(script.Parent.SpawnApart)
@@ -955,6 +957,10 @@ local function releaseLedge(record)
 		local facing = if pose then pose.Rotation else CFrame.identity
 		root.CFrame = CFrame.new(recovery) * facing
 	end
+	local watch = Registry.find("MoveWatch")
+	if watch then
+		watch:excuse(record.player, 1.5, "off the ledge")
+	end
 	--[[ Back to the client that owns it. An anchored part is server-simulated,
 	     and a character left that way feels laggy to the person playing it. ]]
 	pcall(function()
@@ -1440,6 +1446,11 @@ function SurvivorService:_holdUntilReady(player: Player, record)
 			pcall(function()
 				root:SetNetworkOwnershipAuto()
 			end)
+		end
+		-- A map they still wait for: until it is there, they walk through walls and off floors they cannot see.
+		local watch = Registry.find("MoveWatch")
+		if watch and not clientHasMap(player) then
+			watch:excuse(player, 30, "their map is late")
 		end
 	end
 
@@ -2669,6 +2680,10 @@ function SurvivorService:ledgeHang(player: Player, pose: CFrame?, recovery: Vect
 			root.AssemblyLinearVelocity = Vector3.zero
 			root.AssemblyAngularVelocity = Vector3.zero
 			root.CFrame = CFrame.new(recovery) * (if pose then pose.Rotation else CFrame.identity)
+			local watch = Registry.find("MoveWatch")
+			if watch then
+				watch:excuse(player, SPAWN_OWNERSHIP_TIME + 1, "stood back on the ledge")
+			end
 			record.charTrove:add(task.delay(SPAWN_OWNERSHIP_TIME, function()
 				if root.Parent and not root.Anchored then
 					pcall(function()
@@ -3620,6 +3635,8 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
 		then
 			-- The prompt measures to the spot that was looked at, and this to the middle of the thing.
 			Refusal.say(player, "STEP UP TO IT")
+		elseif position then
+			Habits.reach(player, (record.root.Position - position).Magnitude, INTERACT_RANGE)
 		end
 		return
 	end
@@ -3632,6 +3649,10 @@ function SurvivorService:_beginInteract(player: Player, target: Instance)
 	local position = targetPlayer and records[targetPlayer].root and records[targetPlayer].root.Position
 		or pivotOf(target)
 	if not position or distanceSquared(record.root.Position, position) > INTERACT_RANGE * INTERACT_RANGE then
+		-- (Not for a person: their own game says where they are, and a changed one can step out from under every press.)
+		if position and not targetPlayer then
+			Habits.reach(player, (record.root.Position - position).Magnitude, INTERACT_RANGE)
+		end
 		return
 	end
 	if self:_walledOff(record, target, kind, targetPlayer) then
@@ -4160,13 +4181,20 @@ function SurvivorService:_stepRecord(record, dt: number, now: number)
 		self:_stepTear(record, now)
 	end
 
+	--[[ But not in a pause: whoever left the menu open for some minutes came back without what the pills had given
+	     them, and that can be all but one point of what they have. ]]
+	local still = (record.adrenalineUntil > 0 or record.tempHealth > 0)
+		and Workspace:GetAttribute(Attributes.Game.Paused) == true
+	if still and record.adrenalineUntil > 0 then
+		record.adrenalineUntil += dt
+	end
 	if record.adrenalineUntil > 0 and now >= record.adrenalineUntil then
 		record.adrenalineUntil = 0
 		record.tempDecay = S.PillDecayPerSecond
 	end
 
 	-- White health always drains, in every state. It is a clock, not a resource.
-	if record.tempHealth > 0 then
+	if record.tempHealth > 0 and not still then
 		record.tempHealth = math.max(record.tempHealth - record.tempDecay * dt, 0)
 		if self:_isUpright(record) then
 			self:_refreshUprightState(record)
@@ -4381,9 +4409,9 @@ function SurvivorService:calledAgo(player: Player): number
 end
 
 --[[ Whether this player may say something now, and if so the clock starts
-     again. Pings and messages share one clock, and a message is counted as
-     well: see CalloutConfig. Somebody who is only watching the round has no
-     say in it. ]]
+     again. Pings and messages share one clock, and a message has a longer one of
+     its own and is counted as well: see CalloutConfig. Somebody who is only
+     watching the round has no say in it. ]]
 local function mayCall(record, message: boolean?): boolean
 	local now = os.clock()
 	if
@@ -4393,6 +4421,10 @@ local function mayCall(record, message: boolean?): boolean
 		return false
 	end
 	if message then
+		-- Nor while Roblox is still being asked about the last one (lineRefused).
+		if record.lineAsked or (record.lineAt and now - record.lineAt < CalloutConfig.LineEvery) then
+			return false
+		end
 		local sent = record.messagesAt or {}
 		record.messagesAt = sent
 		while sent[1] and now - sent[1] >= CalloutConfig.MessageWindow do
@@ -4402,9 +4434,40 @@ local function mayCall(record, message: boolean?): boolean
 			return false
 		end
 		table.insert(sent, now)
+		record.lineAt = now
 	end
 	record.calloutAt = now
 	return true
+end
+
+--[[
+	Why a line off the wheel may not be said by this player, in the words they read, or
+	nil when it may: what Roblox's filter makes of it for them.
+
+	Yields the first time they say it, and has the answer from then on for as long as
+	they are here. The line goes out as its number, so all the filter can change is
+	whether it goes out at all; a line it has taken a word from is never said.
+]]
+local function lineRefused(record, player: Player, index: number): string?
+	if not CalloutConfig.ByTheRules then
+		return nil
+	end
+	local switches = Registry.find("TestSwitches")
+	local testing = if switches and RunService:IsStudio() then switches.wordsAnswer() else nil
+	if testing then
+		return if testing == "blocked" then CalloutConfig.NotAllowed else CalloutConfig.NotSent
+	end
+	local allowed = record.linesAllowed or {}
+	record.linesAllowed = allowed
+	if allowed[index] == nil then
+		local line = CalloutConfig.Phrases[index].line
+		local shown = PlayerText.filtered(player, line, CalloutConfig.FilterAgain)
+		if shown == nil then
+			return CalloutConfig.NotSent
+		end
+		allowed[index] = shown == line
+	end
+	return if allowed[index] then nil else CalloutConfig.NotAllowed
 end
 
 --[[ Whether a spot is near enough for this player to be looking at: from their own
@@ -4678,7 +4741,7 @@ function SurvivorService:start()
 	serviceTrove:connect(Remotes.Event.BeginInteract.OnServerEvent, function(player, target)
 		-- Other systems (doors, level triggers) listen on this remote too; an
 		-- unrecognised target is silently not ours.
-		if typeof(target) == "Instance" then
+		if typeof(target) == "Instance" and not Habits.paused(player) then
 			self:_beginInteract(player, target)
 		end
 	end)
@@ -4745,7 +4808,11 @@ function SurvivorService:start()
 	end)
 
 	--[[ And the message wheel. All that arrives is a place in
-	     CalloutConfig.Phrases, and all that is sent on is the same number. ]]
+	     CalloutConfig.Phrases, and all that is sent on is the same number, once
+	     Roblox's filter has let it through. The ten seconds until the next one count
+	     from when it was said, and one that was not said costs none: only the short
+	     clock it shares with the pings runs on, so that a server whose filter is
+	     down is not asked by every key that is hammered. ]]
 	serviceTrove:connect(Remotes.Event.SendCallout.OnServerEvent, function(player, index)
 		if typeof(index) ~= "number" or CalloutConfig.Phrases[index] == nil then
 			return
@@ -4754,6 +4821,36 @@ function SurvivorService:start()
 		if not record or not mayCall(record, true) then
 			return
 		end
+		local asked = {}
+		record.lineAsked = asked
+		-- A line that was not said costs no turn, and whoever chose it reads why.
+		local function unsaid(why: string?)
+			record.lineAsked = nil
+			record.lineAt = nil
+			table.remove(record.messagesAt)
+			Remotes.Event.Callout:FireClient(player, { player = player, phrase = index, refused = true })
+			if why then
+				Remotes.Event.Notice:FireClient(player, { text = why, tone = "Warn", no = true })
+			end
+		end
+		-- An answer that takes too long is none: the moment has gone by, and without this one that never comes would
+		-- leave them without a voice for the rest of their visit.
+		task.delay(CalloutConfig.LineLate, function()
+			if record.lineAsked == asked and records[player] == record then
+				unsaid(CalloutConfig.NotSent)
+			end
+		end)
+		local why = lineRefused(record, player, index)
+		-- They may have left while Roblox was asked, or been told already, or be only watching by now.
+		if records[player] ~= record or record.lineAsked ~= asked then
+			return
+		end
+		if why or record.state == STATE.Spectating then
+			unsaid(why)
+			return
+		end
+		record.lineAsked = nil
+		record.lineAt = os.clock()
 		sendCallout(player, { player = player, phrase = index })
 	end)
 

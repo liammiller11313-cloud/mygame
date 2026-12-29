@@ -53,6 +53,12 @@ already when PAUSE was pressed is not drawn until the list goes.
 - **The round.** The schedule is held still using the same push-`startedAt`-
   forward trick the ready gate has used since before pausing existed. No wave
   boundary, boss release or round end moves closer.
+- **What you have running** (since alpha 80d). A turret, a shield, a walrus, an airstrike and
+  the cold keep the time they had, a pipe bomb its fuse, a fire and a puddle theirs,
+  and pills the health they lent. A Jockey on your back does not steer on.
+- **You.** Nothing that is asked for in the round is done while it is paused. A client that
+  goes on asking for more than five seconds without a rest has its pause ended
+  (`GateRules.Paused`); the game itself asks for nothing behind the menu.
 
 ### What does not
 
@@ -76,6 +82,9 @@ It used to go as the second player connected, up to forty seconds earlier on a
 tablet. That second player is mostly a friend whose connection dropped, and the
 one who had paused to wait for them was killed behind the open menu while the
 other was still looking at a loading screen.
+
+Whoever had paused hears it, and reads under RESUME, in red: *Somebody is here now. The
+round goes on!*
 
 ### HOW TO PLAY holds it too
 

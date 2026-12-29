@@ -13,7 +13,7 @@
 	the crosshair when the button went down.
 
 	── WHAT THE OTHERS GET ─────────────────────────────────────────────────────
-	A ping used to be a line of captions and nothing else, "Supplies here!", which
+	A ping used to be a line of captions and nothing else, "Supplies here", which
 	said neither which supplies nor where. It is a mark now as well: a square of
 	the pinger's colour with a picture in it, MEDKIT over it, and under that who
 	is pointing and how far it is, NICK · 18m. It stands over the thing, walls or
@@ -41,8 +41,9 @@
 	── WHAT IT IS CALLED IS THE SERVER'S TO SAY ────────────────────────────────
 	All that goes up is a spot and a part, or a number. The kind, the name and the
 	picture come back from the server (CalloutConfig.describe), to the pinger's
-	own side only, and the sender hears it when everybody else does. `describe` is
-	asked here too, but only to find what a player meant to point at: a pill
+	own side only, and the sender hears it when everybody else does. A line that
+	Roblox's filter did not let through comes back to its sender alone, `refused`.
+	`describe` is asked here too, but only to find what a player meant to point at: a pill
 	bottle thirty studs off is four pixels wide, so when the crosshair is on
 	nothing with a name, or on a tower or a door behind the thing, the nearest
 	thing beside it that has one is taken.
@@ -286,8 +287,9 @@ local state = {
 	press = nil :: any,
 	-- Something to say that the clock is not ready for yet. The newest only.
 	waiting = nil :: any,
-	-- When the server will next take something from me, and when I last sent messages.
+	-- When the server will next take something from me, when a line, and when I last sent messages.
 	readyAt = 0,
+	lineAt = 0,
 	messagesAt = {} :: { number },
 	quietUntil = 0,
 	hinted = false,
@@ -507,13 +509,19 @@ end
 
 -- ── sending ─────────────────────────────────────────────────────────────────
 
--- How many more messages the server would take from me just now.
-local function messagesLeft(now: number): number
+--[[ How many seconds until the server would take a line from me, 0 or less for now. Not the
+     clock lines share with the pings: that is over before a wheel is read, and what is
+     chosen meanwhile waits it out (flush). ]]
+local function lineLeft(now: number): number
 	local sent = state.messagesAt
 	while sent[1] and now - sent[1] >= CalloutConfig.MessageWindow do
 		table.remove(sent, 1)
 	end
-	return CalloutConfig.MessageLimit - #sent
+	local left = state.lineAt - now
+	if #sent >= CalloutConfig.MessageLimit then
+		left = math.max(left, sent[1] + CalloutConfig.MessageWindow - now)
+	end
+	return left
 end
 
 --[[ The first ping of a session says that the same button does more: nothing on
@@ -542,6 +550,7 @@ local function flush(now: number)
 	state.readyAt = now + CalloutConfig.Cooldown + SEND_MARGIN
 	if waiting.phrase then
 		table.insert(state.messagesAt, now)
+		state.lineAt = now + CalloutConfig.LineEvery + SEND_MARGIN
 		Remotes.Event.SendCallout:FireServer(waiting.phrase)
 		return
 	end
@@ -607,7 +616,7 @@ local function stepPress(now: number)
 	elseif not press.wheel and now - press.at >= CalloutConfig.HoldTime then
 		press.wheel = true
 		local scheme = input:getScheme()
-		CalloutWheel.open(scheme, press.from, messagesLeft(now) <= 0)
+		CalloutWheel.open(scheme, press.from, lineLeft(now))
 		holdLook(scheme ~= "Touch")
 	end
 end
@@ -1379,7 +1388,7 @@ local function step(dt: number)
 		local under = prompt ~= nil
 			and typeof(prompt.staysUnderWheel) == "function"
 			and prompt:staysUnderWheel()
-		CalloutWheel.step(dt, state.press and state.press.touch, under)
+		CalloutWheel.step(dt, state.press and state.press.touch, under, lineLeft(now))
 	end
 	if #chips == 0 and #marks == 0 then
 		return
@@ -1451,8 +1460,27 @@ local function onAuto(from: Player, payload: any)
 	end
 end
 
+--[[ My own line, back from the server. The ten seconds count from when it was said there, which
+     was before now, so from now they are never too short, however long the way up took. One
+     that was not said costs nothing, and the reason stands in the notice that comes with it. ]]
+local function onOwnLine(refused: boolean)
+	if refused then
+		state.lineAt = 0
+		table.remove(state.messagesAt)
+	else
+		state.lineAt = math.max(state.lineAt, os.clock() + CalloutConfig.LineEvery)
+	end
+end
+
 local function onCallout(payload: any)
-	if typeof(payload) ~= "table" or not shown() then
+	if typeof(payload) ~= "table" then
+		return
+	end
+	-- Before anything is asked about the screen: the clock runs behind a menu as well.
+	if payload.phrase ~= nil and payload.player == player then
+		onOwnLine(payload.refused == true)
+	end
+	if payload.refused == true or not shown() then
 		return
 	end
 	local from = payload.player

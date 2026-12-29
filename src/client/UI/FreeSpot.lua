@@ -102,7 +102,8 @@ local function gather(
 				continue
 			end
 			local each: any = child
-			if not each.Visible then
+			-- (The menu's strip about Beta makes way for every card by itself: UI/LastCall.)
+			if not each.Visible or each.Name == "LastCall" then
 				continue
 			end
 			local at, size = each.AbsolutePosition, each.AbsoluteSize

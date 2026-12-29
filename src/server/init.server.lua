@@ -301,9 +301,14 @@ local MODULES = {
 	     who has won it takes, for the reason EconomyService gives above. It writes before anything yields, so the
 	     flushes of the services above it carry the row. ]]
 	"Economy/RoundBook",
+	-- The first steps of somebody new, for Roblox's own page. It hears of a round's end from the book above.
+	"Economy/StairsService",
 	--[[ Name cards, name colors and the badges on them: what is bought, what is worn, and the three attributes
 	     everybody else's screen reads. After ProfileService, whose loaded and changed it listens to. ]]
 	"Economy/LookService",
+	--[[ REMOVE and BAN for the owner of the game. A store of its own. It reads what the Watchbook says of somebody as
+	     they leave, and keeps a copy for the case that whoever fills the book has torn the page out by then. ]]
+	"Security/BouncerService",
 	--[[ The settings screen's choices, for the next visit. A store of its own, so
 	     it waits for nothing here and nothing waits for it. ]]
 	"Economy/SettingsStore",
@@ -362,6 +367,8 @@ local MODULES = {
 	"Director/DirectorService",
 	-- The final wave's extraction. Reads RoundService's signals in start().
 	"Round/ExtractionService",
+	-- How many messages a client sends altogether. It only listens and counts, so its place here says nothing.
+	"Security/GateService",
 	"Round/WallyService",
 	--[[ The workbench that stands on the map. MapService hands it every map it loads and LevelService every
 	     round that starts, both by registry name; whoever puts something on a floor asks it for room. ]]
@@ -405,6 +412,9 @@ local MODULES = {
 	"Events/JobService",
 	-- The cars' alarms. After DestructionService, which tells it what has been hit.
 	"Level/AlarmService",
+	--[[ Whether bodies go where legs could take them (Security/WatchRules has the switches). After everything that
+	     moves a survivor; whoever does it on purpose tells it, by registry name. ]]
+	"Security/MoveWatch",
 	--[[ The Studio test switches (FL_DebugTest): a book, a Tank or a Last Light
 	     on demand, and God and Calm. Last because it calls into services above
 	     it, and SurvivorService, InfectedService and DirectorService ask it
@@ -904,6 +914,11 @@ end
 	well-formed lobby payload rather than an error that surfaces as a broken HUD.
 ]]
 Remotes.Function.RequestInitialState.OnServerInvoke = function(player: Player)
+	-- A function has one listener and no more, so the one that counts messages is told from here.
+	local gates = Registry.find("GateService")
+	if gates then
+		gates:heard(player)
+	end
 	--[[ This is also the "my client has booted" signal, and the only one there
 	     is: the client invokes it once, at the end of its own two-phase boot.
 	     SurvivorService holds a joining character still until it arrives — see

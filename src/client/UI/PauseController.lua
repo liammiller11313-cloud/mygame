@@ -219,6 +219,7 @@ local BEHIND = {
 	BriefController = "FL_Brief",
 	GunsmithController = "FL_Gunsmith",
 	PlayerListController = "FL_PlayerList",
+	BouncerPage = "FL_BouncerPage",
 	FeedbackController = "FL_Feedback",
 	FeedbackPage = "FL_FeedbackPage",
 }
@@ -267,6 +268,8 @@ local state = {
 	     round ending or their death then puts an end to. ]]
 	live = false,
 	standing = false,
+	-- Somebody's game came up and ended it, behind whatever of this was up.
+	lifted = false,
 }
 
 -- Who wants the round to stand still: this list and what it leads to, and HOW TO PLAY.
@@ -577,6 +580,11 @@ local function refreshSubtitle()
 	local hardness = if roundIsOn() then HardnessWord.round() else nil
 	if resume then
 		resume.line.Text = resume.words .. (if hardness then " Tonight is " .. hardness.name .. "." else "")
+		resume.line.TextColor3 = COLOR.TextDim
+		if state.lifted and roundIsOn() then
+			resume.line.Text = "Somebody is here now. The round goes on!"
+			resume.line.TextColor3 = COLOR.Danger
+		end
 	end
 	-- And what LEAVE MATCH does, which is not the same for somebody alone.
 	local way = if PAUSE.AskBeforeLeaving then entries[#entries] else nil
@@ -753,6 +761,7 @@ end
 -- Nothing of it is left: no list, no pause, no way back to either.
 local function letGo()
 	state.visit = nil
+	state.lifted = false
 	if state.open then
 		putAway()
 	end
@@ -1293,8 +1302,16 @@ function PauseController:start()
 	     the pause being lifted OUT from under an open menu — a second player
 	     whose game has loaded does exactly that — where the overlay would
 	     otherwise go on claiming the game was stopped while the horde moved
-	     behind it. ]]
+	     behind it. That one is heard as well, over SETTINGS and the rest too: they are being
+	     eaten behind a page they took for a pause, and on a phone the line is not there. ]]
 	trove:connect(Workspace:GetAttributeChangedSignal(GA.Paused), function()
+		state.lifted = Workspace:GetAttribute(GA.Paused) ~= true
+			and next(holds) ~= nil
+			and roundIsOn()
+			and #Players:GetPlayers() > 1
+		if state.lifted then
+			UiSound.play(AudioConfig.UI.ObjectiveChange)
+		end
 		if state.open then
 			refreshSubtitle()
 		end

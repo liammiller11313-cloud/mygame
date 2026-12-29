@@ -170,8 +170,17 @@ local function server(options)
 		-- The stand-ins.
 		local round =
 			{ waveChanged = Signal.new(), phaseChanged = Signal.new(), roundEnded = Signal.new(), on = false }
+		local begun = nil
 		function round:isRunning()
 			return self.on
+		end
+		function round:getElapsed()
+			begun = if self.on then begun or os.clock() else nil
+			return if begun then os.clock() - begun else 0
+		end
+		-- (The wave of a Campaign is no badge's business, and the record wants a number.)
+		function round:getCampaignWave()
+			return 0
 		end
 		function round:getMode()
 			return workspace:GetAttribute(GA.Mode)

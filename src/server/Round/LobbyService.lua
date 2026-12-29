@@ -76,6 +76,7 @@ local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
+local GateRules = require(script.Parent.Parent.Security.GateRules)
 local Teleport = require(script.Parent.Teleport)
 
 local MM = GameModeConfig.Matchmaking
@@ -698,6 +699,29 @@ function LobbyService:createLobby(player: Player, mode: string): boolean
 	return true
 end
 
+--[[ When this player has invited that one lately, by UserId, however each of those ended. Whoever says yes is in
+     the party and cannot be asked, so this only ever fills up for somebody who does not come. ]]
+local asks: { [Player]: { [number]: { number } } } = setmetatable({}, { __mode = "k" }) :: any
+local function mayInvite(player: Player, target: Player): boolean
+	local rule = GateRules.Invites
+	if rule.Times <= 0 then
+		return true
+	end
+	local now = os.clock()
+	local mine = asks[player] or {}
+	asks[player] = mine
+	local times = mine[target.UserId] or {}
+	mine[target.UserId] = times
+	while times[1] and now - times[1] > rule.Within do
+		table.remove(times, 1)
+	end
+	if #times >= rule.Times then
+		return false
+	end
+	table.insert(times, now)
+	return true
+end
+
 --[[
 	Offers somebody in this server a place.
 
@@ -756,6 +780,13 @@ function LobbyService:inviteToParty(player: Player, userId: any, mode: any): boo
 	local said = refused[target] and refused[target][player.UserId]
 	if said and said.times > 1 and os.clock() - said.at < ASK_AGAIN then
 		answer(player, "Invite", false, "notnow")
+		return false
+	end
+
+	--[[ And one that is taken back before they could say no was no no: a party opened, closed and opened again
+	     put the same card in front of the same person every two seconds. ]]
+	if not mayInvite(player, target) then
+		answer(player, "Invite", false, "often")
 		return false
 	end
 

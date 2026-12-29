@@ -154,6 +154,13 @@ function Shield.step(_dt: number)
 	end
 end
 
+-- The round stood still for so many seconds, and the shield with it (AbilityService).
+function Shield.waited(seconds: number)
+	for _, bubble in bubbles do
+		bubble.expiresAt += seconds
+	end
+end
+
 function Shield.clear()
 	for player, bubble in bubbles do
 		destroyBubble(bubble)

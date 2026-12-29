@@ -172,6 +172,7 @@ local REASONS: { [string]: string } = {
 	pending = "THEY HAVE AN INVITE WAITING ALREADY.",
 	full = "THE PARTY IS FULL.",
 	notnow = "THEY SAID NOT NOW. ASK AGAIN IN A LITTLE WHILE.",
+	often = "YOU HAVE ASKED THEM A LOT. GIVE THEM A MINUTE.",
 	-- Whose party it was goes in as it is shown.
 	removed = "%s TOOK YOU OUT OF THE PARTY.",
 	launching = "THE PARTY IS ALREADY ON ITS WAY.",

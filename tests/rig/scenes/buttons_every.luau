@@ -7,6 +7,7 @@
 	    v=1                  every press, with what was seen and heard
 	    kinds=2              how many of a row of the same buttons are pressed (LIST.Item1, Item2, ...); 3 otherwise
 	    shots=1              a picture of every page with one of its buttons held
+	    owner=1 boot=0       the same as the owner of the game, who has REMOVE, BAN and a page more than anybody else
 
 	In a tree with UITheme.Panel.PressEverywhere = false it fails nothing and lists what does not answer (LEFT), as it
 	was up to alpha 79z.
@@ -18,6 +19,12 @@
 ]]
 
 local X = CFG.extra
+if X.owner then
+	me._p.UserId = require(moduleAt("shared/Config/GameConfig")).Owners[1]
+	boot()
+	Registry, PA =
+		require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
+end
 local UITheme = require(moduleAt("shared/Config/UITheme"))
 local AudioConfig = require(moduleAt("shared/Config/AudioConfig"))
 local OFF = UITheme.Panel.PressEverywhere == false
