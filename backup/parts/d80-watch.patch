@@ -536,8 +536,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		)
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/MoveWatch.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/MoveWatch.lua	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua	2026-12-29 07:47:56.335997985 +0000
-@@ -0,0 +1,944 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua	2026-12-29 07:52:38.308014747 +0000
+@@ -0,0 +1,948 @@
 +--!nonstrict
 +--[[
 +	MoveWatch — whether a body goes where legs could have taken it.
@@ -749,20 +749,17 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	w.air, w.hung = 0, 0
 +	w.past, w.within = nil, nil
 +	w.newAt, w.drift, w.driftAt = now, 0, 0
-+	table.insert(
-+		w.looks,
-+		{
-+			t = now,
-+			at = at,
-+			since = w.movedAt,
-+			way = 0,
-+			may = 0,
-+			quick = 0,
-+			new = false,
-+			top = w.top,
-+			owed = now - w.quietFrom,
-+		}
-+	)
++	table.insert(w.looks, {
++		t = now,
++		at = at,
++		since = w.movedAt,
++		way = 0,
++		may = 0,
++		quick = 0,
++		new = false,
++		top = w.top,
++		owed = now - w.quietFrom,
++	})
 +end
 +
 +local function lookAgo(w: Watch, now: number, seconds: number): Look
@@ -1128,12 +1125,13 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	if new then
 +		w.newAt = now
 +	end
++	local quietFrom = w.quietFrom
 +	if new or leapt then
 +		w.quietFrom = now
 +	end
 +
-+	-- Wall
-+	if (moved and gap > WALL.Gap and not quietFor(w, w.movedAt, now)) or leapt then
++	-- Wall. (Whatever ends a while of standing or drifting may be the end of a hang.)
++	if leapt or (new and now - quietFrom > WALL.Gap and not quietFor(w, quietFrom, now)) then
 +		w.evenFrom = now + WALL.Even
 +	end
 +	local past = w.past
@@ -1217,9 +1215,15 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		local lately = lookAgo(w, now, FAST.Lately)
 +		if w.quick - lately.quick >= FAST.Quick then
 +			local then_ = lookAgo(w, now, FAST.Window)
-+			-- (What they had not been seen to walk by the start of it comes in now, and is owed to them.)
++			-- (What they had not been seen to walk by the start of it, or were just making up for then, is owed to them.)
++			local owed = 0
++			for _, look in looks do
++				if look.t <= then_.t and look.t >= then_.t - FAST.MakesUp then
++					owed = math.max(owed, math.max(look.top, speed) * math.min(look.owed, FAST.Owed))
++				end
++			end
 +			local way = w.way - then_.way
-+			local may = w.may - then_.may + math.max(then_.top, speed) * math.min(then_.owed, FAST.Owed)
++			local may = w.may - then_.may + owed
 +			if way > may * FAST.Share + FAST.Spare then
 +				local how = (w.way - lately.way) / math.max(w.may - lately.may, 1)
 +				start(w, at, now)
@@ -1484,8 +1488,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +return MoveWatch
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/WatchRules.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/WatchRules.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/WatchRules.lua	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/WatchRules.lua	2026-12-29 07:47:56.125484113 +0000
-@@ -0,0 +1,169 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/WatchRules.lua	2026-12-29 07:52:38.153486310 +0000
+@@ -0,0 +1,171 @@
 +--!strict
 +--[[
 +	WatchRules — the numbers of Security/MoveWatch, which looks at how the bodies of players move.
@@ -1560,6 +1564,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	Window = 6,
 +	-- Of a hang that had begun before it so many seconds are added to it.
 +	Owed = 5,
++	-- And a body may take so long to glide to where it is after one.
++	MakesUp = 1.5,
 +	Share = 1.2,
 +	Spare = 14,
 +	Lately = 2,
@@ -1937,13 +1943,15 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_cheats.luau /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_cheats.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_cheats.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_cheats.luau	2026-12-29 07:48:17.357498192 +0000
-@@ -0,0 +1,293 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_cheats.luau	2026-12-29 07:54:48.789505662 +0000
+@@ -0,0 +1,295 @@
 +--[[
 +	watch_cheats — a changed client in a round (Security/MoveWatch): twice and three times the speed, straight on and round
 +	in circles, flying, hovering, standing in the air over a crowd and shooting, jumping across the map from a walk and
-+	from standing still, through the wall of a house and into the loot room. Each is noticed within seconds, by its own
-+	name, and with WatchRules.Act = false nobody is moved. And between them honest steps, which are not.
++	from standing still, through the wall of a house and into the loot room. Each is noticed within seconds (out of a run
++	in two or three; after standing still without a word for a while it takes up to eight, because that could have been a
++	line that hung), by its own name, and with WatchRules.Act = false nobody is moved. And between them honest steps, which
++	are not.
 +	`map=` for another one (Clinton). In the Backrooms, where there is no open ground, only the walls.
 +]]
 +
@@ -2024,7 +2032,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +						string.format("%d times the speed, a circle of %d", times, radius),
 +						"Fast",
 +						began,
-+						7
++						8
 +					)
 +				end
 +			end
@@ -2034,7 +2042,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				local gone = speed * 2 * t % 112
 +				return from + V.new(if gone < 56 then gone else 112 - gone, 0, 0)
 +			end)
-+			noticed("twice the speed to and fro", "Fast", began, 7)
++			noticed("twice the speed to and fro", "Fast", began, 8)
 +
 +			-- Out of an honest run, as somebody does who turns it on in the middle of the fight.
 +			for _, times in { 2, 3 } do
@@ -3100,7 +3108,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_off.luau /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_off.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_off.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_off.luau	2026-12-29 07:01:09.545479054 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_off.luau	2026-12-29 07:54:48.785517167 +0000
 @@ -0,0 +1,145 @@
 +--[[
 +	watch_off — WatchRules.Enabled = false: the same cheats, and nothing is noticed, written down, sent or moved; nor is
@@ -3135,7 +3143,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		S.wait(8)
 +		local ana, ben = clients[1], clients[2]
 +		local function runs(client)
-+			L.move(client, 6, function(t, from)
++			L.move(client, 9, function(t, from)
 +				local gone = 70 * t % 80
 +				return from + V.new(if gone < 40 then gone else 80 - gone, 0, 0)
 +			end)
