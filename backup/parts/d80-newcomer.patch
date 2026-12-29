@@ -23,14 +23,14 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		ui.seconds.Text = tostring(value)
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/client/UI/LessonController.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/src/client/UI/LessonController.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/client/UI/LessonController.lua	2026-12-29 08:27:18.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/src/client/UI/LessonController.lua	2026-12-29 08:38:52.741656066 +0000
-@@ -1525,6 +1525,22 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/src/client/UI/LessonController.lua	2026-12-29 08:44:39.125745496 +0000
+@@ -1525,6 +1525,24 @@
  	return gui ~= nil and gui.Enabled
  end
  
-+--[[ Whether how to walk or how to look round is about to be said to somebody who has never been told. The moment
-+     has come and the tip counts its first seconds: a badge's card that took the place now would have it begin
-+     again, and in a first round, whose prep is eight seconds, they would learn to walk with the first zombie there. ]]
++--[[ Whether a badge's card has to wait for how to walk, to look round or to shoot, which somebody has never done and
++     never been told. The first two count their seconds in the prep: a card that took the place now would have them
++     begin again, and a first round's prep is eight seconds. The third is theirs once the wave is on. ]]
 +function LessonController:isHandsNext(): boolean
 +	if not state.on or state.now or not LessonController:knows() then
 +		return false
@@ -41,7 +41,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			return true
 +		end
 +	end
-+	return false
++	return Workspace:GetAttribute(GA.RoundState) == ROUND.InProgress
++		and not marks.shoot
++		and (tried.shoot or 0) == 0
 +end
 +
  --[[ Where the card is while one is up (left, top, right, bottom), in reference pixels from
@@ -62,10 +64,256 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	end
  	-- Under a full panel the lobby clock's chip has the time: see ONE COUNTDOWN.
  	local ink = if value and not LobbyClock.isShown() then shown else 0
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/client/UI/SubtitleController.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/src/client/UI/SubtitleController.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/client/UI/SubtitleController.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/src/client/UI/SubtitleController.lua	2026-12-29 08:48:56.645535214 +0000
+@@ -143,7 +143,7 @@
+ 
+ -- The same for the specials' sounds, on its own switch.
+ local cuesEnabled = true
+--- The one sound waiting for the line: { key, position, text, side, age }.
++-- The one sound waiting for the line: { key, position, text, side, age, stale }.
+ local waiting = nil :: any
+ -- When each sound was last written, by its AudioConfig.Infected key.
+ local writtenAt: { [string]: number } = {}
+@@ -320,7 +320,7 @@
+ 	clock += dt
+ 	if waiting then
+ 		waiting.age += dt
+-		if waiting.age > CUE_STALE then
++		if waiting.age > waiting.stale then
+ 			waiting = nil
+ 		end
+ 	end
+@@ -494,6 +494,7 @@
+ 		text = string.format('<font color="%s">%s</font>', hex(color), row.caption),
+ 		side = nil,
+ 		age = 0,
++		stale = row.captionWaits or CUE_STALE,
+ 	}
+ end
+ 
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/shared/Config/AudioConfig.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/src/shared/Config/AudioConfig.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/shared/Config/AudioConfig.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/src/shared/Config/AudioConfig.lua	2026-12-29 08:49:45.217758296 +0000
+@@ -62,6 +62,8 @@
+ 	     (Enums.Infected). See `captions`, under AudioConfig.Infected. ]]
+ 	caption: string?,
+ 	kind: string?,
++	-- Seconds those words may wait for a free line, where it is not SubtitleController's own CUE_STALE.
++	captionWaits: number?,
+ }
+ 
+ local function sound(
+@@ -1793,6 +1795,9 @@
+ end
+ -- Nobody's in particular, so it has no kind and no color of its own.
+ AudioConfig.Infected.HordeHowl.caption = "[THE HORDE, FAR OFF]"
++-- It says from which side they come, so its words may wait for a free line as long as it is heard. In a first round it
++-- goes up two seconds into the wave, and the radio and THEY'RE COMING have the line then.
++AudioConfig.Infected.HordeHowl.captionWaits = 6
+ AudioConfig.Infected.SleeperBreath.caption = "[SLOW BREATHING]"
+ AudioConfig.Infected.SleeperBreath.looped = true
+ AudioConfig.Infected.SleeperWake.caption = "[THEY WAKE UP]"
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/newcomer_friend.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/tests/rig/scenarios/newcomer_friend.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/newcomer_friend.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/tests/rig/scenarios/newcomer_friend.luau	2026-12-29 08:49:45.221516059 +0000
+@@ -0,0 +1,191 @@
++--[[
++	newcomer_friend — somebody in their very first round, alone, and a friend who joins at another second each time: in the
++	vote, in the film, at the READY gate, in its last moment, in the prep, in the first wave. Both get a body, nobody is
++	sent into the wave with the short clock of somebody alone (GameModeConfig.FirstRound), what is on the clock is what
++	happens, and the steps counted for the new one are the right ones (Economy/StairsService). `case=` runs one of them,
++	`friend=0` has a friend who is new as well.
++]]
++
++return {
++	seconds = 12000,
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local Modes = S.lib("Config/GameModeConfig")
++		local only, first = S.opt("case", nil), true
++		local rounds = tonumber(S.opt("friend", 9))
++		local count = 0
++
++		local function steps(name: string): string
++			local out = {}
++			for _, each in S.E.charts do
++				if each.call == "Onboarding" and each.name == name then
++					table.insert(out, tostring(each[1]))
++				end
++			end
++			return table.concat(out, " ")
++		end
++		local function left(): number
++			return (S.attr(GA.WaveEndsAt) or 0) - S.world():GetServerTimeNow()
++		end
++		local function film(): boolean
++			return (S.attr("FL_IntroAt") or 0) ~= 0
++		end
++		local function held(): boolean
++			return S.attr(GA.ReadyHold) == true
++		end
++		local function state(): string
++			return S.attr(GA.RoundState)
++		end
++		-- What the friend waits for before they come, and how long after it.
++		local MOMENTS = {
++			vote = function()
++				return state() == "Lobby"
++			end,
++			film = function()
++				return state() == "Starting" and film()
++			end,
++			gate = function()
++				return held() and not film()
++			end,
++			prep = function()
++				return state() == "Starting" and not held()
++			end,
++			wave = function()
++				return state() == "InProgress"
++			end,
++		}
++		local PLAN = {
++			{ "vote", 0.5 },
++			{ "vote", 10 },
++			{ "vote", 18.5 },
++			{ "vote", 19.7 },
++			{ "film", 0 },
++			{ "film", 0.4 },
++			{ "film", 3 },
++			{ "film", 35 },
++			{ "film", 60 },
++			{ "film", 63.5 },
++			{ "gate", 0.2 },
++			{ "gate", 12 },
++			{ "gate", 23.5 },
++			{ "gate", 24.7 },
++			{ "prep", 0.1 },
++			{ "prep", 5 },
++			{ "prep", 7.7 },
++			{ "wave", 0.1 },
++			{ "wave", 4 },
++		}
++		for _, mode in { "Campaign", "Classic" } do
++			for _, plan in PLAN do
++				local name = string.format("%s, %s and %.1f s", mode, plan[1], plan[2])
++				if
++					(only and not string.find(name, only, 1, true))
++					or (mode == "Classic" and plan[1] == "film")
++				then
++					continue
++				end
++				if not first then
++					S.restart()
++				end
++				first = false
++				table.clear(S.E.charts)
++				-- Somebody else each time: what they did is kept in the store.
++				count += 1
++				local ana, bea = "Ana" .. count, "Bea" .. count
++				S.log("== %s", name)
++				local a = S.join(ana, { keepFilm = true })
++				S.till(function()
++					return a.loaded and S.service("ProfileService"):isReady(a.player)
++				end, 60, "Ana is here")
++				a.fire("MenuSeen")
++				a.fire("RequestMode", mode)
++				-- The film is as long as it is for somebody who watches it.
++				a.on("RoundStarted", function() end)
++				local over = false
++				local function watch()
++					if film() and not over then
++						over = true
++						S.G.core.S.task.delay(65, function()
++							a.fire("IntroDone")
++						end)
++					end
++				end
++				S.till(function()
++					watch()
++					return MOMENTS[plan[1]]()
++				end, 200, plan[1])
++				local ends = S.now() + plan[2]
++				while S.now() < ends do
++					watch()
++					S.wait(0.1)
++				end
++				local b = S.join(bea, { keepFilm = true })
++				S.service("ProfileService")
++				S.till(function()
++					watch()
++					return b.loaded and S.service("ProfileService"):isReady(b.player)
++				end, 60, "Bea is here")
++				S.service("ProfileService"):getLifetime(b.player).rounds = rounds
++				b.fire("RequestMode", mode)
++				local gate, prep, wave, bodyAt = nil, nil, nil, nil
++				local jumps, before = {}, nil
++				local seenB = false
++				S.till(function()
++					watch()
++					if b.attr("FL_Intro") == "Round" and not seenB then
++						seenB = true
++						S.G.core.S.task.delay(65, function()
++							b.fire("IntroDone")
++						end)
++					end
++					if b.root() and not bodyAt then
++						bodyAt = S.now()
++					end
++					if held() and not film() then
++						gate = gate or S.now()
++						local ending = S.now() + left()
++						if before and math.abs(ending - before) > 0.5 then
++							table.insert(jumps, string.format("%+.1f", ending - before))
++						end
++						before = ending
++					elseif gate and not prep then
++						prep = S.now()
++					end
++					if state() == "InProgress" and not wave then
++						wave = S.now()
++					end
++					return wave and bodyAt and S.now() > wave + 3
++				end, 300, "wave 1 with both of them")
++				S.log(
++					"Bea's body %s; gate %s, prep %s, jumps %s; steps %s | %s",
++					if bodyAt and wave then string.format("%.1f s before the wave", wave - bodyAt) else "-",
++					if gate and prep then string.format("%.1f", prep - gate) else "-",
++					if prep and wave then string.format("%.1f", wave - prep) else "-",
++					table.concat(jumps, " "),
++					steps(ana),
++					steps(bea)
++				)
++				S.expect(steps(ana) == "1 2 3 4 5", "%s: Ana's steps are %s", name, steps(ana))
++				S.expect(a.root() ~= nil and b.root() ~= nil, "%s: both have a body", name)
++				-- There as the gate opens, they have a team's prep; there while it is up, a team's gate.
++				if gate and prep and bodyAt and bodyAt < prep - 0.5 then
++					S.expect(
++						prep - gate > Modes.Classic.ReadyCap - 2,
++						"%s: a gate of %.1f s",
++						name,
++						prep - gate
++					)
++					S.expect(
++						wave - prep > Modes.Classic.PrepDuration - 1,
++						"%s: a prep of %.1f s",
++						name,
++						wave - prep
++					)
++				end
++				S.service("RoundService"):endRound("TeamWipe")
++				S.wait(2)
++				S.expect(steps(ana) == "1 2 3 4 5 7", "%s: after it Ana's steps are %s", name, steps(ana))
++			end
++		end
++	end,
++}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/newcomer_evening.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/tests/rig/scenes/newcomer_evening.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/newcomer_evening.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/tests/rig/scenes/newcomer_evening.luau	2026-12-29 08:41:34.673510418 +0000
-@@ -0,0 +1,289 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/tests/rig/scenes/newcomer_evening.luau	2026-12-29 08:50:23.133536296 +0000
+@@ -0,0 +1,316 @@
 +--[[
 +	newcomer_evening — somebody's first minutes with the real client and the real server behind it (wire/live.luau), as a
 +	stranger spends them: every word that comes onto the screen with its second, and a picture every `every` seconds.
@@ -262,7 +510,11 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		if skip and skip.Visible then
 +			mark("SKIP is there")
 +		end
-+		if X.skip and at["SKIP is there"] and since("SKIP is there") >= num("skip", 0) + skipped * num("gap", 0.15) then
++		if
++			X.skip
++			and at["SKIP is there"]
++			and since("SKIP is there") >= num("skip", 0) + skipped * num("gap", 0.15)
++		then
 +			if skipped < num("skips", 1) then
 +				skipped += 1
 +				print(string.format("%7.1f == PRESSES SKIP %d", now(), skipped))
@@ -288,6 +540,13 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			end
 +		end
 +	end
++	if X.shop and since("the page at the gate opens") > num("shop", 2) and not at["PRESSES SHOP"] then
++		local shop = button("SHOP", "FL_Brief")
++		if shop then
++			mark("PRESSES SHOP")
++			tap(shop)
++		end
++	end
 +	if at["the round is set up"] and workspace:GetAttribute("FL_ReadyHold") ~= true then
 +		mark("the gate opens")
 +	end
@@ -304,7 +563,16 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				if not at["the first zombie is on the map, how far"] then
 +					at["the first zombie is on the map, how far"] = d
 +					local f = mine.CFrame:PointToObjectSpace(root.Position)
-+					print(string.format("          it is %.0f studs away, %s (%.0f, %.0f, %.0f)", d, if f.Z < 0 then "in front" else "behind", f.X, f.Y, f.Z))
++					print(
++						string.format(
++							"          it is %.0f studs away, %s (%.0f, %.0f, %.0f)",
++							d,
++							if f.Z < 0 then "in front" else "behind",
++							f.X,
++							f.Y,
++							f.Z
++						)
++					)
 +				end
 +				if d < 40 then
 +					mark("the first zombie is within 40 studs")
@@ -350,7 +618,14 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +end
 +print("the steps: " .. table.concat(steps, " "))
 +if at["the first zombie is within 40 studs"] then
-+	print(string.format("from PLAY to a zombie within 40 studs: %.1f s on %s, %s", at["the first zombie is within 40 studs"] - at["PRESSES PLAY"], tostring(workspace:GetAttribute("FL_CurrentMap")), tostring(workspace:GetAttribute("FL_Difficulty"))))
++	print(
++		string.format(
++			"from PLAY to a zombie within 40 studs: %.1f s on %s, %s",
++			at["the first zombie is within 40 studs"] - at["PRESSES PLAY"],
++			tostring(workspace:GetAttribute("FL_CurrentMap")),
++			tostring(workspace:GetAttribute("FL_Difficulty"))
++		)
++	)
 +end
 +for _, line in live.errors() do
 +	expect(false, "the server: %s", line)

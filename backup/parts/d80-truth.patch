@@ -1,3 +1,397 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/docs/BETA_DAY.md /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/docs/BETA_DAY.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/docs/BETA_DAY.md	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/docs/BETA_DAY.md	2026-12-29 08:48:10.461492858 +0000
+@@ -17,7 +17,7 @@
+ Pick a Saturday: that is when most people play. THE LONG NIGHT ends on February 21, so a day before that has the
+ street behind it.
+ 
+-- [ ] Tell the day and the hour. `At` gets it, in universal time. Ten in the morning in Iowa is 16 in winter:
++- [ ] Tell the day and the hour. `At` gets it, in universal time. Ten in the morning US Central time is 16 in winter:
+       `BetaConfig.At = os.time({ year = 2027, month = 1, day = 30, hour = 16 })`
+ - [ ] Publish that version **at least two weeks before**. Until 14 days before, the strip at the top of the menu says
+       BETA IS COMING. From then on it counts: BETA IN 14 DAYS, and on the last day LAST DAY OF
+@@ -27,7 +27,8 @@
+ 
+ ## 14 days before
+ 
+-- [ ] Creator Hub, your game, **Audience**: the page is green.
++- [ ] Creator Hub, your game, **Publish settings > Manage Audience**: the game is open for Kids and Select. If it is not, the page
++      says how many good players are still missing, and Beta day brings nobody under 16 (`docs/CREATOR_HUB.md`, number 1).
+ - [ ] Two to five wide pictures of your own are up (`docs/STORE_PAGE.md` says what Roblox allows on them).
+ - [ ] The event is made: Creator Hub, your game, **Engagement > Events & Updates > Create Event or Update**. Players can
+       press NOTIFY ME on it, and Roblox tells them when it starts. The start is the hour of `At`. Set it to **public**.
+@@ -53,6 +54,9 @@
+ Do these in this order, close to the hour in `At`.
+ 
+ - [ ] In `src/shared/Config/BetaConfig.lua`, `BetaConfig.Out = true`. Nothing else has to change in the code.
++- [ ] Get that change into Studio the way you get every version (`git pull --ff-only`, connect Rojo). Press Play once: the corner of
++      the main menu says **BETA**. If it still says 0.9 ALPHA the change is not in Studio yet, and publishing would
++      change nothing. Press Stop.
+ - [ ] Publish to Roblox.
+ - [ ] Restart the servers at once: Creator Hub, your game, **Configurations > Server management**, select the place,
+       **Restart Servers**, tick **Restart only servers with outdated versions**, then **Restart**. A server from before
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/docs/CONTENT_QUESTIONS.md /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/docs/CONTENT_QUESTIONS.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/docs/CONTENT_QUESTIONS.md	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/docs/CONTENT_QUESTIONS.md	2026-12-29 08:48:10.457501757 +0000
+@@ -13,7 +13,7 @@
+ Creator Hub, your game, **Publish settings**, **Content ratings**.
+ 
+ - It says **Get a rating** or **Get a new rating**: press it and go through the questions with this sheet. It takes 15 minutes to an hour.
+-- It shows ratings that Roblox has **already filled in**: read them beside this sheet. If they fit, press **Accept ratings**. If one is wrong, correct it.
++- It shows ratings that Roblox has **already filled in**: read them beside this sheet. If they fit, press **Accept ratings**. If one is wrong, correct it, or press **Take the questionnaire myself** and start with this sheet.
+ 
+ You can press **Back** at any time. At the end comes a page called **Preview**. **Read it before you press Send.**
+ 
+@@ -82,7 +82,7 @@
+ | Shares where a player really is | No |
+ | Banned symbols, terror, crimes | No |
+ | Social hangout | No |
+-| Free drawing | No |
++| Free drawing | No (read about names and the paintball gun) |
+ | Sensitive issue | No |
+ | Content of other games | No |
+ | Talking to an AI | No |
+@@ -143,7 +143,7 @@
+ **Realistic.**
+ 
+ - Players grunt when they are hit and scream when they go down.
+-- A body falls limp and stays on the ground, for half a minute up to a minute.
++- A body falls limp and stays on the ground, for 20 seconds up to a minute.
+ - A burned zombie turns black and smokes.
+ 
+ *It can be read two ways.* A shotgun throws a zombie head over heels, and bodies sink into the floor in the end. That is like a cartoon. But bodies that lie there and people who cry out are not. **We take realistic.**
+@@ -289,7 +289,7 @@
+ 
+ What **is** by chance is free: the gift of the day, what lies on a map, the golden gun, the books of the bosses.
+ 
+-### Money back, or NFTs
++### Rewards that can be turned into real money, or NFTs
+ 
+ **No.**
+ 
+@@ -333,6 +333,8 @@
+ 
+ *It can be read two ways.* A player can type a **name for a gun**, 14 letters, and others can read it. Roblox counts free **writing** on things as making. But it means a spray can or a pen, and our names go through Roblox's own text filter first, one a minute. **We take no.**
+ 
++*And a second thing, know it too:* the **Classic Paintball Gun** from BRICKBATTLER'S PACK leaves round dots of paint on walls, and colors small things. Everybody sees them, and the next round is clean again. Roblox's list names **spray paint** on things. With a lot of patience somebody could put dots side by side into a shape. **We take no**, because it is a gun: the game picks the color of each shot, and nobody can hold a line. If Roblox sees it otherwise, we take the paint away and leave the gun.
++
+ *What a yes costs:* everybody under 16.
+ 
+ ### Is it about something people fight over in the news?
+@@ -353,7 +355,9 @@
+ 
+ ### Is there an endless feed, or videos that start by themselves?
+ 
+-**No.** That means a page like a video app, where the next one always loads. The film before Campaign is part of the game.
++**No.** That means a page like a video app, where the next one always loads.
++
++*It can be read two ways.* The film before Campaign starts by itself. But it is a scene of the game with a SKIP, and no list of videos. **We take no.**
+ 
+ ---
+ 
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/docs/CREATOR_HUB.md /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/docs/CREATOR_HUB.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/docs/CREATOR_HUB.md	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/docs/CREATOR_HUB.md	2026-12-29 08:47:48.300526855 +0000
+@@ -61,15 +61,25 @@
+ 
+ **This one is in Studio**, not on Creator Hub.
+ 
+-**Press:** in the **Explorer** click **Players**. In **Properties** find **BanningEnabled** and tick it. Then **File**, **Publish to Roblox**.
++**Look:** in the **Explorer** click **Players**. In **Properties** find **BanningEnabled**. Roblox says that it is **on** unless somebody has switched it off, so most likely you only have to look. If there is no tick, tick it, then **File**, **Publish to Roblox**.
+ 
+ **Why:** Without it the new button BAN in WHO IS HERE is refused by Roblox. REMOVE works without it.
+ 
+-- [ ] It is ticked, and the game is published.
++- [ ] It is ticked.
+ 
+ You can try BAN only in the published game, never in Studio.
+ 
+-**Not certain:** we know this switch from the search and not from a page of Roblox we could open. If it is not there, send a picture of the Properties.
++**Before you ban somebody:**
++
++- **Never try FOR GOOD on an account of your own, or of somebody who plays on your devices.** FOR GOOD also keeps out the other accounts that Roblox takes for the same person, and one of them could be yours. 1 DAY and 7 DAYS do not do that.
++- What stands under a name is a hint and no proof. A bad connection can look like cheating once or twice. A PASS ROBLOX DID NOT CONFIRM is never a reason to ban: Roblox can be late about somebody who has paid.
++- To take it back: WHO IS HERE, **REMOVED AND BANNED**, **LET BACK IN**.
++
++Creator Hub has a list of all bans too: your game, **Moderation**, **Bans**. There you can ban and unban as well, if the button in the game is refused.
++
++**Not certain:** we have this number from the search on December 29 and could not open the pages. If something is not there, send a picture.
++
++Roblox: [Bans](https://create.roblox.com/docs/production/bans)
+ 
+ ## 4. Private servers, for nothing
+ 
+@@ -163,7 +173,7 @@
+ 8. Pressed PLAY again
+ 9. Second round over
+ 
+-**When it fills:** the page is only there once the published game has sent the first step. Studio sends nothing. How long Roblox takes to show it is **not certain**. Look the day after you publish, and then after a week.
++**When it fills:** the page is only there once the published game has sent the first step. Studio sends nothing. Creators say that it takes about a day, sometimes more; Roblox itself promises nothing. Look the day after you publish, and then after a week.
+ 
+ - [ ] After a week: a picture of this page. Choose dates **after** the day you published.
+ - [ ] A second picture: Analytics, **Acquisition**, the tab **Home Recommendations**. It shows how many leave in the first one and three minutes.
+@@ -182,7 +192,7 @@
+ - [ ] **Delay server restart**: on, **20 minutes**. (1 to 60 are possible.) A Classic round takes 15.
+ - [ ] Press **Restart**.
+ 
+-New players then go to new servers. Whoever still plays has 20 minutes, and is then taken to a new server together with the others from their server.
++Whoever presses Play then goes to a new server. (Only a friend who presses **Join** on somebody's profile still comes to that one's old server.) Whoever still plays has 20 minutes, and is then taken to a new server together with the others from their server.
+ 
+ If nobody is playing, leave the delay off: then it is done at once.
+ 
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/docs/FIRST_STEPS.md /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/docs/FIRST_STEPS.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/docs/FIRST_STEPS.md	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/docs/FIRST_STEPS.md	2026-12-29 08:47:48.311253127 +0000
+@@ -1,6 +1,6 @@
+ # The first steps of somebody new
+ 
+-Since alpha 80d. Three things: where new players stop is counted, the film can be another one in a first round, and a first round alone waits for less.
++Since alpha 80d. Three things: where new players stop is counted, SKIP is large in the film of a first round, and somebody new and alone waits for less.
+ 
+ ## 1. Where they stop
+ 
+@@ -23,7 +23,7 @@
+ - Only players who have never finished a round are on it. Old players are not, and nobody whose profile could not be read.
+ - Roblox takes a step that was left out for done as soon as a later one comes. Somebody a friend takes along counts as having pressed PLAY, and whoever lost their first round without a kill as having had one.
+ - Nothing is counted in Studio. It stands in the Output there instead, and `FL_DebugTest = "Stairs"` says where everybody is. `"Stairs:new"` counts everybody as new, to see the steps come.
+-- It takes Roblox a while to draw a day. Look the day after the version is out.
++- It takes Roblox about a day, sometimes more, to draw it. Look the day after the version is out, and choose dates after that day.
+ 
+ **And where rounds end, for everybody:** Analytics > Custom events > `RoundEnd`. Its value is the wave a player's round got to, and it can be split by mode, map and difficulty. Whoever leaves in the middle has theirs then.
+ 
+@@ -31,12 +31,12 @@
+ 
+ ## 2. The film in a first round
+ 
+-One word in `IntroConfig.FirstRound`:
++**It is set to `"BigSkip"`.** That is one word, `IntroConfig.FirstRound` in `src/shared/Config/IntroConfig.lua`, and it can be one of three:
+ 
+ | | What somebody in their first round gets |
+ |---|---|
+ | `"Film"` | the film, as everybody has it |
+-| `"BigSkip"` | the film, and SKIP is large and lit, at the top on the right, from the first second to the last |
++| `"BigSkip"` (now) | the film, and SKIP is large and lit, at the top on the right, from the first second to the last |
+ | `"Later"` | no film. They have it with the next Campaign after a round they have finished |
+ 
+ Whoever has a finished round behind them sees no difference with any of the three. With `"Later"` in a team where somebody else has the film still to see, the new one sees it with them: the round waits for that one either way.
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/docs/QUICK_WORDS.md /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/docs/QUICK_WORDS.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/docs/QUICK_WORDS.md	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/docs/QUICK_WORDS.md	2026-12-29 08:47:48.317215464 +0000
+@@ -117,6 +117,7 @@
+ | Hostile | it could be meant against a player | name the zombie, or drop the line |
+ | Personal, Gift request, Off platform, Cheats | it asks for something it must not | drop the line |
+ | Rule bypass | together with other lines it can say something else | drop the line |
++| Not English | Roblox takes it for another language | write it in plain English words |
+ | Not allowed | another reason | drop the line; the lists are long enough without it |
+ 
+ A category needs at least three lines. Nobody outside of Roblox can say beforehand that a line will pass, so one or two of
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/docs/STORE_PAGE.md /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/docs/STORE_PAGE.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/docs/STORE_PAGE.md	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/docs/STORE_PAGE.md	2026-12-29 08:47:48.321484652 +0000
+@@ -118,11 +118,11 @@
+ - a crosshair
+ - a hit: a shot, a blow or a bite that lands
+ - much blood
+-- a face that is torn or twisted
++- a figure that is horrifying, above all a face that is torn or twisted
+ - a gun near a school or a hospital
+ 
+-These seven are from Roblox's content guidelines for pictures. We read them on December 28 but have them only as a
+-summary, not word for word. **Before you upload, read them once yourself**: [Thumbnails, Content guidelines](https://create.roblox.com/docs/production/publishing/thumbnails#content-guidelines).
++These seven are from Roblox's content guidelines for pictures. We looked them up on December 28 and again on the 29th, but
++have them only as a summary, not word for word. **Before you upload, read them once yourself**: [Thumbnails, Content guidelines](https://create.roblox.com/docs/production/publishing/thumbnails#content-guidelines).
+ 
+ What else counts, from [Thumbnails](https://create.roblox.com/docs/production/publishing/thumbnails), [Icons](https://create.roblox.com/docs/production/publishing/experience-icons) and [Discovery](https://create.roblox.com/docs/discovery):
+ 
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/docs/TEST_EVENING.md /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/docs/TEST_EVENING.md
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/docs/TEST_EVENING.md	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/docs/TEST_EVENING.md	2026-12-29 08:48:10.445528035 +0000
+@@ -1,13 +1,13 @@
+ # The test evening
+ 
+-Fifteen checks. About an hour. Two or three people, on an **iPad**, an **iPhone** and a **computer**. If you have an old iPad, take that one.
++Eighteen checks. About an hour. Two or three people, on an **iPad**, an **iPhone** and a **computer**. If you have an old iPad, take that one.
+ 
+-They come out of the test lists of the last six versions. These are the ones that would drive a stranger away, or cost somebody their things.
++Fifteen come out of the test lists of the last six versions. They are the ones that would drive a stranger away, or cost somebody their things. Numbers 10, 17 and 18 are new in alpha 80d.
+ 
+ **How it works**
+ 
+ - Play the game from the **Roblox app**. Not in Studio.
+-- Go from 1 to 15. They are in the order of the evening.
++- Go from 1 to 18. They are in the order of the evening.
+ - Tick **YES** when all of it happened. Tick **NO** when one part did not.
+ - With a NO, write one line: which device, what you saw. A picture is best.
+ - **STOP** beside a number means: if this one is a NO, run no ads until it is mended.
+@@ -20,8 +20,9 @@
+ - [ ] The old servers are restarted. (`docs/CREATOR_HUB.md`, number 10.)
+ - [ ] Everybody has opened the game once on their device and seen the main menu.
+ - [ ] Everybody is a Roblox friend of yours.
+-- [ ] One account has **never played** this game. It is for number 14. Try it as well: a new account may be too young for the game or need Roblox's age check.
++- [ ] One account has **never played** this game. It is for number 15. Try it as well: a new account may be too young for the game or need Roblox's age check.
+ - [ ] iPad and iPhone are charged and on Wi-Fi.
++- [ ] Your friends see **Join** on your profile while you play. If not: `docs/PLAYING_WITH_A_FRIEND.md`, "A few days before", number 4.
+ 
+ You join each other like this: you open the game first. Your friends open **your profile** and press **Join**.
+ 
+@@ -48,7 +49,7 @@
+ 
+ ## 2. Is everything there? (STOP)
+ 
+-**Do:** Everybody who has played before looks at their Dollars, their level and their guns. **Write Dollars and level down.** You need them in number 15.
++**Do:** Everybody who has played before looks at their Dollars, their level and their guns. **Write Dollars and level down.** You need them in number 16.
+ 
+ **Must happen:**
+ - They are what they were last time.
+@@ -168,7 +169,23 @@
+ 
+ Note: ________________
+ 
+-## 10. Do they come through the boards? (STOP)
++## 10. Can you talk with the wheel?
++
++**Do:** In a break between two waves. On the iPhone or the iPad press **PING** and keep the thumb on it. Slide to **HELP** and let go. Then do it once more at once.
++
++**Must happen:**
++- The others read HELP over that player's head, and in the captions. There is no exclamation mark.
++- The second time the wheel is dim and says NEXT LINE IN ... SECONDS. It counts down from ten.
++- A quick tap on PING still marks a spot at once.
++
++If it says NOT SENT or ROBLOX DOES NOT ALLOW THIS LINE: that is a NO. Write down which word it was.
++
++- [ ] YES
++- [ ] NO
++
++Note: ________________
++
++## 11. Do they come through the boards? (STOP)
+ 
+ **Do:**
+ 1. Find the workbench. It stands near the start. It is open before the first wave and in the breaks, about ten seconds long, so stand beside it when a wave ends.
+@@ -188,7 +205,7 @@
+ 
+ Note: ________________
+ 
+-## 11. Does it stay smooth? (STOP)
++## 12. Does it stay smooth? (STOP)
+ 
+ **Do:** Wave 5 has the first **Tank**. Look at the oldest device while he is there and a crowd as well.
+ 
+@@ -202,7 +219,7 @@
+ 
+ Which device was slow, and when: ________________
+ 
+-## 12. Can you come back? (STOP)
++## 13. Can you come back? (STOP)
+ 
+ **Do:** After the Tank, in the middle of a wave, somebody **closes Roblox** on the iPhone, all the way. Wait ten seconds. Open Roblox again, go to a friend's **profile** and press **Join**. (Not PLAY on the game's page: that can be another server.)
+ 
+@@ -215,7 +232,7 @@
+ 
+ Note: ________________
+ 
+-## 13. Is the end right?
++## 14. Is the end right?
+ 
+ **Do:** Play until you win or lose. Read the last screen. Then everybody goes back to the menu.
+ 
+@@ -232,26 +249,26 @@
+ 
+ ---
+ 
+-# Part 3: somebody new, and the last look (about 15 minutes)
++# Part 3: somebody new, and the last look (about 20 minutes)
+ 
+-## 14. Is the first evening of a stranger all right? (STOP)
++## 15. Is the first evening of a stranger all right? (STOP)
+ 
+ **Do:** Take the account that has never played. Use the iPhone or the iPad. The others stay in the menu or close the game. **Nobody helps.** Press **PLAY NOW** and start a clock. Skip nothing. Play until the first light tower burns.
+ 
+ **Must happen:**
+ - One press leads to a round. Only the map is asked for on the way.
+-- The film can be skipped with **SKIP**, but do not. A stranger may not.
++- In the film a large yellow **SKIP** is at the top on the right the whole time. Do not press it. A stranger may not.
+ - They know what to do without asking.
+ - The puzzle at the tower fits on the screen and can be done with a thumb.
+ 
+ - [ ] YES
+ - [ ] NO
+ 
+-From PLAY NOW to the first zombie: ____ seconds
++From PLAY NOW to the first zombie: ____ seconds (About 130 is right. A phone needs a little more to load the map.)
+ 
+ Where did they not know what to do? ________________
+ 
+-## 15. Is it still there tomorrow? (STOP)
++## 16. Is it still there tomorrow? (STOP)
+ 
+ **Do:** Everybody writes down Dollars and level once more. Leave the game. Wait one minute. Come back, and **one of you on another device** with the same account.
+ 
+@@ -264,15 +281,50 @@
+ 
+ Note: ________________
+ 
++## 17. Can you send somebody out?
++
++Do this one last with your friend, and ask them first. Leave **BAN** alone tonight: it is for the whole game, not for one server.
++
++**Do:** Both of you are in the menu. Open **WHO IS HERE**: on a computer press **TAB**, on the iPad and the iPhone press the round button with people on it, at the right. First your friend opens it and presses your name. Then you press your friend's name, then **REMOVE** (it can also say REMOVE FROM THIS SERVER), then **SURE?**.
++
++**Must happen:**
++- Your friend had no REMOVE and no BAN. Only you have them.
++- It asks SURE? with their name before anything happens.
++- Your friend's Roblox says: You were removed from this server. You can keep playing on another one.
++- When they press **Join** on your profile they are sent out again.
++
++Now take it back: at the top of WHO IS HERE press **REMOVED AND BANNED**, on your friend's row **LET BACK IN**, then **SURE?**. They can join you again.
++
++- [ ] YES
++- [ ] NO
++
++Note: ________________
++
++## 18. Did the game take one of you for a cheater?
++
++**Do:** On your own device: SETTINGS, **WHAT PLAYERS SAY**. On the left, all the way down, stands LOOKED LIKE CHEATING.
++
++**Must happen:**
++- It says **NOBODY, OF** and a number **WHO PLAYED**. You were all honest tonight, so nobody may be in it.
++
++If the line is not there, press the arrow to YESTERDAY. The day changes at midnight universal time, and that can be in the middle of your evening.
++
++If it names something, TOO FAST for example, write it down, and whose Wi-Fi was bad. Nothing happened to anybody: the game only counts for now.
++
++- [ ] YES
++- [ ] NO
++
++What it says: ________________
++
+ ---
+ 
+ # When you are done
+ 
+-- [ ] All fifteen are YES: good. The next step is `docs/CREATOR_HUB.md`.
++- [ ] All eighteen are YES: good. The next step is `docs/CREATOR_HUB.md`.
+ - [ ] One with **STOP** is a NO: no ads yet. Send the number and your line.
+ - [ ] One without STOP is a NO: send it too. It is mended in the next version.
+ 
+-**One question for everybody at the table: would you play it again tomorrow? Why not?** That answer is worth as much as the fifteen.
++**One question for everybody at the table: would you play it again tomorrow? Why not?** That answer is worth as much as the eighteen.
+ 
+ ## If you still have time
+ 
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/BouncerService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/src/server/Security/BouncerService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/BouncerService.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/src/server/Security/BouncerService.lua	2026-12-29 08:47:48.332775018 +0000
+@@ -25,7 +25,7 @@
+ 	somebody who has just gone, and still means the person it was meant for.
+ 
+ 	── THE LIST OF BANS ────────────────────────────────────────────────────────
+-	Roblox keeps the bans. What it does not have is a way to read all of them, so each is written down here as well:
++	Roblox keeps the bans, and Creator Hub shows them. No script can read all of them, so each is written down here too:
+ 	UserId, when, until when, and nothing else, in one key of a store of its own. A write that fails is tried again; if
+ 	it is lost for good the ban still stands, and LET BACK IN works for a name that is typed. Bans that are over are
+ 	thrown out whenever it is written. The names are asked of Roblox when the page opens.
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/GateRules.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/src/server/Security/GateRules.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/GateRules.lua	2026-12-29 08:27:18.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/src/server/Security/GateRules.lua	2026-12-29 08:40:47.685535206 +0000
@@ -19,6 +413,53 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  
  	--[[ How many answers in words a client gets out of one button: `Burst` at once and `Every` second another. Past that
  	     it is not answered any more, and nothing it asks for is done. No thumb gets there. 0 for Burst: no limit. ]]
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/shared/Config/BetaConfig.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/src/shared/Config/BetaConfig.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/shared/Config/BetaConfig.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/src/shared/Config/BetaConfig.lua	2026-12-29 08:47:48.329479391 +0000
+@@ -31,8 +31,8 @@
+ -- What stands in the corner of the main menu from then on (GameConfig.Version).
+ BetaConfig.Version = "BETA"
+ 
+---[[ The hour it goes out, in universal time, or nil while no day is certain. Ten in the morning in Iowa is 16 in
+-     winter: os.time({ year = 2027, month = 1, day = 30, hour = 16 }). ]]
++--[[ The hour it goes out, in universal time, or nil while no day is certain. Ten in the morning US Central time is 16
++     in winter: os.time({ year = 2027, month = 1, day = 30, hour = 16 }). ]]
+ BetaConfig.At = nil :: number?
+ 
+ -- The line in the menu. False and it is never there.
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/client/engine.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/tests/rig/client/engine.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/client/engine.luau	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/tests/rig/client/engine.luau	2026-12-29 08:44:48.962030632 +0000
+@@ -300,6 +300,7 @@
+ 		local player = I.make("Player", nil, name)
+ 		I.put(player, "UserId", userId)
+ 		player._p.DisplayName = displayName or name
++		player._p.LocaleId = "en-us"
+ 		I.make("Backpack", player, "Backpack")
+ 		I.make("StarterGear", player, "StarterGear")
+ 		table.insert(E.players, player)
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/core/types.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/tests/rig/core/types.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/core/types.luau	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/tests/rig/core/types.luau	2026-12-29 08:44:48.961663586 +0000
+@@ -1591,7 +1591,17 @@
+ 	}
+ 	return (string.gsub(format, "%a+", parts))
+ end
+-dateMethods.FormatLocalTime = dateMethods.FormatUniversalTime
++--[[ Not every language a player can have has its file for this, and then it throws: creators have reported it for
++     Swedish and for Filipino. What it writes is American here for all the others. ]]
++local NO_DATES = { ["sv-se"] = true, ["fil-ph"] = true }
++function dateMethods.FormatLocalTime(self, format: string, locale: string)
++	if type(format) ~= "string" or type(locale) ~= "string" then
++		error("DateTime:FormatLocalTime() takes a format and a locale", 2)
++	elseif NO_DATES[string.lower(locale)] then
++		error("Error in loading DateTimeLocaleConfig file of " .. locale, 2)
++	end
++	return dateMethods.FormatUniversalTime(self, format)
++end
+ function dateMeta.__eq(a, b)
+ 	return a.UnixTimestampMillis == b.UnixTimestampMillis
+ end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/gates_money.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/tests/rig/scenarios/gates_money.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/gates_money.luau	2026-12-29 08:27:18.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/tests/rig/scenarios/gates_money.luau	2026-12-29 08:40:47.689495551 +0000
@@ -87,6 +528,47 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		S.expect(passes:owns(pia.player, pass.id), "the next visit knows that she has paid")
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/truth_locale.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/tests/rig/scenes/truth_locale.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/truth_locale.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/tests/rig/scenes/truth_locale.luau	2026-12-29 08:44:48.970704544 +0000
+@@ -0,0 +1,37 @@
++--[[
++	truth_locale: until when somebody is banned, on REMOVED AND BANNED, for an owner whose Roblox speaks a language that has
++	no way of writing dates (DateTime:FormatLocalTime throws then), and for an American (boot=0).
++]]
++
++local Config = require(moduleAt("shared/Config/GameConfig"))
++me._p.UserId = Config.Owners[1]
++me._p.LocaleId = "sv-se"
++boot()
++Registry = require(moduleAt("shared/Util/Registry"))
++Attributes = require(moduleAt("shared/Net/Attributes"))
++PA = Attributes.Player
++menu({ rounds = 30 })
++run(1)
++local Page = Registry.find("BouncerPage")
++local ENDS = 1798632000 -- December 30, 2026, noon
++
++local function line(): string
++	Page:open()
++	run(0.8)
++	local bans = { { id = 5001, name = "marcus_1", display = "Marcus", at = ENDS - 86400, ends = ENDS } }
++	hear("BouncerNews", { kind = "Page", left = {}, bans = bans, failed = false, studio = false })
++	run(0.5)
++	for _, each in gui("FL_BouncerPage"):GetDescendants() do
++		if each:IsA("TextLabel") and string.find(each.Text, "BANNED UNTIL", 1, true) then
++			return each.Text
++		end
++	end
++	return "nothing"
++end
++local swedish = line()
++expect(string.find(swedish, "BANNED UNTIL DEC 30, %d%d:00"), "a date all the same: '%s'", swedish)
++Page:close()
++run(0.5)
++me._p.LocaleId = "en-us"
++local american = line()
++expect(string.find(american, "BANNED UNTIL DEC 30, %d+:00 [AP]M"), "and an American one: '%s'", american)
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/server/cloud.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/tests/rig/server/cloud.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/server/cloud.luau	2026-12-29 08:27:18.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/tests/rig/server/cloud.luau	2026-12-29 08:40:47.681503678 +0000

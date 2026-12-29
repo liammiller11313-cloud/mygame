@@ -45,10 +45,82 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		return serialise(acquired :: Profile, { jobId = JOB_ID, session = session, at = os.time() })
  	end
  
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/saves_requests.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/tests/rig/scenarios/saves_requests.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/saves_requests.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/tests/rig/scenarios/saves_requests.luau	2026-12-29 08:46:51.312208115 +0000
+@@ -0,0 +1,68 @@
++--[[
++	saves_requests — what an evening of eight asks of the stores: two rounds by bots, minutes in the menu before and after,
++	everybody leaves. Every call is counted by store and kind of key, and none of it comes near what Roblox gives a server
++	(60 + 10 a player, a minute, for each kind of call). Runs on an older tree as well, to compare; `mode=` and `map=`.
++	Between one write of a key and the next there have to be six seconds, or Roblox puts it into its queue: how often that
++	is not so is said, and it must not be the rule.
++]]
++
++return {
++	seconds = 5000,
++	run = function(S)
++		local bots = S.use("bots")
++		local E = S.E
++		local began = S.now()
++		local out = bots.playRound({
++			mode = S.opt("mode", "Classic"),
++			map = S.opt("map", "Zombieville"),
++			players = 8,
++			skill = 0.5,
++		})
++		S.wait(120)
++		for _, c in out.clients do
++			S.leave(c)
++		end
++		S.wait(30)
++		local minutes = (S.now() - began) / 60
++		local sums: { [string]: number }, busiest = {}, {}
++		local lastWrite, close, writes = {}, 0, 0
++		for _, one in E.dataCalls do
++			local kind = string.format(
++				"%s %s %s",
++				one.store,
++				string.gsub(tostring(one.key or ""), "%d+", "N"),
++				one.call
++			)
++			sums[kind] = (sums[kind] or 0) + 1
++			local slot = one.call .. " " .. one.at // 60
++			busiest[one.call] = busiest[one.call] or {}
++			busiest[one.call][slot] = (busiest[one.call][slot] or 0) + 1
++			if one.call == "UpdateAsync" or one.call == "SetAsync" then
++				local key = one.store .. "/" .. tostring(one.key)
++				writes += 1
++				if lastWrite[key] and one.at - lastWrite[key] < 6 then
++					close += 1
++				end
++				lastWrite[key] = one.at
++			end
++		end
++		local list = {}
++		for kind, count in sums do
++			table.insert(list, string.format("%5d  %s", count, kind))
++		end
++		table.sort(list)
++		S.log("%.1f minutes, %d calls, wave %s", minutes, #E.dataCalls, tostring(out.wave))
++		for _, line in list do
++			S.log("%s", line)
++		end
++		for call, slots in busiest do
++			local most = 0
++			for _, count in slots do
++				most = math.max(most, count)
++			end
++			S.log("the busiest minute of %s: %d", call, most)
++			S.expect(most <= 140, "%d %s in one minute", most, call)
++		end
++		S.log("%d of %d writes sooner than six seconds after the last of the same key", close, writes)
++	end,
++}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/worlds/saves_evenings.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/tests/rig/worlds/saves_evenings.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/worlds/saves_evenings.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/tests/rig/worlds/saves_evenings.luau	2026-12-29 08:41:44.416189872 +0000
-@@ -0,0 +1,868 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/tests/rig/worlds/saves_evenings.luau	2026-12-29 08:52:28.866810452 +0000
+@@ -0,0 +1,899 @@
 +--[[
 +	saves_evenings — made-up evenings round the day Beta goes out, by the dice, with the laws of a profile looked at
 +	after every step.
@@ -69,6 +141,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	  2. Who had done anything that was written down, or had the badge, is never without both once Beta has read them.
 +	  3. What is written is what was in the book, and what is loaded is what was written: nothing lost, nothing twice.
 +	  4. A profile without a mark stays without one as long as no server of Beta has read it.
++	  5. (`same=yes`, no Beta and nothing that goes wrong) What this build leaves in the store is what 80c leaves there, to
++	     the letter.
 +]]
 +
 +local ALPHA, CARD = "AlphaSurvivor", "CardAlpha"
@@ -131,7 +205,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			error("502: API Services rejected request with error", 0)
 +		end
 +		local at = self._b.store .. "/" .. key
-+		if chance(bad.twice) then
++		if bad.twice > 0 and chance(bad.twice) then
 +			-- Somebody else has written meanwhile, as far as Roblox knows: asked with the old one, and again.
 +			local old = before[at]
 +			transform(if old then decode(old) else nil)
@@ -147,7 +221,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		if string.sub(key, 1, 7) == "player_" then
 +			onWrite(w, key, was, decode(data[at]))
 +		end
-+		if chance(bad.lose) then
++		if bad.lose > 0 and chance(bad.lose) then
 +			S.sleep(store.delay)
 +			error("504: the answer did not come back", 0)
 +		end
@@ -417,7 +491,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +-- ── servers ─────────────────────────────────────────────────────────────────
 +
 +local servers: { any } = {}
++-- With `same=yes` an evening is played twice, the second time with 80c in the place of this build (law 5).
++local swapped = false
 +local function start(build: string): any
++	if swapped and build == "new" then
++		build = "c80"
++	end
 +	making = { closers = {} }
 +	local link = making
 +	local w = world(build, if AGE[build] >= 5 then MODULES else FEW)
@@ -630,7 +709,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		return false
 +	end,
 +	function(p, player, book)
-+		local id = pick({ "Tiger", "Wally", "Suppressor", "Gold" })
++		local id = pick({ "Suppressor", "Scope", "Toxic", "Woodland" })
 +		if p.grantOnBench and p:grantOnBench(player, id) then
 +			book.bench[id] = true
 +			return true
@@ -774,7 +853,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		bad.lose = if chance(0.25) then 0.3 else 0
 +		bad.twice = if chance(0.4) then 0.5 else 0
 +		store.delay = if chance(0.15) then dice(1, 6) else 0.2
-+		if chance(0.06) then
++		if SAME then
++			bad.lose, bad.twice, store.delay = 0, 0, 0.2
++		elseif chance(0.06) then
 +			bad.downUntil = S.now + (if chance(0.6) then dice(2, 40) else dice(40, 180))
 +		end
 +		local thrown = math.random()
@@ -795,7 +876,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				end
 +			end
 +			start(build)
-+		elseif thrown < 0.15 then
++		elseif thrown < 0.15 and not SAME then
 +			crash(pick(servers))
 +		elseif thrown < 0.18 then
 +			close(pick(servers))
@@ -891,7 +972,29 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +for one = tonumber(low) :: number, tonumber(high) :: number do
 +	seed = one
 +	math.randomseed(one * 7919)
++	local first, from = nobody, S.now
 +	evening()
++	if SAME then
++		local function left(): { [string]: any }
++			local out = {}
++			for key, text in data do
++				local record = decode(text)
++				record.at, record.lock = nil, nil
++				out[key] = record
++			end
++			return out
++		end
++		local here = left()
++		table.clear(data)
++		table.clear(before)
++		table.clear(people)
++		nobody, swapped = first, true
++		S.now = from
++		math.randomseed(one * 7919)
++		evening()
++		swapped = false
++		law(nil, "what is left is what 80c leaves (law 5)", same(here, left()) == nil, same(here, left()))
++	end
 +	for _, person in people do
 +		owed += if person.owed then 1 else 0
 +		new += if person.first == "beta" then 1 else 0
@@ -919,15 +1022,16 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +exit(if failed == 0 and #S.errors == 0 then 0 else 1)
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/worlds/saves_evenings.py /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/tests/rig/worlds/saves_evenings.py
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/worlds/saves_evenings.py	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/tests/rig/worlds/saves_evenings.py	2026-12-29 08:36:18.782524597 +0000
-@@ -0,0 +1,45 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/tests/rig/worlds/saves_evenings.py	2026-12-29 08:48:19.961867778 +0000
+@@ -0,0 +1,49 @@
 +#!/usr/bin/env python3
 +"""Runs saves_evenings.luau: evenings that dice have made up, on servers of every build, round the day Beta goes out.
 +
-+    python3 -I tests/rig/worlds/saves_evenings.py [seeds=1-20] [events=immediate|deferred|both] [day=no] [trace=1] name=FOLDER ...
++    python3 -I tests/rig/worlds/saves_evenings.py [seeds=1-20] [events=immediate|deferred|both] [day=no] [same=yes] [trace=1] name=FOLDER ...
 +
 +The names are beta_worlds' (z79, b76, a75, c74, a80, b80, c80); the store and the servers are saving_worlds'. `day=no` is
-+the same without Beta: only builds up to this one, with the switch off. Exit 0 when every law held after every step.
++the same without Beta: only builds up to this one, with the switch off. `same=yes` plays each evening a second time with
++80c in the place of this build, and what is left in the store has to be the same to the letter. Exit 0 when every law held after every step.
 +"""
 +import pathlib
 +import subprocess
@@ -942,7 +1046,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +def main() -> int:
 +    given = dict(arg.split("=", 1) for arg in sys.argv[1:])
 +    seeds, events = given.pop("seeds", "1-20"), given.pop("events", "both")
-+    day, trace = given.pop("day", "yes"), given.pop("trace", "0")
++    alike = given.pop("same", "no") == "yes"
++    day = given.pop("day", "yes") == "yes" and not alike
++    trace = given.pop("trace", "0") == "1"
 +    if not given:
 +        sys.exit("saves_evenings needs the older builds: z79=FOLDER ... c80=FOLDER")
 +    with tempfile.TemporaryDirectory() as folder:
@@ -953,7 +1059,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +        head, found, _ = (HERE.parent / "saving_worlds.luau").read_text().partition(FIRST_SCENE)
 +        assert found, "saving_worlds has no first scene any more"
 +        both = root / "saves_evenings.luau"
-+        said = f'local SEEDS, DAY, TRACE = "{seeds}", {"true" if day == "yes" else "false"}, {"true" if trace == "1" else "false"}\n'
++        flags = ", ".join("true" if flag else "false" for flag in (day, trace, alike))
++        said = f'local SEEDS = "{seeds}"\nlocal DAY, TRACE, SAME = {flags}\n'
 +        both.write_text(head + said + HERE.with_suffix(".luau").read_text())
 +        worst = 0
 +        for kind in ("immediate", "deferred") if events == "both" else (events,):

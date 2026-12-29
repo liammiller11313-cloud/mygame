@@ -1,6 +1,6 @@
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/BouncerService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/BouncerService.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/BouncerService.lua	2026-12-29 08:27:18.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/BouncerService.lua	2026-12-29 08:38:55.877517180 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/BouncerService.lua	2026-12-29 08:46:23.204113096 +0000
 @@ -98,6 +98,8 @@
  local left: { Gone } = {}
  -- The last that was noticed about somebody who is here. See onLeave.
@@ -42,30 +42,36 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		table.remove(left, table.find(left, gone))
  	end
  end
-@@ -657,11 +672,8 @@
+@@ -657,11 +672,15 @@
  	end
  	--[[ The page about them is torn out as they go, and which of the two services hears of it first is nobody's
  	     business: so what stood in it at the last note is kept until now. ]]
 -	local notes = notesOf(player)
 -	if #notes == 0 then
 -		notes = copies[player] or {}
--	end
--	copies[player] = nil
 +	local notes = if Watchbook.of(player) then notesOf(player) else copies[player] or notesOf(player)
 +	copies[player], earlier[player] = nil, nil
++	-- Only the old one of two: they are back already, and it goes on standing against them.
++	for _, other in Players:GetPlayers() do
++		if other ~= player and other.UserId == player.UserId then
++			earlier[other] = notes
++			return
++		end
+ 	end
+-	copies[player] = nil
  	local before = goneOf(player.UserId)
  	if before then
  		if BouncerService:isOut(player.UserId) then
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/MoveWatch.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/MoveWatch.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/MoveWatch.lua	2026-12-29 08:27:18.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/MoveWatch.lua	2026-12-29 08:39:34.309561055 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/MoveWatch.lua	2026-12-29 08:53:46.497544479 +0000
 @@ -107,6 +107,9 @@
  	quick: number,
  	-- Whether it did something of its own in it (see A LINE THAT HANGS).
  	new: boolean,
-+	-- And whether it leapt in it, and as one that darts about (see `darts` in `look`).
++	-- Whether it leapt in it; and whether this look and the one before it both brought something new.
 +	leapt: boolean,
-+	darts: boolean,
++	steady: boolean,
  	-- The most they were allowed for as long as they were there, in studs a second.
  	top: number,
  	-- How long they had only stood or drifted by then.
@@ -77,7 +83,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	low: { since: number, least: number, most: number, doings: number }?,
 +	-- Excused because a Tool of their own throws them, and what they have done in the air since (see `aloft`).
 +	own: boolean,
-+	up: { since: number, way: number, doings: number }?,
++	up: { since: number, way: number, doings: number, new: boolean, shots: number, shotAt: number }?,
  	heard: { number },
  	-- Since when the line has been even.
  	evenFrom: number,
@@ -106,7 +112,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		quick = 0,
  		new = false,
 +		leapt = false,
-+		darts = false,
++		steady = false,
  		top = w.top,
  		owed = now - w.quietFrom,
  	})
@@ -188,7 +194,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	local id = w.player.UserId
  	times[id] = (times[id] or 0) + 1
  	if times[id] >= WatchRules.OutAfter then
-@@ -486,6 +559,42 @@
+@@ -486,6 +559,46 @@
  
  -- ── one look ────────────────────────────────────────────────────────────────
  
@@ -208,18 +214,22 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	end
 +	local up = w.up
 +	if not up then
-+		w.up = { since = now, way = 0, doings = 0 }
++		w.up = { since = now, way = 0, doings = 0, new = false, shots = 0, shotAt = now }
 +		return
 +	end
 +	up.way += math.abs(gone.Y)
-+	if new then
++	if new and up.new then
 +		up.doings += 1
++	end
++	up.new = new
++	if gone.Magnitude > STILL then
++		up.shots = 0
 +	end
 +	if up.way >= AIR.Fall then
 +		w.up = nil
 +	elseif now - up.since >= AIR.Most then
-+		-- (Quite still for longer than one shot excuses anybody: more have come in meanwhile, so their line is alive.)
-+		if up.doings >= AIR.OwnDoings or now - up.since >= AIR.OwnStill then
++		-- (Or quite still while shot after shot of theirs comes in: their line is alive.)
++		if up.doings >= AIR.OwnDoings or up.shots >= AIR.OwnShots then
 +			w.up = nil
 +			if not inWater(at) then
 +				notice(w, KINDS.Air, (now - up.since) / AIR.Most, now)
@@ -231,7 +241,16 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  --[[ Whether they could have come here on foot, from anywhere they were in these last seconds. Nil when they could, and
       otherwise how many times too far it is. ]]
  local function tooFar(w: Watch, to: Vector3, speed: number, now: number): number?
-@@ -539,6 +648,9 @@
+@@ -526,7 +639,7 @@
+ 
+ local function look(w: Watch, state: string, now: number)
+ 	local at = MoveWatch.placeOf(w.root)
+-	if at ~= at then
++	if not (at.Magnitude < 1e6) then
+ 		return -- a place that is no number is nowhere, and DamageService and the void know what to do about it
+ 	end
+ 	local downed = state == STATE.Incapacitated
+@@ -539,6 +652,9 @@
  		return
  	end
  	if now < w.excusedTill then
@@ -241,7 +260,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		start(w, at, now)
  		return
  	end
-@@ -552,6 +664,8 @@
+@@ -552,6 +668,8 @@
  	if w.thrown then
  		if w.floor or now - w.thrownAt > WatchRules.ThrownMost then
  			w.thrown = false
@@ -250,7 +269,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		end
  		start(w, at, now)
  		return
-@@ -562,7 +676,11 @@
+@@ -562,7 +680,11 @@
  	local step = flatly(gone)
  
  	-- On something that moves by itself, a boss's back or whatever a map has, they are carried and do not run.
@@ -263,7 +282,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		start(w, at, now)
  		return
  	end
-@@ -573,9 +691,15 @@
+@@ -573,9 +695,15 @@
  		local how = tooFar(w, at, speed, now)
  		if how then
  			local flung = w.root.AssemblyLinearVelocity.Magnitude >= onFoot(last.at, at) / dt * FAR.Flung
@@ -280,19 +299,20 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  				return
  			end
  			start(w, at, now)
-@@ -591,7 +715,10 @@
+@@ -591,7 +719,11 @@
  	local went = gone / dt
  	local leapt = gone.Magnitude > speed * FAR.Share * dt + WALL.Leap
  	local swung = (went - w.went).Magnitude > speed * WALL.Swing
 -	local new = moved and not leapt and (went - w.went).Magnitude > math.max(went.Magnitude * 0.02, 0.3)
 +	local turned = moved and (went - w.went).Magnitude > math.max(went.Magnitude * 0.02, 0.3)
 +	local new = turned and not leapt
-+	-- One leap after the other, each another way, is no line that is late: they are that fast.
-+	local darts = turned and leapt and last.leapt
++	--[[ Two of them one right after the other, or two leaps, each another way. A line that brings a place now and then does
++	     not do that, and somebody who hops can be at the same height each time it does: they seem to hang there. ]]
++	local steady = (new and last.new) or (turned and leapt and last.leapt)
  	w.went = went
  	if new then
  		w.newAt = now
-@@ -619,7 +746,9 @@
+@@ -619,7 +751,9 @@
  			w.past = nil
  			if not clear(past.from, at) then
  				start(w, at, now)
@@ -303,7 +323,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  				return
  			end
  		end
-@@ -662,7 +791,10 @@
+@@ -662,7 +796,10 @@
  	w.may += speed * dt
  	-- (Drifting on at the speed they had, after WalkSpeed has fallen here, is not running.)
  	local quick = (new or leapt) and step / dt > speed * FAST.QuickAt and dt < FAST.LongLook and w.air < 0.9
@@ -315,21 +335,21 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		w.quick += dt
  	end
  	if moved then
-@@ -678,6 +810,8 @@
+@@ -678,6 +815,8 @@
  		may = w.may,
  		quick = w.quick,
  		new = new,
 +		leapt = leapt,
-+		darts = darts,
++		steady = steady,
  		top = w.top,
  		owed = now - w.quietFrom,
  	})
-@@ -717,14 +851,14 @@
+@@ -717,14 +856,14 @@
  	else
  		w.hung += dt
  	end
 -	if w.air >= AIR.Most and new then
-+	if w.air >= AIR.Most and (new or darts) then
++	if w.air >= AIR.Most and steady then
  		local second = lookAgo(w, now, 1)
  		-- (Enough of that second is their own doing: of a line that jerks this says nothing.)
  		local doings = 0
@@ -337,11 +357,21 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  			if looks[index].t < second.t then
  				break
 -			elseif looks[index].new then
-+			elseif looks[index].new or looks[index].darts then
++			elseif looks[index].steady then
  				doings += 1
  			end
  		end
-@@ -742,6 +876,34 @@
+@@ -733,7 +872,8 @@
+ 			return
+ 		end
+ 	elseif w.hung >= AIR.Still then
+-		local quiet = quietFor(w, w.newAt, now)
++		-- (Since it began to hang there, and not since it last did something slowly: it may have leapt meanwhile.)
++		local quiet = quietFor(w, math.max(w.newAt, now - w.hung), now)
+ 		if (quiet and quiet < AIR.Still) or w.hung >= AIR.Silent then
+ 			if not inWater(at) then
+ 				notice(w, KINDS.Air, w.hung / AIR.Still, now)
+@@ -742,10 +882,39 @@
  		end
  	end
  
@@ -356,14 +386,14 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	local low = w.low
 +	if low then
 +		low.least, low.most = math.min(low.least, at.Y), math.max(low.most, at.Y)
-+		if new then
++		if steady then
 +			low.doings += 1
 +		end
 +		if low.most - low.least > AIR.Bob then
 +			w.low = nil
 +		elseif now - low.since >= AIR.Low then
-+			local quiet = if low.doings < AIR.LowDoings then quietFor(w, w.newAt, now) else nil
-+			local still = quiet ~= nil and quiet < AIR.Still and now - w.newAt >= AIR.Still
++			local quiet = if low.doings < AIR.LowDoings then quietFor(w, w.movedAt, now) else nil
++			local still = quiet ~= nil and quiet < AIR.Still and now - w.movedAt >= AIR.Still
 +			if (low.doings >= AIR.LowDoings or still) and not inWater(at) then
 +				local long = now - low.since
 +				w.low = nil
@@ -376,7 +406,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	-- And a place to go back to, when there is nothing against them.
  	if
  		under
-@@ -803,6 +965,9 @@
+ 		and not w.past
++		and not w.low
+ 		and not downed
+ 		and under.Normal.Y > 0.7
+ 		and under.Instance.Anchored
+@@ -803,6 +972,9 @@
  		air = 0,
  		hung = 0,
  		floor = false,
@@ -386,7 +421,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		heard = {},
  		evenFrom = 0,
  		flungAt = -math.huge,
-@@ -870,13 +1035,16 @@
+@@ -870,13 +1042,21 @@
  end
  
  --[[ The server is about to move this body, or lets it be moved: nothing it does counts for so many seconds, nor for as
@@ -402,12 +437,17 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	end
  	letBe(w, MoveWatch.placeOf(w.root), os.clock(), seconds, true)
 +	w.own = own == true
++	-- (What has waited on a line comes in all at once, and is one.)
++	local up, now = w.up, os.clock()
++	if own and up and now - up.shotAt >= 1 then
++		up.shots, up.shotAt = up.shots + 1, now
++	end
  end
  
  --[[ Where everybody stands, a line each, for the tester (FL_DebugTest = "Watch"). `argument` is On, Off or Act, which
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/WatchRules.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/WatchRules.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/WatchRules.lua	2026-12-29 08:27:18.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/WatchRules.lua	2026-12-29 08:38:55.861963965 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/WatchRules.lua	2026-12-29 08:52:11.777525862 +0000
 @@ -93,7 +93,9 @@
  	Share = 1.15,
  	Spare = 18,
@@ -419,20 +459,27 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	Flung = 0.6,
  	FlungAgain = 20,
  	-- Up as high as this is a jump and no way they have gone.
-@@ -128,6 +130,16 @@
+@@ -122,12 +124,22 @@
+ WatchRules.Air = table.freeze({
+ 	Most = 2.2,
+ 	Fall = 20,
+-	-- So many looks of the last second in which it did something of its own.
++	-- So many looks of the last second in which it did something of its own, as it had in the one before.
+ 	Doings = 3,
+ 	Still = 2.5,
  	Silent = 45,
  	Below = 8,
  	Beside = Vector3.new(5, 9, 5),
 +	--[[ Higher over a floor than their legs and so many studs are, for `Low` seconds, with `LowDoings` looks in which
-+	     they did something new, and all of it within `Bob` studs up and down: nobody stands, hops or falls like that. ]]
++	     they did something new one after the other, and all of it within `Bob` studs up and down: nobody stands, hops or falls like that. ]]
 +	Legs = 1.5,
 +	Low = 3,
-+	LowDoings = 8,
++	LowDoings = 12,
 +	Bob = 3,
 +	--[[ Whoever is excused for what a Tool of their own does to them (excuse's `own`) is asked only whether they come down:
-+	     after so many looks of `Most` seconds, or after so long quite still. ]]
++	     after so many looks of at least `Most` seconds, or so many shots a second apart while they are quite still. ]]
 +	OwnDoings = 8,
-+	OwnStill = 10,
++	OwnShots = 4,
  })
  
  -- ── Wall ────────────────────────────────────────────────────────────────────
@@ -561,10 +608,148 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  
  -- What one kind is called, or nil for one this file has no words for. WHAT PLAYERS SAY counts by the same words.
  function BouncerConfig.word(kind: string): string?
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/cheater_book.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/tests/rig/scenarios/cheater_book.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/cheater_book.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/tests/rig/scenarios/cheater_book.luau	2026-12-29 08:47:06.941544478 +0000
+@@ -0,0 +1,134 @@
++--[[
++	cheater_book — the owner's pages against somebody who wants them wrong: what stands against a person is still there when
++	they go out and come in again, one person is one person in the count of the day however often they come, and two
++	hundred people who come, send everything there is and go leave nothing behind worth speaking of (`joins=200`).
++]]
++
++return {
++	seconds = 6000,
++	run = function(S)
++		-- (`old=1`: on a tree from before there was a book, for the two hundred alone.)
++		local new = S.opt("old", 0) ~= 1
++		local B = if new then S.use("bouncer_lib") else nil
++		local Watchbook = if new then S.module("Security/Watchbook") else nil
++		local function join(name)
++			local client = S.join(name)
++			S.till(function()
++				return client.loaded
++			end, 30, name .. " has loaded")
++			return client
++		end
++		local function kinds(row)
++			local out = {}
++			for _, note in row and row.notes or {} do
++				out[note.kind] = note.count
++			end
++			return out
++		end
++		if new then
++			local owner = B.owner()
++			local eve = join("Eve")
++			local id = eve.player.UserId
++			B.note(eve, "Air", 1)
++			S.wait(3)
++			B.note(eve, "Air", 1)
++			B.note(eve, "Fast", 3)
++			S.leave(eve)
++			S.wait(3)
++			eve = join("Eve")
++			local here = B.act(owner, { what = "Look" }, "Here")
++			local found = kinds(B.row(here and here.list, id))
++			S.expect(found.Air == 2 and found.Fast == 1, "out and in again, and nothing stands against them")
++			S.wait(3)
++			B.note(eve, "Air", 1)
++			S.leave(eve)
++			S.wait(3)
++			local page = B.page(owner)
++			local row = B.row(page and page.left, id)
++			found = kinds(row)
++			S.expect(
++				found.Air == 3 and found.Fast == 1,
++				"and out again: Air %s, Fast %s",
++				tostring(found.Air),
++				tostring(found.Fast)
++			)
++			local twice = 0
++			for _, one in page and page.left or {} do
++				twice += if one.id == id then 1 else 0
++			end
++			S.expect(twice == 1, "they stand there %d times", twice)
++
++			-- Twenty times in and out, and noticed each time.
++			local takeDay, takePlayed = Watchbook.takeDay, Watchbook.takePlayed
++			takeDay()
++			takePlayed()
++			-- (The owner's page takes them whenever it likes.)
++			Watchbook.takeDay = function()
++				return {}
++			end
++			Watchbook.takePlayed = function()
++				return 0
++			end
++			local mallory
++			for _ = 1, 20 do
++				mallory = join("Mallory")
++				Watchbook.played(mallory.player)
++				B.note(mallory, "Wall", 1)
++				S.leave(mallory)
++				S.wait(2)
++			end
++			local day, played = takeDay(), takePlayed()
++			Watchbook.takeDay, Watchbook.takePlayed = takeDay, takePlayed
++			S.expect(day.Wall == 1, "one person is %s in the count of the day", tostring(day.Wall))
++			S.expect(played == 1, "and %d who played", played)
++		end
++
++		-- ── two hundred who come and go ─────────────────────────────────────
++		local many = S.opt("joins", 200)
++		local Remotes = S.lib("Net/Remotes")
++		local names = {}
++		for name in Remotes.Event do
++			table.insert(names, name)
++		end
++		table.sort(names)
++		local junk =
++			{ false, true, -1, 0 / 0, 1e30, "", string.rep("x", 200), "Classic", { what = "Page", id = 1 } }
++		local bystander = join("Ben")
++		S.wait(5)
++		local function used()
++			collectgarbage()
++			collectgarbage()
++			return gcinfo()
++		end
++		local first, half
++		for turn = 1, many do
++			local one = join("Guest" .. turn)
++			for index, name in names do
++				one.fire(name, junk[(index + turn) % #junk + 1], junk[(index * 3 + turn) % #junk + 1])
++			end
++			S.wait(0.5)
++			if new then
++				B.note(one, "Flood", 2)
++			end
++			S.leave(one)
++			S.wait(1)
++			if turn == 20 then
++				first = used()
++			elseif turn == math.floor(many / 2) + 10 then
++				half = used()
++			end
++		end
++		S.wait(5)
++		local last = used()
++		S.log(
++			"%d KB after 20, %d after %d, %d after %d: %.1f KB for each who came",
++			first,
++			half,
++			math.floor(many / 2) + 10,
++			last,
++			many,
++			(last - half) / (many / 2 - 10)
++		)
++		S.expect(bystander.player.Parent ~= nil and bystander.loaded, "somebody who only stood there is gone")
++	end,
++}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/cheater_watch.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/tests/rig/scenarios/cheater_watch.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/cheater_watch.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/tests/rig/scenarios/cheater_watch.luau	2026-12-29 08:42:44.029555136 +0000
-@@ -0,0 +1,463 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/tests/rig/scenarios/cheater_watch.luau	2026-12-29 08:51:10.629538762 +0000
+@@ -0,0 +1,474 @@
 +--[[
 +	cheater_watch — ways past Security/MoveWatch for somebody who has read it, and ways to have it write somebody else down.
 +
@@ -923,6 +1108,17 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +					glide = ({ 0, 0, 0.3, 0.8, 1.2 })[random:NextInteger(1, 5)],
 +					on = random:NextNumber() < 0.5,
 +				}
++				S.log(
++					"line %d: a place every %.2f s, hangs %.1f to %.1f after %.1f to %.1f, glides %.1f%s",
++					set,
++					line.every,
++					line.hang[1],
++					line.hang[2],
++					line.after[1],
++					line.after[2],
++					line.glide,
++					if line.on then ", thought on" else ""
++				)
 +				local mine
 +				-- What the Tool says waits on the line like everything else.
 +				local function sling_()
@@ -1028,3 +1224,85 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		end
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/cheater_page.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/tests/rig/scenes/cheater_page.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/cheater_page.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/tests/rig/scenes/cheater_page.luau	2026-12-29 08:48:21.753342363 +0000
+@@ -0,0 +1,78 @@
++--[[
++	cheater_page — WHAT PLAYERS SAY on a day on which the server noticed every kind of thing there is (Security/Watchbook), the
++	thrown ones among them: each has its words, and all of it is read on every device.
++]]
++
++local GameConfig = require(moduleAt("shared/Config/GameConfig"))
++local Page = Registry.find("FeedbackPage")
++
++menu({ rounds = 30 })
++run(1)
++me._p.UserId = GameConfig.Owners[1]
++Page:init()
++Page:start()
++Page:open()
++run(0.6)
++local screen = playerGui.FL_FeedbackPage
++local board = screen.Scaled.Board
++
++local function words(part: string): any
++	for _, each in screen:GetDescendants() do
++		if each:IsA("TextLabel") and string.find(each.Text, part, 1, true) then
++			return each
++		end
++	end
++	return nil
++end
++local function show(name: string, odd: any, played: number?, by: any, notes: any)
++	hear("FeedbackPage", {
++		back = 0,
++		day = "Tuesday, December 29",
++		faces = { 128, 41, 17 },
++		first = { 60, 22, 9 },
++		phone = { 70, 30, 12 },
++		told = 1,
++		missing = 0,
++		by = by,
++		notes = notes,
++		odd = odd,
++		played = played,
++	})
++	run(0.4)
++	checkGlass(screen, name)
++	local bad = spills(screen)
++	expect(#bad == 0, "%s: %d words run over their box, %s", name, #bad, tostring(bad[1]))
++	-- The line is the last thing on the count, on a phone as on a computer.
++	for _, list in { board.Counts, board.Notes } do
++		local label = nil
++		for _, each in list:GetDescendants() do
++			if each:IsA("TextLabel") and string.find(each.Text, "WHO PLAYED", 1, true) then
++				label = each
++			end
++		end
++		if label then
++			list.CanvasPosition =
++				Vector2.new(0, math.max(label.AbsolutePosition.Y - list.AbsolutePosition.Y - 200, 0))
++			run(0.2)
++		end
++	end
++	SHOT(name)
++	board.Counts.CanvasPosition, board.Notes.CanvasPosition = Vector2.zero, Vector2.zero
++end
++local by = {
++	{ mode = "Classic", map = "Clinton", faces = { 50, 9, 3 } },
++	{ mode = "Campaign", map = "Crossroads", faces = { 30, 8, 5 } },
++}
++local notes =
++	{ { text = "more guns pls", face = 1, mode = "Classic", map = "Clinton", wave = 7, version = 412 } }
++
++local Bouncer = require(moduleAt("shared/Config/BouncerConfig"))
++local all, many = {}, 0
++for index, kind in Bouncer.Order do
++	all[kind] = index * 7
++	many += 1
++end
++expect(many == 10, "%d kinds and not ten", many)
++show("all", all, 14800, by, notes)
++expect(words("WAS THROWN ACROSS THE MAP 56") ~= nil, "who was thrown is among them")
++Page:close()

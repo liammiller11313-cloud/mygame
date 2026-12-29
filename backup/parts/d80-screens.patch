@@ -35,10 +35,70 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		end
  		self.strip.button.Visible = shown
  	end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/client/UI/SettingsController.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/src/client/UI/SettingsController.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/client/UI/SettingsController.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/src/client/UI/SettingsController.lua	2026-12-29 08:44:03.657627572 +0000
+@@ -673,6 +673,7 @@
+ local COVERING_PANELS = {
+ 	"LeaderboardController",
+ 	"PlayerListController",
++	"BouncerPage",
+ 	"CodesController",
+ 	"ShopController",
+ 	"LoadoutController",
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/screens_often.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_often.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/screens_often.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_often.luau	2026-12-29 08:48:49.702807483 +0000
+@@ -0,0 +1,45 @@
++--[[
++	screens_often — the fifth invitation in a minute is not sent, and whoever asked can read why: on the menu, where PLAY's
++	page is not open, and at the foot of that page. The words stand in their box and on nothing.
++]]
++
++menu({ rounds = 40 })
++run(1)
++for i, name in { "Marcus", "Zoe", "Bill" } do
++	E.addPlayer(name, 2000 + i, name)
++end
++local WORDS = "YOU HAVE ASKED THEM A LOT"
++local function said(gui): any
++	for _, each in words(gui) do
++		if string.find(each.text, WORDS, 1, true) then
++			return each
++		end
++	end
++	return nil
++end
++local function whole(gui, tag: string)
++	local one = said(gui)
++	if not expect(one ~= nil, "%s: it is said", tag) then
++		return
++	end
++	-- (Upright the foot of PLAY's page has no room for a line this long, nor had it before for the others.)
++	expect(DEVICE.h > DEVICE.w or not (one.set and one.set.cut), "%s: all of it can be read", tag)
++	for _, each in spills(gui) do
++		expect(each.object ~= one.object, "%s: it runs over its box, %.0f in %.0f", tag, each.wide, each.room)
++	end
++	if DEVICE.h < DEVICE.w then
++		checkGlass(gui, tag)
++	end
++end
++hear("LobbyResult", { action = "Invite", ok = false, reason = "often" })
++run(0.6)
++SHOT("menu")
++whole(gui("FL_PartyInvite"), "on the menu")
++expect(not ui.shown(gui("FL_MainMenu"):FindFirstChild("LastCall", true)), "and the strip about Beta has made way")
++run(12)
++Registry.find("PlayController"):open()
++run(0.6)
++hear("LobbyResult", { action = "Invite", ok = false, reason = "often" })
++run(0.6)
++SHOT("page")
++whole(gui("FL_Play"), "on PLAY's page")
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/screens_owner.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_owner.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/screens_owner.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_owner.luau	2026-12-29 08:42:33.466694047 +0000
-@@ -0,0 +1,207 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_owner.luau	2026-12-29 08:44:03.657987333 +0000
+@@ -0,0 +1,211 @@
 +--[[
 +	screens_owner — the owner's two pages in the middle of everything else (run with boot=0): thirty people with the longest
 +	names there are, keys pressed on REMOVED AND BANNED while a name is typed and after it, SETTINGS' own key, the round
@@ -159,6 +219,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	field:ReleaseFocus()
 +	run(0.2)
 +	for _, name in KEYS do
++		if name == "P" then
++			-- PAUSED comes up over whatever is there, this page as well, and puts it back.
++			continue
++		end
 +		key(KEY[name])
 +		run(0.1)
 +		expect(Page:isOpen() and others() == "", "%s over the page opens nothing (%s)", name, others())
@@ -248,8 +312,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/screens_strip.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_strip.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/screens_strip.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_strip.luau	2026-12-29 08:38:07.366660983 +0000
-@@ -0,0 +1,172 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_strip.luau	2026-12-29 08:45:42.352204016 +0000
+@@ -0,0 +1,219 @@
 +--[[
 +	screens_strip — the strip about Beta (UI/LastCall) beside everything else the menu has up at the same time: the money of
 +	somebody rich, a long name, a party of four, a round that is counted down, and a controller on a screen
@@ -421,4 +485,51 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		"and the ring is on something"
 +	)
 +	SHOT("ring")
++end
++
++-- ── under a page ────────────────────────────────────────────────────────────
++run(15)
++if strip.Active then
++	for _, name in {
++		"ShopController", "InventoryController", "GunsmithController", "AbilityPanelController", "CareerController",
++		"LeaderboardController", "CodesController", "SettingsController", "PlayerListController", "PlayController",
++		"LoadoutController", "FeedbackController",
++	} do
++		local page = Registry.find(name)
++		if name == "FeedbackController" then
++			page:tell()
++		else
++			page:open()
++		end
++		run(1)
++		if not expect(page:isOpen(), "%s is open", name) then
++			continue
++		end
++		if ui.shown(strip) then
++			local x, y, w, h = absolute(strip)
++			for _, at in { 0.1, 0.5, 0.9 } do
++				local rx, ry = ui.real(x + w * at, y + h / 2)
++				local taker = input.owner(rx, ry, if DEVICE.touch then "touch" else "mouse")
++				expect(taker ~= strip, "%s: a press on the strip behind it is the strip's", name)
++			end
++			local on = GuiService.SelectedObject
++			if on then
++				local play = Menu:spot("Play")[1]
++				expect(walk(strip) == nil or walk(play) ~= nil, "%s: a controller walks to the strip behind", name)
++			end
++		end
++		page:close()
++		run(0.6)
++		expect(shown(strip) and strip.Visible, "%s: the strip is there again after it", name)
++		expect(not shown(rest), "%s: folded", name)
++	end
++	-- Unfolded, and then a page is opened by a controller, which folds nothing by itself.
++	GuiService.SelectedObject = strip
++	pad(KEY.ButtonA)
++	run(0.4)
++	Registry.find("ShopController"):open()
++	run(1)
++	pad(KEY.ButtonB)
++	run(0.6)
++	expect(not Registry.find("ShopController"):isOpen(), "B leaves the shop and not the paper under it")
 +end

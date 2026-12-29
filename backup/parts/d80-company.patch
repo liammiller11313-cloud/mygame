@@ -1,3 +1,86 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Round/RoundService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/src/server/Round/RoundService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Round/RoundService.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/src/server/Round/RoundService.lua	2026-12-29 08:43:33.905686556 +0000
+@@ -3357,6 +3357,10 @@
+ 		then
+ 			return
+ 		end
++		local bouncer = Registry.find("BouncerService")
++		if bouncer and bouncer:turnedAway(player) then
++			return -- never let in, so nobody was counting on them
++		end
+ 		local id = player.UserId
+ 		local state = player:GetAttribute(Attributes.Player.State)
+ 		local watching = bodiesOut and (state == nil or state == Enums.SurvivorState.Spectating)
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/BouncerService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/src/server/Security/BouncerService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/BouncerService.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/src/server/Security/BouncerService.lua	2026-12-29 08:43:33.901561179 +0000
+@@ -112,8 +112,11 @@
+ local pending: { [number]: Ban | false } = {}
+ local writing = false
+ 
+--- An act on somebody waits for the one before it.
+-local busy: { [number]: boolean } = {}
++-- An act on somebody waits for the one before it, but not for ever: Roblox may never answer. Since when, by UserId.
++local busy: { [number]: number } = {}
++local BUSY_FOR = 20
++-- Who was sent away at the door. The round never had them (turnedAway).
++local turned: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+ -- Owners who have the names in front of them.
+ local lookers: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+ local desks: { [Player]: { count: number, since: number } } = setmetatable({}, { __mode = "k" }) :: any
+@@ -605,7 +608,9 @@
+ 	end
+ 
+ 	local span = if what == "Ban" then BouncerConfig.span(payload.span) else nil
+-	if not mayActOn(id) or (what ~= "Remove" and what ~= "Back" and not span) or busy[id] then
++	if not mayActOn(id) or (what ~= "Remove" and what ~= "Back" and not span) then
++		return
++	elseif busy[id] and now - busy[id] < BUSY_FOR then
+ 		return
+ 	end
+ 	-- Only somebody this server has, whichever way: the header says why.
+@@ -614,7 +619,7 @@
+ 		tell(owner, { kind = "Done", what = what, id = id, ok = false, line = SAYS.Gone })
+ 		return
+ 	end
+-	busy[id] = true
++	busy[id] = now
+ 	local ran, ok, line = pcall(function(): (boolean, string)
+ 		if what == "Remove" then
+ 			local called = calledOf(id)
+@@ -625,7 +630,9 @@
+ 		end
+ 		return banNow(id, span :: any)
+ 	end)
+-	busy[id] = nil
++	if busy[id] == now then
++		busy[id] = nil
++	end
+ 	if not ran then
+ 		warnOnce("an act threw", ok)
+ 		ok, line = false, SAYS.NoAnswer
+@@ -640,6 +647,7 @@
+ 		return
+ 	end
+ 	if BouncerService:isOut(player.UserId) then
++		turned[player] = true
+ 		player:Kick(BouncerConfig.ToldAgain)
+ 		return
+ 	end
+@@ -692,6 +700,12 @@
+ 	return ends ~= nil
+ end
+ 
++--[[ Whether this one was sent away as they came in. Their going is no news to anybody then: whoever is removed and
++     knocks again and again would have their name in everybody's captions each time (RoundService). ]]
++function BouncerService:turnedAway(player: Player): boolean
++	return turned[player] == true
++end
++
+ --[[ FL_DebugTest "Bouncer" (Round/TestSwitches), in Studio only: three people who never were, on the page REMOVED AND
+      BANNED, one of them with all there is against them. Everything can be pressed. ]]
+ function BouncerService:debug(): (boolean, string)
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Survivors/SurvivorService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/src/server/Survivors/SurvivorService.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Survivors/SurvivorService.lua	2026-12-29 08:27:18.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/src/server/Survivors/SurvivorService.lua	2026-12-29 08:37:36.789713569 +0000
@@ -257,10 +340,221 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		S.expect(S.errors() == 0, "%d errors", S.errors())
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_evening.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_evening.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_evening.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_evening.luau	2026-12-29 08:50:58.004749191 +0000
+@@ -0,0 +1,116 @@
++--[[
++	company_evening — the two evenings of the dice (att_rounds_evening, att_rounds_chaos) with an owner of the game among
++	the people: whoever would have closed the game there is removed or banned here, sometimes while Roblox is slow and
++	sometimes the owner is dead or in the menu, and is let back in after a while or knocks at a shut door. Everybody talks
++	with the wheel all the time. What has to hold is what those two hold everybody to.
++
++	    which=evening or chaos, and their own options; play=1 the owner wants rounds as well
++]]
++
++return {
++	seconds = 9000,
++	run = function(S)
++		local which = S.opt("which", "evening")
++		local source = readfile(S.config.tree .. "/tests/rig/scenarios/att_rounds_" .. which .. ".luau")
++		local plan = assert(loadchunk(source, "=att_rounds_" .. which .. ".luau"))()
++		local B = S.use("bouncer_lib")
++		local owner = B.owner()
++		local GA = S.lib("Net/Attributes").Game
++		local rng = S.G.core.T.Random.new(S.opt("seed", 1) * 31 + 5)
++		local counts = { removed = 0, banned = 0, back = 0, knocked = 0, lines = 0 }
++		local over = false
++		-- The owner never leaves. In the menu, or along with the rest.
++		S.G.core.S.task.spawn(function()
++			while not over do
++				S.wait(5)
++				for _, c in S.G.clients do
++					if c.loaded and not c.gone then
++						c.fire("SendCallout", rng:NextInteger(1, 8))
++						counts.lines += 1
++					end
++				end
++				if S.opt("play", 0) == 1 then
++					local mode = S.attr(GA.Mode)
++					if S.attr(GA.RoundState) ~= "InProgress" then
++						owner.fire("RequestMode", S.opt("mode", "Classic"))
++					elseif mode == "Classic" and rng:NextNumber() < 0.2 then
++						owner.fire("RequestMode", mode)
++					end
++					owner.fire("SetReady", true)
++				end
++				owner.fire("BouncerAct", { what = if rng:NextNumber() < 0.5 then "Look" else "Away" })
++			end
++		end)
++		local two = setmetatable({}, { __index = S })
++		function two.leave(c)
++			if c.gone then
++				return
++			end
++			local dice = rng:NextNumber()
++			if dice < 0.15 then
++				S.leave(c)
++				return
++			end
++			S.E.banDelay = if rng:NextNumber() < 0.3 then 7 else 0.3
++			S.E.banDown = rng:NextNumber() < 0.2
++			local ban = dice > 0.6
++			owner.fire("BouncerAct", if ban then { what = "Ban", id = c.userId, span = "Day" } else { what = "Remove", id = c.userId })
++			counts[if ban then "banned" else "removed"] += 1
++			S.till(function()
++				return c.gone
++			end, 5.5, c.name .. " is out")
++			if rng:NextNumber() < 0.8 then
++				S.G.core.S.task.spawn(function()
++					S.wait(8)
++					S.E.banDown = false
++					S.E.banDelay = 0.3
++					local back = B.act(owner, { what = "Back", id = c.userId }, "Done", 12)
++					S.expect(back ~= nil, "no answer to LET BACK IN for %s", c.name)
++					counts.back += 1
++				end)
++			end
++		end
++		local ends = S.now() + S.opt("minutes", if which == "evening" then 30 else 12) * 60 - 1
++		function two.join(name, options)
++			local c = S.join(name, options)
++			S.wait(0.2)
++			if (c.gone or c.refused) and (S.now() > ends or rng:NextNumber() < 0.6) then
++				-- The owner thinks better of it.
++				S.E.banDown, S.E.banDelay = false, 0.3
++				counts.knocked += 1
++				S.wait(3)
++				owner.fire("BouncerAct", { what = "Back", id = c.userId })
++				S.wait(1.5)
++				c = S.join(name, options)
++				S.wait(0.2)
++				S.expect(not c.gone, "%s was let back in and is not let in", name)
++			end
++			if c.gone or c.refused then
++				counts.knocked += 1
++			end
++			if c.refused then
++				-- Banned: Roblox has let nobody in, so there are no hands and no eyes. The dice ask for them all the same.
++				local function none() end
++				c.on, c.fire, c.attr, c.get, c.root, c.body = none, none, none, none, none, none
++				c.last, c.count = {}, {}
++				function c.state()
++					return "Spectating"
++				end
++			end
++			return c
++		end
++		plan.run(two)
++		over = true
++		S.log(
++			"%d removed, %d banned, %d let back in, %d knocked at a shut door, %d lines",
++			counts.removed,
++			counts.banned,
++			counts.back,
++			counts.knocked,
++			counts.lines
++		)
++		S.expect(counts.removed + counts.banned > 5, "hardly anybody was put out")
++		S.expect(not owner.gone, "the owner is gone")
++		S.expect(S.errors() == 0, "%d errors", S.errors())
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_round.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_round.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_round.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_round.luau	2026-12-29 08:53:30.415723693 +0000
+@@ -0,0 +1,87 @@
++--[[
++	company_round — a whole round by eight bots, one of them the owner's, in any mode on any map, with the movement watch
++	allowed to act: everybody talks with the wheel, one is removed in the second minute, one banned in the fourth, one
++	presses LEAVE MATCH in the sixth. Nobody who plays is noticed, moved or put out, the round comes to its end and to the
++	menu, and whoever stayed to it is paid once.
++
++	    mode=Classic map=Clinton skill=0.6 help=1 (the server keeps them going)
++]]
++
++return {
++	seconds = 5000,
++	run = function(S)
++		local L = S.use("watch_lib")
++		local bots, checks, B = S.use("bots"), S.use("checks"), S.use("bouncer_lib")
++		L.Rules.Act = S.opt("act", 1) == 1
++		local mode, map = S.opt("mode", "Classic"), S.opt("map", "Clinton")
++		local owner = B.owner()
++		local clients = { owner }
++		for _, name in { "Ana", "Ben", "Cat", "Dan", "Eve", "Fay", "Gil" } do
++			table.insert(clients, S.join(name))
++		end
++		local cat, dan, eve = clients[4], clients[5], clients[6]
++		local over, lines, heard = false, 0, 0
++		clients[3].on("Callout", function(payload)
++			heard += if payload.phrase then 1 else 0
++		end)
++		local started
++		local function talk()
++			started = S.now()
++			while not over do
++				S.wait(2)
++				for i, c in clients do
++					if not c.gone then
++						c.fire("SendCallout", (math.floor(S.now()) + i) % 8 + 1)
++						lines += 1
++					end
++				end
++				if S.opt("help", 0) == 1 then
++					checks.help(clients)
++				end
++			end
++		end
++		local function acts()
++			S.wait(100)
++			local done = B.act(owner, { what = "Remove", id = cat.userId }, "Done")
++			S.expect(done and done.ok and cat.gone, "Cat is removed")
++			S.wait(100)
++			S.E.banDelay = 6
++			done = B.act(owner, { what = "Ban", id = dan.userId, span = "Week" }, "Done", 12)
++			S.expect(done and done.ok and dan.gone, "Dan is banned")
++			S.wait(100)
++			eve.fire("LeaveMatch")
++		end
++		local out = bots.playRound({
++			clients = clients,
++			mode = mode,
++			map = map,
++			skill = S.opt("skill", 0.6),
++			limit = 1700,
++			started = function(team)
++				S.G.core.S.task.spawn(talk)
++				S.G.core.S.task.spawn(acts)
++				local _ = team
++			end,
++		})
++		over = true
++		S.log(
++			"%s on %s: %s in wave %d after %.1f minutes; %d lines sent, Ben heard %d",
++			mode,
++			map,
++			tostring(out.outcome),
++			out.wave,
++			out.minutes,
++			lines,
++			heard
++		)
++		L.nobody(string.format("%s on %s", mode, map))
++		S.wait(20)
++		for _, c in clients do
++			if not c.gone then
++				S.expect((c.count.RoundPayout or 0) <= 2, "%s was paid %d times", c.name, c.count.RoundPayout or 0)
++			end
++		end
++		S.expect(S.errors() == 0, "%d errors", S.errors())
++		local _ = started
++	end,
++}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_table.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_table.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_table.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_table.luau	2026-12-29 08:40:25.679807136 +0000
-@@ -0,0 +1,838 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_table.luau	2026-12-29 08:53:30.397558873 +0000
+@@ -0,0 +1,871 @@
 +--[[
 +	company_table — every state a survivor can be in, against every way out of a round: closing the game, REMOVE, BAN, a
 +	BAN that Roblox takes ten seconds for, and LEAVE MATCH. Each on a server of its own, with six people. What the others
@@ -268,7 +562,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	runs. REMOVE and BAN have to be what closing the game is; LEAVE MATCH has to leave nobody held, helped or without a
 +	body, and the next round has to come after all of them.
 +
-+	    only=hunter ways=leaves,removed    a part of it
++	    only=hunter ways=leaves,removed            a part of it; the first way is what the others are held against
++	    ways=leavematch,twice,putout,matchgone     LEAVE MATCH pressed twice, done by the server (Round/LeaveMatch.putOut),
++	                                               and by somebody who closes the game in the same moment
 +]]
 +
 +return {
@@ -751,13 +1047,14 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			},
 +			{ "fuse", { mode = "Campaign", map = "Clinton", puzzle = "Fuse" }, "carry" },
 +			{ "fuel", { mode = "Campaign", map = "Clinton", puzzle = "Fuel" }, "carry" },
-+			{ "key", { mode = "Campaign", map = "Clinton", puzzle = "Key" }, "carry" },
++			-- (`loud`: the horde stays, and who it has got is not the same twice.)
++			{ "key", { mode = "Campaign", map = "Clinton", puzzle = "Key", loud = true }, "carry" },
 +			{ "pouring", { mode = "Campaign", map = "Clinton", puzzle = "Fuel" }, "pour" },
 +			{ "panel", { mode = "Campaign", map = "Clinton", puzzle = "Fuse" }, "panel" },
 +			{ "ring", { mode = "Campaign", map = "Clinton" }, "ring" },
 +			{
 +				"rival",
-+				{ mode = "EveryMan", map = "Clinton" },
++				{ mode = "EveryMan", map = "Clinton", loud = true },
 +				function()
 +					S.wait(10)
 +				end,
@@ -937,7 +1234,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		local function cell(row, way)
 +			local how = row[2]
 +			local seen = {}
-+			W = { way = way, name = row[1] .. "/" .. way }
++			local stays = way == "leavematch" or way == "twice" or way == "putout"
++			W = { way = if stays then "leavematch" else way, name = row[1] .. "/" .. way }
 +			S.E.banDelay = if way == "slowban" then 10 else 0.3
 +			local B = S.use("bouncer_lib")
 +			W.owner = B.owner()
@@ -973,7 +1271,23 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +					return S.attr(GA.WavePhase) == "Active"
 +				end, 120, "the first wave")
 +				S.wait(1)
-+				if how.mode ~= "EveryMan" then
++				if how.loud then
++					for _, c in W.all do
++						c.fight({ fetch = false })
++					end
++					spawn(function()
++						while keep do
++							for _, c in W.all do
++								if c.state() == "Incapacitated" then
++									W.survivors:revive(c.player, nil)
++								elseif c.standing() then
++									W.survivors:heal(c.player, 40, false, nil)
++								end
++							end
++							S.wait(0.4)
++						end
++					end)
++				else
 +					calm()
 +					spawn(function()
 +						while keep do
@@ -992,6 +1306,16 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				S.leave(W.ana)
 +			elseif way == "leavematch" then
 +				W.ana.fire("LeaveMatch")
++			elseif way == "twice" then
++				W.ana.fire("LeaveMatch")
++				W.ana.fire("LeaveMatch")
++			elseif way == "putout" then
++				S.module("Round/LeaveMatch").putOut(W.ana.player)
++			elseif way == "matchgone" then
++				-- LEAVE MATCH, and the game closed in the frame the server hears of it.
++				W.ana.fire("LeaveMatch")
++				S.wait(0.05)
++				S.leave(W.ana)
 +			elseif way == "removed" then
 +				local done = B2.act(W.owner, { what = "Remove", id = W.ana.userId }, "Done")
 +				S.expect(done and done.ok, "%s: REMOVE did not work", W.name)
@@ -1005,7 +1329,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				S.expect(done and done.ok, "%s: BAN did not work", W.name)
 +			end
 +			S.till(function()
-+				return W.ana.gone or way == "leavematch"
++				return W.ana.gone or stays
 +			end, 6, W.name .. ": out")
 +			S.wait(math.max(1, (if way == "slowban" then 0 else 1)))
 +			look("1 s", seen)
@@ -1072,10 +1396,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				end
 +				book[way] = cell(row, way)
 +			end
-+			local plain = book.leaves or {}
++			-- The first of the ways is what the others are held against.
++			local base = WAYS[1]
++			local plain = book[base]
 +			S.log("== %-16s %s; after: %s", row[1], tostring(plain["state before"]), tostring(plain.after))
 +			for way, seen in book do
-+				if way == "leaves" then
++				if way == base then
 +					continue
 +				end
 +				local keys = {}
@@ -1087,8 +1413,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				end
 +				for key in keys do
 +					if plain[key] ~= seen[key] then
-+						local text = string.format("%s/%s %s: %s, and %s after closing the game", row[1], way, key, tostring(seen[key]), tostring(plain[key]))
-+						if way == "leavematch" or way == "slowban" then
++						local text = string.format("%s/%s %s: %s, and %s after %s", row[1], way, key, tostring(seen[key]), tostring(plain[key]), base)
++						local dice = row[2].loud and key ~= "after" and key ~= "next round"
++						if dice or way == "leavematch" or way == "slowban" or way == "matchgone" then
 +							S.log("   (%s)", text)
 +						else
 +							S.expect(false, "%s", text)
