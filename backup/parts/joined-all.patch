@@ -116537,10 +116537,10 @@ index 0000000..a39c4dc
 +}
 diff --git a/tests/rig/scenarios/special_pass.luau b/tests/rig/scenarios/special_pass.luau
 new file mode 100644
-index 0000000..8944618
+index 0000000..ed3e37c
 --- /dev/null
 +++ b/tests/rig/scenarios/special_pass.luau
-@@ -0,0 +1,225 @@
+@@ -0,0 +1,226 @@
 +--[[
 +	special_pass — the passes of the LAMPLIGHTER and the FOURTH OF JULY, on the server: whoever has one has its weapon as
 +	soon as the weapon is in the game; whoever buys one in a round has it in their loadouts at once and in their hand on
@@ -116677,8 +116677,9 @@ index 0000000..8944618
 +			return not body.Parent or body:GetAttribute("FL_IsDead")
 +		end, 15, "one burns down")
 +		G.hand(boss, FIREWORK)
-+		body = G.body("Common", V(30, 0, 0))
-+		G.shoot(boss, V(30, 3, 0))
++		-- (Another way than before: the one that has burned down may still be falling there, and a body stops a rocket.)
++		body = G.body("Common", V(30, 0, 24))
++		G.shoot(boss, V(30, 3, 24))
 +		S.till(function()
 +			return not body.Parent or body:GetAttribute("FL_IsDead")
 +		end, 5, "one is blown up")
@@ -146775,10 +146776,10 @@ index 0000000..cc94240
 +end
 diff --git a/tests/rig/scenes/stairs_whose.luau b/tests/rig/scenes/stairs_whose.luau
 new file mode 100644
-index 0000000..e071223
+index 0000000..5e86ed7
 --- /dev/null
 +++ b/tests/rig/scenes/stairs_whose.luau
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,66 @@
 +--[[
 +	stairs_whose — with IntroConfig.FirstRound = "BigSkip" the large SKIP is for whoever has never finished a round, and
 +	everybody else has the usual one, in the same round; also somebody whose profile could not be read. boot=0.
@@ -146787,6 +146788,9 @@ index 0000000..e071223
 +		degraded=1      and it is not known
 +]]
 +
++if DEVICE.pad then
++	return -- it is pressed with B there, large or not
++end
 +E.env.patch = function(path: string, source: string): string?
 +	return if string.find(path, "IntroConfig.lua", 1, true)
 +		then (string.gsub(source, 'IntroConfig%.FirstRound = "%a+"', 'IntroConfig.FirstRound = "BigSkip"'))

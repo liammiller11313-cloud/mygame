@@ -83,6 +83,21 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  | `street_ends` | what the plate on THE STREET says about the end of the season, from eight days to the last minute, and that it names the last day on the player's own calendar (put TZ=America/Chicago in front of the command) |
  
  What came with alpha 80a:
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/tests/rig/scenarios/special_pass.luau /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/tests/rig/scenarios/special_pass.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/tests/rig/scenarios/special_pass.luau	2026-12-29 11:24:45.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/tests/rig/scenarios/special_pass.luau	2026-12-29 11:55:34.772158049 +0000
+@@ -134,8 +134,9 @@
+ 			return not body.Parent or body:GetAttribute("FL_IsDead")
+ 		end, 15, "one burns down")
+ 		G.hand(boss, FIREWORK)
+-		body = G.body("Common", V(30, 0, 0))
+-		G.shoot(boss, V(30, 3, 0))
++		-- (Another way than before: the one that has burned down may still be falling there, and a body stops a rocket.)
++		body = G.body("Common", V(30, 0, 24))
++		G.shoot(boss, V(30, 3, 24))
+ 		S.till(function()
+ 			return not body.Parent or body:GetAttribute("FL_IsDead")
+ 		end, 5, "one is blown up")
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/tests/rig/scenes/buttons_pages.luau /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/tests/rig/scenes/buttons_pages.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/tests/rig/scenes/buttons_pages.luau	2026-12-29 11:24:45.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/tests/rig/scenes/buttons_pages.luau	2026-12-29 11:38:33.913506234 +0000
@@ -121,6 +136,19 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  local Config = require(moduleAt("shared/Config/GameConfig"))
  me._p.UserId = Config.Owners[1]
  me._p.Name, me.DisplayName = "spacecase201", "spacecase201"
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/tests/rig/scenes/stairs_whose.luau /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/tests/rig/scenes/stairs_whose.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/tests/rig/scenes/stairs_whose.luau	2026-12-29 11:24:45.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/tests/rig/scenes/stairs_whose.luau	2026-12-29 11:55:34.772480466 +0000
+@@ -6,6 +6,9 @@
+ 		degraded=1      and it is not known
+ ]]
+ 
++if DEVICE.pad then
++	return -- it is pressed with B there, large or not
++end
+ E.env.patch = function(path: string, source: string): string?
+ 	return if string.find(path, "IntroConfig.lua", 1, true)
+ 		then (string.gsub(source, 'IntroConfig%.FirstRound = "%a+"', 'IntroConfig.FirstRound = "BigSkip"'))
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/tests/rig/scenes/words_live.luau /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/tests/rig/scenes/words_live.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b4/tests/rig/scenes/words_live.luau	2026-12-29 11:24:45.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine4//tree/tests/rig/scenes/words_live.luau	2026-12-29 11:25:25.471794679 +0000
