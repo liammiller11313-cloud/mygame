@@ -64,7 +64,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		if BouncerService:isOut(player.UserId) then
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/MoveWatch.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/MoveWatch.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/MoveWatch.lua	2026-12-29 08:27:18.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/MoveWatch.lua	2026-12-29 09:47:30.081516963 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/MoveWatch.lua	2026-12-29 10:01:50.707175573 +0000
 @@ -107,6 +107,9 @@
  	quick: number,
  	-- Whether it did something of its own in it (see A LINE THAT HANGS).
@@ -391,11 +391,13 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  				doings += 1
  			end
  		end
-@@ -733,7 +892,8 @@
+@@ -732,8 +891,9 @@
+ 			notice(w, KINDS.Air, w.air / AIR.Most, now)
  			return
  		end
- 	elseif w.hung >= AIR.Still then
+-	elseif w.hung >= AIR.Still then
 -		local quiet = quietFor(w, w.newAt, now)
++	elseif w.hung >= AIR.Hangs then
 +		-- (Since it began to hang there, and not since it last did something slowly: it may have leapt meanwhile.)
 +		local quiet = quietFor(w, math.max(w.newAt, now - w.hung), now)
  		if (quiet and quiet < AIR.Still) or w.hung >= AIR.Silent then
@@ -423,7 +425,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			w.low = nil
 +		elseif now - low.since >= AIR.Low then
 +			local quiet = if low.doings < AIR.LowDoings then quietFor(w, w.movedAt, now) else nil
-+			local still = quiet ~= nil and quiet < AIR.Still and now - w.movedAt >= AIR.Still
++			local still = quiet ~= nil and quiet < AIR.Still and now - w.movedAt >= AIR.Hangs
 +			if (low.doings >= AIR.LowDoings or still) and not inWater(at) then
 +				local long = now - low.since
 +				w.low = nil
@@ -480,7 +482,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  --[[ Where everybody stands, a line each, for the tester (FL_DebugTest = "Watch"). `argument` is On, Off or Act, which
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/WatchRules.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/WatchRules.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/WatchRules.lua	2026-12-29 08:27:18.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/WatchRules.lua	2026-12-29 09:36:48.914718052 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/WatchRules.lua	2026-12-29 10:01:50.713563664 +0000
 @@ -93,7 +93,9 @@
  	Share = 1.15,
  	Spare = 18,
@@ -492,7 +494,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	Flung = 0.6,
  	FlungAgain = 20,
  	-- Up as high as this is a jump and no way they have gone.
-@@ -122,12 +124,22 @@
+@@ -122,12 +124,25 @@
  WatchRules.Air = table.freeze({
  	Most = 2.2,
  	Fall = 20,
@@ -513,6 +515,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	     after so many looks of at least `Most` seconds, or so many shots a second apart while they are quite still. ]]
 +	OwnDoings = 8,
 +	OwnShots = 6,
++	--[[ How long a body has to hang or drift with messages coming in. (`Still` is how old the last of them may be.) A line
++	     that brings a place only once a second seems to hang for two and a half when it stops for one more. ]]
++	Hangs = 3.5,
  })
  
  -- ── Wall ────────────────────────────────────────────────────────────────────
@@ -799,8 +804,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/cheater_watch.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/tests/rig/scenarios/cheater_watch.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/cheater_watch.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/tests/rig/scenarios/cheater_watch.luau	2026-12-29 09:05:30.262799151 +0000
-@@ -0,0 +1,478 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/tests/rig/scenarios/cheater_watch.luau	2026-12-29 10:01:06.273521065 +0000
+@@ -0,0 +1,480 @@
 +--[[
 +	cheater_watch — ways past Security/MoveWatch for somebody who has read it, and ways to have it write somebody else down.
 +
@@ -1181,6 +1186,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +					spawn(function()
 +						S.wait(math.max(till - S.now(), 0) + 0.02)
 +						if tool.Parent then
++							-- (Loaded again each time, as whoever plays by it does in between.)
++							S.service("InventoryService"):getLoadout(ben.player).Secondary.ammo = 12
 +							I.raise(tool, "Activated")
 +						end
 +					end)

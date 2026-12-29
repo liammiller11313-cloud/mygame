@@ -86,3 +86,8 @@ back what `strange` has counted when the same thing was in order again. It keeps
 3. FlintLock and a pistol by turns, one shot each, for a minute: no line.
 4. A phone: run and shoot, flight mode for five seconds and back, five times; then jump and put the game into the background for a minute: no line.
 5. On the edge of a cliff or a roof, shooting down for ten seconds: no line.
+
+## One test of the builder mended
+
+`gates_flood` failed on the joined tree and not on `gates`' own: the last message takes Eve to another server, `watch` clears her page as she goes, and
+the scenario looked afterwards. It looks before now. The game is right.

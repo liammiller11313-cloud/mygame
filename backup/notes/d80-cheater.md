@@ -14,7 +14,7 @@ Base: d80b1. New tests: `tests/rig/scenarios/cheater_watch.luau`, `cheater_book.
 | 6 | Flying fast is easier to miss than flying slowly | **true** (from about 45 studs a second on), closed |
 | 7 | A press can be made to look like USE from far away | **true** (a downed friend who steps out from under it), closed |
 | 8 | BouncerAct, BouncerNews, MenuSeen, LeaveMatch: something to gain or an answer to get | held |
-| 9 | Memory that grows with joins or messages | held: 44 KB for each who came against 41 in 80c, nearly all of it the test engine's own client |
+| 9 | Memory that grows with joins or messages | held: 200 people who came and sent everything left 47 KB each in the test engine, 41 in 80c, and most of both is the engine's own |
 | 10 | A first round's short clocks, a new account that never finishes | held: 35 seconds less to wait, and nothing paid. The medkit for newcomers was there every round in 80c already |
 
 ## Findings
@@ -22,7 +22,7 @@ Base: d80b1. New tests: `tests/rig/scenarios/cheater_watch.luau`, `cheater_book.
 All shown by `cheater_watch` / `cheater_book`: they fail on the first tree and pass here.
 
 1. **An honest player could be put out of the round, or banned, for what a cheat did to them.** A changed client gives something loose that its machine moves an enormous speed and throws a friend with it. The second time in 20 seconds the friend had JUMPED ACROSS THE MAP in the book, at the fifth (Act on) they were out of the round. Pushed along in front of it: TOO FAST. Now a body that goes by its own speed is written down as `Flung`, WAS THROWN ACROSS THE MAP, is put back with Act on, and is never put out for it; and nothing is said about somebody who has something loose beside them that another player's machine moves. (`part=others`)
-2. **Honest: hopping over a bad line was FLEW.** On a line that brings a place now and then, somebody who hops was "in the air". Two causes, both the watch's own: signs of life from before a hang were counted for it, and a glide after a hang counted as flying. (`part=lines`, first tree, seed 1)
+2. **Honest: hopping over a bad line was FLEW.** On a line that brings a place now and then, somebody who hops was "in the air". Two causes, both the watch's own: signs of life from before a hang were counted for it, and a glide after a hang counted as flying. (`part=lines`, first tree, seeds 1 and 12.) Whoever hangs in the air while their messages come in is noticed after 3.5 s and not 2.5.
 3. **Hovering at 4.6 to 8 studs over the ground, or as far over the horde's heads, was standing.** A Common's reach shrinks by 2.2 for each stud of height, so nothing of it arrives there. Over a horde that runs nothing at all was looked at ("carried"). Now: higher than their legs over whatever is there, nothing beside them, three seconds, within three studs up and down: `Air`.
 4. **One shot of the pack's Slingshot every two seconds, and one could fly for ever.** Whoever is excused by their own Tool is asked now whether they come down (20 studs of up and down in 2.2 s, a thrown body does four times that).
 5. **Flying in circles at 45 to 160 studs a second was never noticed.** Every look was a "leap", and a leap was never something of their own. Two leaps in a row, each another way, are now.
@@ -47,7 +47,7 @@ All shown by `cheater_watch` / `cheater_book`: they fail on the first tree and p
 |---|---|
 | every act of BouncerAct as a stranger, 200 of them, the owner against themselves | `bouncer_strangers`, both signals |
 | nonsense to every remote, the new ones too | `bad_input` (1735 checks) |
-| 60 and 30 strangers who come, send nonsense to all remotes and go | `cheater_book`; nobody else is touched, no error |
+| 200 strangers who come, send nonsense to all remotes and go | `cheater_book`; nobody else is touched, no error |
 | invitations turned round: can somebody else's limit be used up? | read: it is counted by who asks and whom; no. Going out and in again starts it anew, which takes longer than the two minutes are worth |
 | LEAVE MATCH with more arguments, twice, in the menu | read all six listeners: each takes the player and nothing else, and closes its page first |
 | can a pause be ended, begun or kept by somebody else | `gates_pause`, `gates_people`; and read: only its owner's acts count |
@@ -57,9 +57,13 @@ All shown by `cheater_watch` / `cheater_book`: they fail on the first tree and p
 | places that are no numbers, or without end | an endless one would have spoiled the sums of that body for good; one line, closed |
 | hovering with Act on | put back onto the floor each time, out at the fifth |
 
+## With the others' mends
+
+The mends of `honest` and `company` go into mine by lines without a conflict (tried with diff3 on their trees of 09:45), and the joined one was run: `cheater_watch`, `watch_cheats`, `watch_honest`, `watch_acts`, `gates_guns`, `honest_dice`, `honest_cost`, `watch_lines only=round` in four modes. Without `honest`'s `Habits.wasThere` the last one writes `Hits` against bots whose line hangs: my tree alone still does that, it is theirs to mend and they have.
+
 ## Changed
 
-`src/server/Security/MoveWatch.lua`, `WatchRules.lua` (new words `Legs`, `Low`, `LowDoings`, `Bob`, `OwnDoings`, `OwnShots`), `Watchbook.lua` (kind `Flung`; counts by account), `BouncerService.lua` (`earlier`), `BouncerConfig.lua` (`Flung`, in `Order`), `NativeToolService.lua` (one word: `excuse(..., true)`), `SurvivorService.lua` (one condition).
+`src/server/Security/MoveWatch.lua`, `WatchRules.lua` (new words `Legs`, `Low`, `LowDoings`, `Bob`, `OwnDoings`, `OwnShots`, `Hangs`), `Watchbook.lua` (kind `Flung`; counts by account), `BouncerService.lua` (`earlier`), `BouncerConfig.lua` (`Flung`, in `Order`), `NativeToolService.lua` (one word: `excuse(..., true)`), `SurvivorService.lua` (one condition).
 All of the watch still only counts (`Act = false`).
 
 ## For docs/ARCHITECTURE.md

@@ -412,6 +412,29 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	end
  
  	record.releaseHold = release
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/gates_flood.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/tests/rig/scenarios/gates_flood.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/gates_flood.luau	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/tests/rig/scenarios/gates_flood.luau	2026-12-29 09:58:34.045508669 +0000
+@@ -327,7 +327,10 @@
+ 			S.log("RequestInitialState: %.0f us a call", (cpu() - before) / 2000 * 1000)
+ 		end
+ 		-- The ways out of a round do what they say, so they come last: the same, and it is for Eve alone.
++		-- (Read before each: the last of them takes her to another server, and her page in the book goes with her.)
++		local noticed = 0
+ 		for _, name in { "LeaveMatch", "RequestMode", "QuickMatch", "FindAnotherServer", "PartyLaunch" } do
++			noticed = math.max(noticed, flood(eve))
+ 			local errors = S.errors()
+ 			local cost, own, others = second(name)
+ 			table.insert(
+@@ -372,7 +375,7 @@
+ 		if not ruled then
+ 			return
+ 		end
+-		S.expect(flood(eve) > 0, "whoever sent %d a second is not noticed", per)
++		S.expect(noticed > 0, "whoever sent %d a second is not noticed", per)
+ 		for _, c in { ana, ben, cat } do
+ 			S.expect(flood(c) == 0, "%s is noticed for sending nothing", c.name)
+ 		end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/honest_cost.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/tests/rig/scenarios/honest_cost.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/honest_cost.luau	1970-01-01 00:00:00.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/tests/rig/scenarios/honest_cost.luau	2026-12-29 09:04:23.680270671 +0000
