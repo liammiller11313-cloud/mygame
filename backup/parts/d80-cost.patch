@@ -1,12 +1,28 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/client/main.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/client/main.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/client/main.luau	2026-12-29 10:29:24.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/client/main.luau	2026-12-29 10:47:02.198738258 +0000
+@@ -397,6 +397,10 @@
+ 	jsonencode = jsonencode,
+ 	jsondecode = jsondecode,
+ 	clock = clock,
++	-- For scenes that measure (scenes/cost_phone.luau).
++	stacks = profile,
++	collectgarbage = collectgarbage,
++	gcinfo = gcinfo,
+ 	newInstance = function(class: string, name: string?, parent)
+ 		return I.make(class, parent, name)
+ 	end,
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/cost_crowd.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenarios/cost_crowd.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/cost_crowd.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenarios/cost_crowd.luau	2026-12-29 10:35:59.062517566 +0000
-@@ -0,0 +1,89 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenarios/cost_crowd.luau	2026-12-29 10:45:04.937555376 +0000
+@@ -0,0 +1,123 @@
 +--[[
 +	cost_crowd — what a second costs a server while eight players fight sixty Commons (never fewer: whoever falls is
 +	replaced): the processor's time, rays, boxes and remotes. `walk=1` keeps them on their feet all the time. The least of
 +	`again=` stretches of `each=` seconds is what the tree costs; the others are the machine. Runs on an older tree as
-+	well: the same seed, one after the other, more than once. No test, a measuring.
++	well: the same seed, one after the other, more than once. No test, a measuring. `parts=1` looks at the stack instead and
++	says what share of the time is spent in Security/ and in whatever it calls, by function. `cheats=8` of them run three
++	times too fast in circles through whatever stands there, which is the dearest thing for the watch to look at.
 +]]
 +
 +return {
@@ -45,7 +61,21 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		end
 +		for i, client in clients do
 +			client.fight()
-+			if S.opt("walk", 1) == 1 then
++			if i <= S.opt("cheats", 0) then
++				G.core.S.task.spawn(function()
++					local turn = i
++					while not client.gone do
++						local root = client.root()
++						if root then
++							turn += 48 / 30 * 0.05
++							client.body():PivotTo(
++								G.core.T.CFrame.new(home + V.new(math.cos(turn) * 30, 0, math.sin(turn) * (22 + i)))
++							)
++						end
++						S.wait(0)
++					end
++				end)
++			elseif S.opt("walk", 1) == 1 then
 +				G.core.S.task.spawn(function()
 +					local turn = i
 +					while not client.gone do
@@ -71,6 +101,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		fill()
 +		S.wait(5)
 +		local each, rows = S.opt("each", 30), {}
++		if S.opt("parts", 0) == 1 then
++			profile(true)
++		end
 +		for _ = 1, S.opt("again", 4) do
 +			count.ray, count.box, count.down = 0, 0, 0
 +			local from = cpu()
@@ -86,6 +119,21 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				count.box / each,
 +				count.down / each
 +			)
++		end
++		if S.opt("parts", 0) == 1 then
++			local book, looks = profile()
++			local list = {}
++			for name, n in book do
++				if string.find(name, "Security/", 1, true) then
++					table.insert(list, { name, n[2] / looks * 100, n[1] / looks * 100 })
++				end
++			end
++			table.sort(list, function(a, b)
++				return a[2] > b[2]
++			end)
++			for i = 1, math.min(#list, 24) do
++				S.log("%5.2f%% with all it calls, %5.2f%% itself: %s", list[i][2], list[i][3], list[i][1])
++			end
 +		end
 +		table.sort(rows)
 +		S.log("LEAST %.1f  MIDDLE %.1f", rows[1], rows[math.ceil(#rows / 2)])
@@ -255,3 +303,187 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		end
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/cost_twelve.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenarios/cost_twelve.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/cost_twelve.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenarios/cost_twelve.luau	2026-12-29 10:39:55.310724288 +0000
+@@ -0,0 +1,99 @@
++--[[
++	cost_twelve — what a server keeps of people who have gone: `joins=` of them come one after the other into a round that
++	is on, get a body, walk, shoot, press, say a line, are noticed for something, go to the menu or simply leave, `at_once=`
++	of them here at any time. Weighed every `each=` of them, after the garbage. None of the Players may still be held by
++	anything, and `keeps=` KB for each is the most (old trees: no line about it). off=Watch,Gates,Bouncer,Stairs,Words switches parts
++	of alpha 80d off, to find out what keeps something.
++]]
++
++return {
++	seconds = 40000,
++	config = { studio = false },
++	run = function(S)
++		local checks = S.use("checks")
++		local G = S.G
++		local off = S.opt("off", "")
++		local function without(what: string): boolean
++			return string.find("," .. off .. ",", "," .. what .. ",", 1, true) ~= nil
++		end
++		for what, path in { Watch = "WatchRules", Gates = "GateRules" } do
++			if without(what) then
++				S.module("Security/" .. path).Enabled = false
++			end
++		end
++		local survivors = S.service("SurvivorService")
++		local new = readfile((S.config.tree :: string) .. "/src/server/Security/Watchbook.lua") ~= nil
++		local Watchbook = if new then S.module("Security/Watchbook") else nil
++		local clients = S.round({ map = "Clinton", mode = "Classic", players = 2 })
++		local help = checks.help(clients)
++		S.ready(clients)
++		S.wait(5)
++
++		local gone = setmetatable({}, { __mode = "k" }) :: any
++		local bodies = setmetatable({}, { __mode = "k" }) :: any
++		local function weigh(): (number, number, number)
++			for _ = 1, 3 do
++				collectgarbage()
++			end
++			local left, held = 0, 0
++			for _ in gone do
++				left += 1
++			end
++			for _ in bodies do
++				held += 1
++			end
++			return gcinfo(), left, held
++		end
++		local many, each = S.opt("joins", 200), S.opt("each", 50)
++		local here, rows = {}, {}
++		local seconds = S.opt("stay", 6)
++		for turn = 1, many do
++			local one = S.join("Guest" .. turn)
++			S.till(function()
++				return one.loaded
++			end, 30, "a guest")
++			pcall(survivors.spawnSurvivor, survivors, one.player)
++			S.wait(0.5)
++			if one.root() then
++				bodies[one.body()] = true
++				one.fight()
++			end
++			if new then
++				one.fire("MenuSeen")
++			end
++			one.fire("SendCallout", turn % 8 + 1)
++			one.fire("PingLocation", one.root() and one.root().Position or nil)
++			one.fire("SetReady", true)
++			if Watchbook then
++				Watchbook.played(one.player)
++				Watchbook.note(one.player, "Fast", 2)
++			end
++			table.insert(here, one)
++			S.wait(seconds)
++			if #here > S.opt("at_once", 3) then
++				local first = table.remove(here, 1)
++				if turn % 3 == 0 then
++					first.fire("LeaveMatch")
++					S.wait(1)
++				end
++				gone[first.player] = true
++				S.leave(first)
++			end
++			if turn % each == 0 then
++				S.wait(5)
++				local kb, players, held = weigh()
++				table.insert(rows, kb)
++				S.log(
++					"%d have come: %d KB, %s KB more for each of the last %d; %d Players that have gone and %d bodies are still held",
++					turn,
++					kb,
++					if rows[#rows - 1] then string.format("%.1f", (kb - rows[#rows - 1]) / each) else "-",
++					each,
++					players,
++					held
++				)
++			end
++		end
++		help()
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenes/cost_phone.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenes/cost_phone.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenes/cost_phone.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenes/cost_phone.luau	2026-12-29 10:47:02.210712791 +0000
+@@ -0,0 +1,77 @@
++--[[
++	cost_phone — what a second costs somebody's machine: in the menu with the strip about Beta up, in a round with the
++	trigger down, and with a Tool of BRICKBATTLER'S PACK in the hand. The processor's time of the engine, how many
++	instances there are, what is sent, and the share of it that is spent in what alpha 80d has added. Runs on an older tree
++	as well, to compare: one after the other, more than once. `for=` seconds of each. A measuring, no test.
++]]
++local X = CFG.extra
++local long = tonumber(X["for"]) or 20
++local function cpu(): number
++	local fields =
++		string.split(string.match(readfile("/proc/self/stat") :: string, "%) (.*)$") :: string, " ")
++	return (tonumber(fields[12]) + tonumber(fields[13])) / 100
++end
++local sent = 0
++P.onSend = function()
++	sent += 1
++end
++-- What is new in 80d and runs by itself, by the name the stack has for it.
++local NEW = { "UI/LastCall", "guardNativeTool", "UI/Bouncer", "isHandsNext" }
++local function measure(what: string, during: (() -> ())?)
++	collectgarbage()
++	collectgarbage()
++	sent = 0
++	local from = cpu()
++	stacks(true)
++	for _ = 1, long do
++		if during then
++			during()
++		end
++		run(1)
++	end
++	local book, looks = stacks()
++	local spent = cpu() - from
++	local shares = {}
++	for _, new in NEW do
++		local most = 0
++		for name, n in book do
++			if string.find(name, new, 1, true) then
++				most = math.max(most, n[2])
++			end
++		end
++		table.insert(shares, string.format("%s %.2f%%", new, most / looks * 100))
++	end
++	collectgarbage()
++	collectgarbage()
++	print(
++		string.format(
++			"COST %-22s %6.1f ms a second, %d on the screens, %d in all, %d KB, %d sent; %s",
++			what,
++			spent / long * 1000,
++			#playerGui:GetDescendants(),
++			#game:GetDescendants(),
++			gcinfo(),
++			sent,
++			table.concat(shares, ", ")
++		)
++	)
++end
++
++menu({ rounds = 40, extra = { badges = { AlphaSurvivor = true } } })
++run(2)
++measure("menu")
++round({ secondary = "ClassicSlingshot", slot = "Primary", mates = 3 })
++Registry = require(moduleAt("shared/Util/Registry"))
++local Input = Registry.find("InputController")
++run(3)
++Input:raise(Input.Action.Fire, true)
++measure("round, trigger down")
++Input:raise(Input.Action.Fire, false)
++local LA = require(moduleAt("shared/Net/Attributes")).Loadout
++local Weapons = require(moduleAt("shared/Config/WeaponConfig"))
++me:SetAttribute(LA.ActiveSlot, "Secondary")
++local tool = newInstance("Tool", Weapons.get("ClassicSlingshot").modelName, nil)
++newInstance("Part", "Handle", tool)
++tool.Parent = me.Character
++run(1)
++measure("round, a Classic Tool")

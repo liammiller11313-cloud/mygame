@@ -1,3 +1,199 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/change_presses.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/change//tree/tests/rig/scenarios/change_presses.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/change_presses.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/change//tree/tests/rig/scenarios/change_presses.luau	2026-12-29 10:40:51.185510389 +0000
+@@ -0,0 +1,192 @@
++--[[
++	change_presses — everything somebody with rounds behind them presses in an evening, in an order of the dice, for the
++	tape (server.py ... tape=<file> of=Ana), on this build and on an older one: every answer has to be the same, but for
++	the lines off the message wheel, and nobody has less in their hands or their purse at the end.
++
++		players=1       alone, with a pause of some seconds now and then
++		many=250        how many presses   dice=7
++]]
++
++return {
++	seconds = 2400,
++	run = function(S)
++		local profiles = S.service("ProfileService")
++		local survivors, inventory = S.service("SurvivorService"), S.service("InventoryService")
++		local GA = S.lib("Net/Attributes").Game
++		local alone = S.opt("players", 2) == 1
++		-- (A die of its own: none of the game's is touched.)
++		local seed = S.opt("dice", 7)
++		local function roll(n: number): number
++			seed = (seed * 1103515245 + 12345) % 2147483648
++			return seed // 65536 % n + 1
++		end
++		local clients = { S.join("Ana") }
++		if not alone then
++			table.insert(clients, S.join("Ben"))
++		end
++		for _, c in clients do
++			S.till(function()
++				return c.loaded and profiles:isReady(c.player)
++			end, 20, "they have loaded")
++			local life = profiles:getLifetime(c.player)
++			life.rounds, life.kills, life.wins = 12, 400, 3
++			profiles:addDollars(c.player, 30000)
++			for slot, id in { "Turret", "Shield" } do
++				profiles:grantAbility(c.player, id)
++				profiles:setAbilitySlot(c.player, slot, id)
++			end
++		end
++		S.wait(4)
++		local ana, ben = clients[1], clients[2]
++		local said, unsaid = 0, 0
++		ana.on("Callout", function(payload)
++			if payload.phrase and payload.player == ana.player then
++				if payload.refused then
++					unsaid += 1
++				else
++					said += 1
++				end
++			end
++		end)
++		if ben then
++			for _ = 1, 3 do
++				ana.fire("PartyInvite", ben.player.UserId, "Classic")
++				S.wait(6)
++				ana.fire("PartyLeave")
++				S.wait(6)
++			end
++		end
++		ana.fire("RedeemCode", "NOSUCHCODE")
++		S.wait(3)
++		S.round({ clients = clients, map = S.opt("map", "Zombieville"), mode = S.opt("mode", "Classic") })
++		S.wait(3)
++		for _ = 1, 3 do
++			ana.fire("SetReady", true)
++			S.wait(0.4)
++			ana.fire("SetReady", false)
++			S.wait(0.4)
++		end
++		S.ready(clients)
++		S.till(function()
++			return S.attr(GA.WavePhase) == "Active"
++		end, 120, "the first wave")
++		local home = ana.root().Position
++		local kinds = { "Primary", "Secondary", "Melee", "Health", "Pills", "Throwable" }
++		local shop = { "Medkit", "Pills", "PipeBomb", "Molotov", "M16A2", "UMP45", "M24", "Machete" }
++		local done: { [string]: number } = {}
++		local PRESSES: { { any } } = {
++			{ "slot", function()
++				ana.switch(kinds[roll(#kinds)])
++			end },
++			{ "shoot", function()
++				ana.switch("Primary")
++				for _ = 1, 6 do
++					ana.shoot(home + vector.create(roll(60) - 30, roll(6), roll(60) - 30))
++					S.wait(0.2)
++				end
++			end },
++			{ "reload", function()
++				ana.reload()
++			end },
++			{ "shove", function()
++				ana.shove(home + vector.create(4, 0, 4))
++			end },
++			{ "item", function()
++				local kind = ({
++					{ "Health", "Medkit" },
++					{ "Pills", "PainPills" },
++					{ "Pills", "Adrenaline" },
++					{ "Throwable", "PipeBomb" },
++					{ "Throwable", "Molotov" },
++				})[roll(5)]
++				inventory:giveItem(ana.player, kind[1], kind[2])
++				S.wait(0.2)
++				survivors:damage(ana.player, 45, { kind = "Test" })
++			end },
++			{ "use", function()
++				ana.fire("UseItem", ({ "Health", "Pills" })[roll(2)])
++				S.wait(if roll(2) == 1 then 1 else 6)
++			end },
++			{ "throw", function()
++				ana.switch("Throwable")
++				ana.fire("ThrowItem", {
++					origin = ana.eye(),
++					direction = vector.normalize(vector.create(roll(20) - 10, 4, roll(20) - 10)),
++					power = 1,
++				})
++			end },
++			{ "ping", function()
++				ana.fire("PingLocation", { position = home + vector.create(roll(30), 0, roll(30)) })
++				S.wait(1.7)
++			end },
++			{ "line", function()
++				ana.fire("SendCallout", roll(8))
++				S.wait(1.7)
++			end },
++			{ "buy", function()
++				ana.fire("RequestRequisition", ({ "Drill", "Spotter", "Airdrop", "Surplus", "Incendiary" })[roll(5)])
++			end },
++			{ "shop", function()
++				ana.fire("PurchaseItem", shop[roll(#shop)])
++			end },
++			{ "sight", function()
++				ana.fire("SetAimState", roll(2) == 1)
++				ana.fire("SetCrouchState", roll(2) == 1)
++				ana.fire("SetSprintState", roll(2) == 1)
++			end },
++			{ "ability", function()
++				ana.fire("RequestAbility", { slot = roll(2), target = home + vector.create(10, 0, 5) })
++			end },
++			{ "gun", function()
++				ana.fire("SetLoadout", { index = 1, slots = { Primary = shop[4 + roll(3)] } })
++			end },
++			{ "walk", function()
++				ana.walkTo(home + vector.create(roll(30) - 15, 0, roll(30) - 15), 3, 3)
++			end },
++			{ "pause", function()
++				if alone then
++					ana.stand()
++					S.wait(0.3)
++					ana.fire("SetPause", true)
++					S.wait(2 + roll(20))
++					-- (What the menu lets one do behind it.)
++					ana.fire("RequestRequisition", "Spotter")
++					S.wait(1)
++					ana.fire("SetPause", false)
++					S.wait(0.5)
++				end
++			end },
++		}
++		for _ = 1, S.opt("many", 250) do
++			local press = PRESSES[roll(#PRESSES)]
++			done[press[1]] = (done[press[1]] or 0) + 1
++			press[2]()
++			S.wait(roll(8) / 10)
++			for _, c in clients do
++				-- (Kept up by the server: it is the answers that are looked at, and not who wins.)
++				if c.state() == "Incapacitated" then
++					survivors:revive(c.player, nil)
++				end
++				survivors:heal(c.player, if c.get("Player", "Health") < 50 then 60 else 0, false, nil)
++			end
++			if S.attr(GA.RoundState) ~= "InProgress" then
++				break
++			end
++		end
++		local list = {}
++		for what, times in done do
++			table.insert(list, string.format("%s %d", what, times))
++		end
++		table.sort(list)
++		S.log("%s", table.concat(list, ", "))
++		S.log("lines heard %d, not said %d", said, unsaid)
++		S.log(
++			"wave %s, $%s, %s XP, %s kills",
++			tostring(S.attr(GA.WaveIndex)),
++			tostring(profiles:getDollars(ana.player)),
++			"-",
++			tostring(ana.get("Player", "RoundKills"))
++		)
++		S.expect(S.attr(GA.RoundState) == "InProgress", "the round goes on")
++	end,
++}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/change_yesterday.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/change//tree/tests/rig/scenarios/change_yesterday.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/change_yesterday.luau	1970-01-01 00:00:00.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/change//tree/tests/rig/scenarios/change_yesterday.luau	2026-12-29 10:35:00.426544774 +0000

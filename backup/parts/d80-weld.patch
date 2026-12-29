@@ -256,3 +256,248 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		S.expect(S.errors() == 0, "%d errors", S.errors())
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/weld_pause.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/weld//tree/tests/rig/scenarios/weld_pause.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/weld_pause.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/weld//tree/tests/rig/scenarios/weld_pause.luau	2026-12-29 10:38:50.058539035 +0000
+@@ -0,0 +1,116 @@
++--[[
++	weld_pause — the pause beside what the others have built. The owner plays alone, has a turret up and a bomb out and pauses;
++	somebody who was removed knocks at the door meanwhile, for longer than Roblox's slowest tablet loads: the pause holds, the
++	round says nothing, and what was running has the time it had. A friend whose game is up ends the pause, is removed, and
++	the pause can be had again. Then the round ends inside a pause, and the next one has nothing of it: no pause, no turret, a
++	horde that walks, a watch that looks. And nobody stands in the book for any of it.
++]]
++
++return {
++	seconds = 1500,
++	config = { studio = true },
++	run = function(S)
++		local checks, B = S.use("checks"), S.use("bouncer_lib")
++		local owner = B.owner()
++		local ana = S.join("Ana")
++		S.wait(4)
++		S.expect(B.act(owner, { what = "Remove", id = ana.userId }, "Done").ok, "Ana is removed")
++		S.round({ clients = { owner }, mode = "Classic", map = "Zombieville" })
++		S.ready({ owner }, 100)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 120, "the first wave")
++		S.expect(checks.switch("Calm:on"))
++		local profiles, infected = S.service("ProfileService"), S.service("InfectedService")
++		local survivors, watch = S.service("SurvivorService"), S.service("MoveWatch")
++		local tuning = S.lib("Config/AbilityConfig").get("Turret").tuning
++		local tag = S.lib("Config/AbilityConfig").TurretTag
++		local function paused(): boolean
++			return S.attr("FL_Paused") == true
++		end
++		local function turrets(): number
++			return #S.G.services.CollectionService:GetTagged(tag)
++		end
++		local function turret()
++			profiles:grantAbility(owner.player, "Turret")
++			S.service("AbilityService"):holdCooldown(owner.player, 1, 0)
++			S.wait(0.3)
++			profiles:setAbilitySlot(owner.player, 1, "Turret")
++			S.wait(0.5)
++			local at = owner.root().Position
++			for turn = 1, 12 do
++				local off = vector.create(8 * math.cos(turn), -3, 8 * math.sin(turn))
++				owner.fire("RequestAbility", { slot = 1, target = at + off })
++				S.wait(0.4)
++				if turrets() > 0 then
++					break
++				end
++			end
++			S.expect(turrets() == 1, "no turret")
++		end
++		local said = 0
++		owner.on("Subtitle", function(line)
++			said += if string.find(tostring(line and line.text), "Ana") then 1 else 0
++		end)
++
++		turret()
++		S.wait(5)
++		owner.fire("SetPause", true)
++		S.till(paused, 3, "alone, the pause is given")
++		for _ = 1, 12 do
++			local again = S.join("Ana")
++			S.wait(10)
++			S.expect(again.gone, "Ana is in")
++			S.expect(paused(), "somebody who may not come in has ended the pause")
++		end
++		S.expect(said == 0, "%d lines about Ana", said)
++		owner.fire("SetPause", false)
++		S.wait(2)
++		S.expect(turrets() == 1, "the turret ran out in %d s of a pause", 120)
++
++		-- A friend comes in, is removed, and the pause can be had again.
++		owner.fire("SetPause", true)
++		S.till(paused, 3, "the second pause")
++		local ben = S.join("Ben")
++		S.till(function()
++			return not paused()
++		end, 60, "a friend whose game is up ends it")
++		S.expect(B.act(owner, { what = "Remove", id = ben.userId }, "Done").ok, "Ben is removed")
++		S.wait(1)
++		owner.fire("SetPause", true)
++		S.till(paused, 3, "alone again, the pause is given")
++		S.wait(20)
++		S.expect(paused(), "the third pause")
++		S.expect(turrets() == 1, "the turret after three pauses")
++
++		-- The round ends inside it.
++		S.service("RoundService"):endRound("TeamWipe")
++		S.wait(1)
++		S.expect(not paused() and not infected:isPaused(), "the pause outlives the round")
++		S.till(function()
++			return S.attr("FL_RoundState") == "Lobby"
++		end, 120, "the lobby")
++		S.round({ clients = { owner }, mode = "Classic", map = "Zombieville" })
++		S.ready({ owner }, 100)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 120, "the first wave of the next round")
++		S.expect(turrets() == 0, "a turret of the last round")
++		checks.switch("Calm:off")
++		checks.switch("God:on")
++		S.till(function()
++			return #infected:getAlive() > 0
++		end, 60, "a horde comes")
++		turret()
++		local began = S.now()
++		S.till(function()
++			return turrets() == 0
++		end, tuning.Lifetime + 5, "the new turret goes")
++		S.expect(math.abs(S.now() - began - tuning.Lifetime) < 3, "it had %.0f s", S.now() - began)
++		local _, lines = watch:test("Watch", nil)
++		S.expect(string.find(lines, "looked at") ~= nil, "nobody is looked at: %s", lines)
++		S.expect(S.module("Security/Watchbook").of(owner.player) == nil, "in the book: %s", lines)
++		S.expect(survivors:getState(owner.player) ~= nil, "a body")
++		S.expect(S.errors() == 0, "%d errors", S.errors())
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenes/weld_tool.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/weld//tree/tests/rig/scenes/weld_tool.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenes/weld_tool.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/weld//tree/tests/rig/scenes/weld_tool.luau	2026-12-29 10:38:03.837531313 +0000
+@@ -0,0 +1,121 @@
++--[[
++	weld_tool — every way a Classic Tool leaves the hand and comes back: a walrus and back, a hang, the floor and up again, a
++	new body, a reload, the menu of a page, another gun and back, a new round. The server puts a new Tool there each time
++	(NativeToolService); it has to go off with the first press, with a tap of Roblox's own as well, and in no moment in
++	between may Roblox set it off by itself behind a page. pc1080, iphone14, pcpad.
++]]
++
++round({ secondary = "ClassicSlingshot", primary = "M4", slot = "Secondary", mates = 0 })
++Registry = require(moduleAt("shared/Util/Registry"))
++local LA = require(moduleAt("shared/Net/Attributes")).Loadout
++local PA = require(moduleAt("shared/Net/Attributes")).Player
++local Weapons = require(moduleAt("shared/Config/WeaponConfig"))
++local Input = Registry.find("InputController")
++local FULL = Weapons.get("ClassicSlingshot").magSize
++
++local tool: any
++local fired = 0
++-- As the server does it: the old one is destroyed, and a new one is put into the hand.
++local function put()
++	if tool then
++		tool:Destroy()
++	end
++	tool = newInstance("Tool", Weapons.get("ClassicSlingshot").modelName, nil)
++	newInstance("Part", "Handle", tool)
++	tool.Activated:Connect(function()
++		fired += 1
++	end)
++	tool.Parent = me.Character
++end
++local function take()
++	tool:Destroy()
++	tool = nil
++end
++local function press(): number
++	fired = 0
++	Input:raise(Input.Action.Fire, true)
++	run(0.05)
++	Input:raise(Input.Action.Fire, false)
++	run(0.3)
++	return fired
++end
++-- A new Tool in the hand: the first press sets it off, in the frame it is there, and Roblox may do so by itself.
++local function back(when: string)
++	put()
++	expect(press() == 1, "%s: the first press fires %d times", when, fired)
++	expect(tool.ManualActivationOnly == false, "%s: a tap on the world is still refused", when)
++end
++
++run(1)
++back("at the start")
++
++me:SetAttribute(PA.IsWalrus, true)
++take()
++run(1)
++me:SetAttribute(PA.IsWalrus, false)
++back("a walrus who is a survivor again")
++
++for _, state in { "LedgeHanging", "Pinned", "Incapacitated" } do
++	me:SetAttribute(PA.State, state)
++	if state == "LedgeHanging" then
++		take()
++	end
++	run(0.5)
++	expect(state == "LedgeHanging" or tool.ManualActivationOnly == true, "%s: a tap sets it off", state)
++	me:SetAttribute(PA.State, "Hurt")
++	back(state .. ", and on their feet again")
++end
++
++-- Dead, and a new body with a new Tool.
++me:SetAttribute(PA.State, "Dead")
++run(1)
++me:SetAttribute(PA.State, "Healthy")
++back("a new body")
++
++-- Empty, loaded by hand, and the first press after it.
++me:SetAttribute(LA.SecondaryAmmo, 0)
++run(1.5)
++expect(tool.ManualActivationOnly == true and press() == 0, "empty")
++me:SetAttribute(LA.IsReloading, true)
++run(Weapons.get("ClassicSlingshot").reloadTime + 0.2)
++me:SetAttribute(LA.SecondaryAmmo, FULL)
++me:SetAttribute(LA.IsReloading, false)
++run(0.05)
++expect(press() == 1, "the first press after a reload fires %d times", fired)
++expect(tool.ManualActivationOnly == false, "after a reload a tap is refused")
++
++-- A walrus who pauses, and comes back out of the pause as a survivor.
++local pause = Registry.find("PauseController")
++me:SetAttribute(PA.IsWalrus, true)
++take()
++run(0.5)
++pause:open()
++run(1)
++me:SetAttribute(PA.IsWalrus, false)
++put()
++run(0.3)
++expect(tool.ManualActivationOnly == true, "behind the list Roblox may set the new one off")
++pause:close()
++run(0.1)
++expect(press() == 1, "after RESUME the first press fires %d times", fired)
++expect(tool.ManualActivationOnly == false, "after RESUME a tap is refused")
++
++-- Another gun and back.
++take()
++me:SetAttribute(LA.ActiveSlot, "Primary")
++run(0.6)
++me:SetAttribute(LA.ActiveSlot, "Secondary")
++run(0.1)
++back("from another gun")
++
++-- The round is over with it in the hand, and the next one begins.
++workspace:SetAttribute("FL_RoundState", "Lobby")
++me:SetAttribute(PA.State, "Spectating")
++take()
++run(2)
++workspace:SetAttribute("FL_RoundState", "InProgress")
++me:SetAttribute(PA.State, "Healthy")
++run(0.5)
++if Input:isEnabled() then
++	back("the next round")
++end
