@@ -264,7 +264,7 @@ How far, and won or lost: ________________
 - [ ] YES
 - [ ] NO
 
-From PLAY NOW to the first zombie: ____ seconds (About 130 is right. A phone needs a little more to load the map.)
+From PLAY NOW to the first zombie: ____ seconds (About 120 is right, or 130 when the others are in the menu. A phone needs a little more to load the map.)
 
 Where did they not know what to do? ________________
 

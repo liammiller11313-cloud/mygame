@@ -1074,15 +1074,20 @@ end
 --[[ Matchmaking. One place, one round per server. See MatchmakingService. ]]
 --[[
 	Somebody's very first round, when nobody else is in it (server/Round/FirstRound). They have watched a film a minute
-	long and want to play, and what the round waits for after it is there for a team: time to agree on what to buy,
-	time to find each other. Measured from PLAY NOW to a zombie within 40 studs (scenes/stairs_timeline), by somebody
-	who presses nothing else, it was 165 seconds, and 63 of those are the film.
+	long and want to play, and what the round waits for before and after it is there for a team: time to agree on a map
+	and on what to buy, time to find each other. Measured from PLAY NOW to a zombie within 40 studs
+	(scenes/stairs_timeline), by somebody who presses nothing else, it was 165 seconds, and 63 of those are the film.
 
-	All three only ever take time off, and only while they are alone. The moment a second one is in the round it is a
+	All four only ever take time off, and only while they are alone. The moment a second one is there it is a
 	team's, with a team's numbers. Off, everybody has the same.
 ]]
 GameModeConfig.FirstRound = table.freeze({
 	Enabled = true,
+	--[[ How long the vote for the map is open and the lobby counts, in place of MapConfig.Vote.DurationSeconds and
+	     Matchmaking.LobbyCountdown (both 20). They look at four places they have never seen, and have nobody to agree
+	     with. Picking one ends it a moment later, as ever. Not while somebody else is on the server, in its menu too,
+	     or on the way to it; and whoever comes while it runs brings the twenty seconds back. ]]
+	Vote = 10,
 	--[[ How long the round waits for their READY, in place of Classic.ReadyCap (45). What stands on the screen then is
 	     TONIGHT'S JOB, three pictures with ten words under them. READY ends it at once, as ever. ]]
 	ReadyCap = 25,

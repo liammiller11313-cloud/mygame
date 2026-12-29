@@ -27,7 +27,7 @@ local GameConfig = {}
 	none. If it is stale, the log says so honestly: the code in Studio is at least
 	as new as this date, and no newer than the push that set it.
 ]]
-GameConfig.BuildStamp = "2026-12-29-alpha80d"
+GameConfig.BuildStamp = "2026-12-29-alpha80d2"
 
 --[[
 	What the game calls itself, on screen.

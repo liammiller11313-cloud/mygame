@@ -25,7 +25,7 @@ An evening with friends has a list of its own, eighteen checks for real phones: 
 |---|---|---|
 | **BETA IS COMING** | the main menu, at the top | a strip of paper with the picture of ALPHA SURVIVOR. On a phone a press unfolds it. New players do not see it until their first round is over |
 | **SKIP** | the film, only in somebody's very first round | large, in amber, at the top on the right. Everybody else has the small one |
-| **A shorter wait** | the first round of somebody new who is alone | READY 25 seconds instead of 45, then 8 instead of 15 |
+| **A shorter wait** | the first round of somebody new who is alone | the vote for the map 10 seconds instead of 20, READY 25 instead of 45, then 8 instead of 15 |
 | **The wheel** | hold PING | the same eight lines without `!`, and ten seconds between two of them. Roblox asks for both |
 | **REMOVE and BAN** | WHO IS HERE, a name, only for the owner | each asks twice |
 | **REMOVED AND BANNED** | the head of WHO IS HERE, only for the owner | who has just left, who is banned, LET BACK IN |
@@ -90,10 +90,10 @@ Be in a round, on open ground, with a gun in your hand. `Calm:on` and `God:on` i
 
 ## 3. Somebody new (the published game, 10 minutes, an account that has never played, on a phone)
 
-- [ ] PLAY NOW, then nothing at all. The vote for the map, the film with the large SKIP, TONIGHT'S JOB with STARTS IN 25, wave 1 eight seconds after it. Write down when the first zombie came.
+- [ ] PLAY NOW, then nothing at all. The vote for the map with 10 seconds, the film with the large SKIP, TONIGHT'S JOB with STARTS IN 25, wave 1 eight seconds after it. Write down when the first zombie came.
 - [ ] The same with another new account, and SKIP as soon as it is there: the film is gone at once.
 - [ ] With the sound off, SKIP, then do nothing: WALK stands on the left before WAVE 1, and BEHIND, LEFT, RIGHT or AHEAD at the foot before the first zombie is near.
-- [ ] A friend joins while TONIGHT'S JOB is up: the number jumps up by 20.
+- [ ] A friend joins while the vote for the map is up: its number jumps up by 10. A friend joins while TONIGHT'S JOB is up: that number jumps up by 20.
 - [ ] No strip at the top of the menu before the first round. After it, it is there as soon as the cards that come up by themselves are gone.
 
 ## 4. With a friend (the published game, 15 minutes)

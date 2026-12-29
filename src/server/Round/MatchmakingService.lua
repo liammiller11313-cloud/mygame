@@ -56,6 +56,7 @@ local Registry = require(Shared.Util.Registry)
 local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
+local FirstRound = require(script.Parent.FirstRound)
 local QuickSearch = require(script.Parent.QuickSearch)
 local LeaveMatch = require(script.Parent.LeaveMatch)
 local Teleport = require(script.Parent.Teleport)
@@ -161,6 +162,10 @@ local countdownEndsAt = 0 -- absolute server time the lobby countdown fires
      used to be twenty more seconds for everybody, for as long as they liked. ]]
 local countingSince = 0
 local LOBBY_LONGEST = 60
+-- Whether what is counted is the short one of somebody new who is alone (isFirstAlone), and since when: another mode
+-- is a new count.
+local countsShort = false
+local countsFrom = 0
 local lobbyHoldUntil = 0 -- the post-round scoreboard window; no countdown until then
 --[[ Set as a round that sends its team home ends (every Campaign round, and a
      wipe in the other modes), to the end of its post-round window. Until then
@@ -1174,6 +1179,57 @@ local function tell(player: Player, message: string, joined: boolean)
 	Remotes.Event.LobbyStateChanged:FireClient(player, payload)
 end
 
+--[[ Whether the only one here has never finished a round, and nobody is on the way to them. Nobody has to be waited for
+     then, and what is counted down to a round of Classic or Campaign is short (GameModeConfig.FirstRound.Vote). A party's
+     own server fills up one loading screen at a time, and a search may bring somebody any moment: those are never alone,
+     whoever is here so far. With no mode picked they are in the menu for a moment, which brings nobody. ]]
+function MatchmakingService:isFirstAlone(): boolean
+	local here = Players:GetPlayers()
+	if
+		not GameModeConfig.FirstRound.Enabled
+		or #here ~= 1
+		or (claimedMode ~= nil and claimedMode ~= MODES.Classic and claimedMode ~= MODES.Campaign)
+		or (IS_PRIVATE and not begunHere)
+		or next(searching) ~= nil
+	then
+		return false
+	end
+	local parties = Registry.find("LobbyService")
+	return not (parties and parties:isSending()) and FirstRound.isNew(here[1])
+end
+
+--[[ Whether this countdown is the short one. The vote for the map goes by it (MapVoteService), so that both are short or
+     neither is: one that ends before the other is cut off, or leaves a clock that is not when the round begins. ]]
+function MatchmakingService:isShort(): boolean
+	return countsShort and self:isFirstAlone()
+end
+
+-- Whether it may be short: not under a vote that is open for longer, which somebody has left behind.
+local function mayBeShort(): boolean
+	local maps = Registry.find("MapVoteService")
+	return MatchmakingService:isFirstAlone() and not (maps and maps:isWhole())
+end
+
+--[[ When a countdown that begins at `from` is over, for whoever is here now. One that has been a team's stays one,
+     whoever goes and whatever is picked, until there is a new one (`anew`). ]]
+local function countFrom(from: number, anew: boolean): number
+	countsShort = (anew or countsShort) and mayBeShort()
+	countsFrom = from
+	return from + (if countsShort then GameModeConfig.FirstRound.Vote else MM.LobbyCountdown)
+end
+
+--[[ Somebody has come while one who was new and alone was being asked: it is a team's countdown from here on. True when
+     that has moved its end. ]]
+local function lengthen(): boolean
+	if not countsShort or mayBeShort() then
+		return false
+	end
+	countsShort = false
+	countdownEndsAt =
+		math.max(countdownEndsAt, math.min(countsFrom + MM.LobbyCountdown, countingSince + LOBBY_LONGEST))
+	return true
+end
+
 --[[ Recomputes which mode this server's lobby belongs to, resetting the clock
      only when the answer actually changed, and not without end (LOBBY_LONGEST). Never runs during a round: the mode
      is settled the moment the first wave lands. ]]
@@ -1196,10 +1252,10 @@ local function refreshClaim()
 		local from = math.max(serverNow(), lobbyHoldUntil)
 		if first then
 			countingSince = from
-			countdownEndsAt = from + MM.LobbyCountdown
+			countdownEndsAt = countFrom(from, true)
 		else
 			countdownEndsAt =
-				math.max(countdownEndsAt, math.min(from + MM.LobbyCountdown, countingSince + LOBBY_LONGEST))
+				math.max(countdownEndsAt, math.min(countFrom(from, false), countingSince + LOBBY_LONGEST))
 		end
 	else
 		countdownEndsAt = 0
@@ -1372,7 +1428,7 @@ local function beginRound(mode: string)
 	if not service or typeof(service.startRound) ~= "function" then
 		warnOnce("noround", "RoundService is not registered, so there is no round to start.")
 		countingSince = serverNow()
-		countdownEndsAt = countingSince + MM.LobbyCountdown
+		countdownEndsAt = countFrom(countingSince, true)
 		return
 	end
 
@@ -1435,7 +1491,7 @@ local function beginRound(mode: string)
 			end
 		end
 		countingSince = serverNow()
-		countdownEndsAt = countingSince + MM.LobbyCountdown
+		countdownEndsAt = countFrom(countingSince, true)
 		return
 	end
 	-- Somebody left as the count hit zero, and one is too few: the lobby goes on.
@@ -2380,7 +2436,7 @@ local function stepLobby()
 	-- own end-of-round stats.
 	if now < lobbyHoldUntil then
 		countingSince = lobbyHoldUntil
-		countdownEndsAt = lobbyHoldUntil + MM.LobbyCountdown
+		countdownEndsAt = countFrom(lobbyHoldUntil, true)
 		return
 	end
 
@@ -2394,9 +2450,12 @@ local function stepLobby()
 		-- server ends up running fifteen minutes of waves for an empty map.
 		countingSince = now
 		countdownEndsAt = now + MM.LobbyCountdown
+		countsShort = false
 		return
 	end
 	table.clear(along.toldAlone)
+
+	lengthen()
 
 	-- A full server has nothing left to wait for, so it stops waiting.
 	if players >= maxPlayersFor(mode) then
@@ -2407,6 +2466,7 @@ local function stepLobby()
 	local rest = if #Players:GetPlayers() == 1 then MM.LobbyCountdownAlone else MM.LobbyCountdownDecided
 	if now + rest < countdownEndsAt and nothingOpen(mode) then
 		countdownEndsAt = now + rest
+		countsShort = false
 	end
 
 	if now >= countdownEndsAt and not isHeld(mode) then
@@ -2644,7 +2704,12 @@ function MatchmakingService:start()
 	serviceTrove:connect(Players.PlayerAdded, function(player: Player)
 		seedFromJoinData(player)
 		requestAdvertise()
-		push(player)
+		-- At once and to everybody, as the vote for the map tells its new end: every screen has both in one frame.
+		if isCounting() and lengthen() then
+			broadcastLobbyState(true)
+		else
+			push(player)
+		end
 	end)
 
 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)

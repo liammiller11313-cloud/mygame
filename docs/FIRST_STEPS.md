@@ -45,15 +45,16 @@ To look at the large SKIP in Studio: `FL_DebugTest = "Intro:BigSkip"`.
 
 ## 3. What a first round waits for
 
-Only for somebody who is new **and** alone in the round, in Classic and Campaign. As soon as a second one is in it, everything is as it always was.
+Only for somebody who is new **and** alone, in Classic and Campaign. As soon as a second one is there, everything is as it always was. The vote asks whether anybody else is on the server, in the menu too: a friend who joins while it runs brings the 20 seconds back.
 
 | | Everybody | New and alone |
 |---|---|---|
+| the vote for the map | 20 s | 10 s |
 | READY waits | 45 s | 25 s |
 | from there to wave 1 | 15 s | 8 s |
 | quiet before the first howl | 8 to 12 s | 2 s |
 
-READY ends the first one at once, as ever. The numbers are in `GameModeConfig.FirstRound`, and `Enabled = false` takes all three back.
+Picking a map ends the vote a moment later, and READY ends the wait at once, as ever. The numbers are in `GameModeConfig.FirstRound`, and `Enabled = false` takes all four back.
 
 ### Measured
 
@@ -61,7 +62,7 @@ The real client with the real server behind it, on the test engine, from the pre
 
 | | before | now | with the film skipped after 3 s | without the film |
 |---|---|---|---|---|
-| presses PLAY NOW and nothing else | 165 s | 128 s | | |
-| picks a map after 3 s and presses READY after 6 s | 118 s | 101 s | 41 s | 36 s |
+| presses PLAY NOW and nothing else | 165 s | 118 s | | |
+| picks a map after 3 s and presses READY after 6 s | 118 s | 100 s | 39 s | 35 s |
 
-63 seconds of it are the film, the longest single thing. The next is the vote for the map: 20 seconds for somebody who does not pick one.
+63 seconds of it are the film, the longest single thing. The next is READY, 25 seconds for somebody who does not press it.
