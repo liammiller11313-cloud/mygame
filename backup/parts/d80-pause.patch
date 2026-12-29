@@ -209,10 +209,87 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		return
  	end
  	if #self._fires == 0 and #self._zones == 0 then
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Infected/InfectedBrain.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Infected/InfectedBrain.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Infected/InfectedBrain.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Infected/InfectedBrain.lua	2026-12-29 08:53:48.809807981 +0000
+@@ -817,6 +817,15 @@
+ 	return self.paused
+ end
+ 
++--[[ The round stood still for so many seconds (InfectedService:setPaused): cold, thrown back or on its way to a bomb it
++     is as long as it would have been, and the claws that were not ready are not all ready in one moment. ]]
++function InfectedBrain:waited(seconds: number)
++	self.chillUntil += seconds
++	self.staggerUntil += seconds
++	self.lureUntil += seconds
++	self.attackReadyAt += seconds
++end
++
+ --[[ Direct movement for a special module. Clears the cached path so the common
+      AI does not fight it on the next tick, and is safe to call every frame. ]]
+ function InfectedBrain:moveTo(position: Vector3)
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Infected/InfectedService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Infected/InfectedService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Infected/InfectedService.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Infected/InfectedService.lua	2026-12-29 08:58:40.941881918 +0000
+@@ -2093,6 +2093,11 @@
+ 		return
+ 	end
+ 	self._paused = wanted
++	for _, record in self._alive do
++		if record.special and typeof(record.special.onPaused) == "function" then
++			pcall(record.special.onPaused, record.model, wanted)
++		end
++	end
+ 	if wanted then
+ 		self._pausedAt = os.clock()
+ 		-- The poses stand still with it, here and on every screen. See InfectedPose.clock.
+@@ -2143,6 +2148,9 @@
+ 	end
+ 	for _, record in self._alive do
+ 		record.lastUpdate += pausedFor
++		if record.brain then
++			record.brain:waited(pausedFor)
++		end
+ 		if record.burnLastAt > 0 then
+ 			record.burnLastAt += pausedFor
+ 			record.burnNextAt += pausedFor
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Infected/Specials/Jockey.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Infected/Specials/Jockey.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Infected/Specials/Jockey.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Infected/Specials/Jockey.lua	2026-12-29 08:58:40.937609836 +0000
+@@ -939,6 +939,15 @@
+ 	end
+ end
+ 
++--[[ The round stands still, or goes on (InfectedService:setPaused). What steers is a mover on the victim, and it kept
++     its last heading: whoever paused under a Jockey was dragged in a straight line for as long as the menu was up. ]]
++function Jockey.onPaused(model: Model, paused: boolean)
++	local state = states[model]
++	if state and state.mover then
++		state.mover.Enabled = not paused
++	end
++end
++
+ function Jockey.onDeath(model: Model, brain: any, _ctx: any)
+ 	local state = states[model]
+ 	if not state then
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Round/PauseService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Round/PauseService.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Round/PauseService.lua	2026-12-29 08:27:18.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Round/PauseService.lua	2026-12-29 08:42:50.129562637 +0000
-@@ -75,7 +75,7 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Round/PauseService.lua	2026-12-29 09:00:36.865543658 +0000
+@@ -26,9 +26,12 @@
+ 	  * The round. RoundService holds the schedule still using the same
+ 	    push-startedAt-forward trick the ready gate has used since before this
+ 	    existed, so no wave boundary, boss release or round end moves closer.
++	  * What a survivor has running: a turret, a shield, a walrus, a strike and
++	    the cold keep the time they had (each module's `waited`), a pipe bomb its
++	    fuse, a fire and a drum's puddle theirs, and pills what they have lent.
+ 
+ 	── WHAT DOES NOT ────────────────────────────────────────────────────────────
+-	Ability cooldowns and other per-player timers keep running. They are between
++	Ability cooldowns keep running, and a heal that was begun. They are between
+ 	a player and themselves, this is only ever reachable when that player is the
+ 	only one here, and the exploit — pausing to skip a cooldown — is cheating at
+ 	solitaire. Freezing them would mean a second clock in six more services for
+@@ -75,7 +78,7 @@
       so a second player's request cannot toggle somebody else's pause. ]]
  local owner: Player? = nil
  
@@ -221,7 +298,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  local acts, actedAt = 0, 0
  
  --[[
-@@ -260,6 +260,9 @@
+@@ -260,6 +263,9 @@
  		return true
  	end
  	local now = os.clock()
@@ -273,17 +350,126 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		record.tempHealth = math.max(record.tempHealth - record.tempDecay * dt, 0)
  		if self:_isUpright(record) then
  			self:_refreshUprightState(record)
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/pause_held.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/tests/rig/scenarios/pause_held.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/pause_held.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/tests/rig/scenarios/pause_held.luau	2026-12-29 08:58:40.948940687 +0000
+@@ -0,0 +1,105 @@
++--[[
++	pause_held — somebody alone pauses while a special has them or is on its way: a Hunter, a Jockey, a Charger, a Tongue,
++	and a Tank in front of them. Behind the menu nothing hurts, moves or lets go of them, for minutes; RESUME goes on
++	where it was; and with the special dead they are free and shoot. `at=0.5` pauses that long after it came.
++]]
++
++return {
++	seconds = 2400,
++	config = { studio = true },
++	run = function(S)
++		local infected, survivors = S.service("InfectedService"), S.service("SurvivorService")
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 1 })
++		local ana = clients[1]
++		S.ready(clients)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 120, "the first wave")
++		-- (Nobody else comes. The Director stands still by its own hand, and again after every RESUME.)
++		local director = S.service("DirectorService")
++		director:setPaused(true)
++		local home = ana.root().Position + vector.create(if ana.root().Position.X < 0 then 45 else -45, 0, 0)
++		local function paused(): boolean
++			return S.attr("FL_Paused") == true
++		end
++		local held = 0
++		for _, kind in { "Hunter", "Jockey", "Charger", "Tongue", "Tank" } do
++			for _, late in { false, true } do
++				director:setPaused(true)
++				infected:despawnAll()
++				ana.stand()
++				ana.place(home - vector.create(0, 2, 0))
++				survivors:heal(ana.player, 200)
++				S.wait(1)
++				local beast =
++					infected:spawn(kind, home + vector.create(if kind == "Charger" then 30 else 14, 0, 6))
++				if not S.expect(beast ~= nil, "no %s", kind) then
++					continue
++				end
++				local ends = S.now() + (if late then 25 else S.opt("at", 0.8))
++				while S.now() < ends and ana.state() ~= "Pinned" do
++					S.wait(0.1)
++				end
++				if late then
++					S.wait(0.4)
++				end
++				ana.fire("SetPause", true)
++				S.till(paused, 3, "the pause")
++				S.wait(1.5) -- (whatever was in the air is down)
++				local was, health, at = ana.state(), ana.get("Player", "Health"), ana.root().Position
++				local where = beast:GetPivot().Position
++				held += if was == "Pinned" then 1 else 0
++				S.wait(10)
++				local early = vector.magnitude(ana.root().Position - at)
++				S.wait(90)
++				local away = vector.magnitude(ana.root().Position - at)
++				S.expect(paused(), "%s: the pause ended", kind)
++				S.expect(ana.state() == was, "%s: %s became %s behind the menu", kind, was, ana.state())
++				S.expect(ana.get("Player", "Health") == health, "%s: hurt behind the menu", kind)
++				-- (Whoever is being thrown as the menu comes up still lands.)
++				S.expect(early < 6 and away - early < 0.5, "%s: moved %.1f studs behind the menu", kind, away)
++				S.expect(
++					vector.magnitude(beast:GetPivot().Position - where) < 1.5,
++					"%s: it moved behind the menu",
++					kind
++				)
++				ana.fire("SetPause", false)
++				S.till(function()
++					return not paused()
++				end, 3, "RESUME")
++				local began = S.now()
++				S.wait(0.5)
++				S.expect(
++					health - ana.get("Player", "Health") <= 45,
++					"%s: %d health in the first half second",
++					kind,
++					health - ana.get("Player", "Health")
++				)
++				S.log("%s: %s in the pause, %s after it", kind, was, ana.state())
++				S.wait(1)
++				infected:despawnAll()
++				director:setPaused(true)
++				S.till(function()
++					return ana.state() ~= "Pinned"
++				end, 5, kind .. ": free once it is gone")
++				S.till(function()
++					return ana.state() == "Healthy" or ana.state() == "Hurt"
++				end, 20, kind .. ": on their feet")
++				ana.switch("Secondary")
++				S.wait(0.6)
++				local ammo = ana.ammo()
++				if ammo == 0 then
++					ana.reload()
++					S.wait(4)
++					ammo = ana.ammo()
++				end
++				ana.nextShot = 0
++				ana.shoot(ana.eye() + vector.create(0, 20, 5))
++				S.wait(0.4)
++				S.expect(ana.ammo() == ammo - 1, "%s: the gun does not fire after it", kind)
++				S.expect(S.now() - began < 60, "%s: it took %.0f s", kind, S.now() - began)
++			end
++		end
++		S.expect(held >= 3, "only %d of them had her", held)
++	end,
++}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/pause_things.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/tests/rig/scenarios/pause_things.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/pause_things.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/tests/rig/scenarios/pause_things.luau	2026-12-29 08:52:02.054145016 +0000
-@@ -0,0 +1,232 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/tests/rig/scenarios/pause_things.luau	2026-12-29 08:54:04.175907413 +0000
+@@ -0,0 +1,262 @@
 +--[[
 +	pause_things — what somebody who plays alone has when they pause is what they have when they come back, however long it
 +	was: a turret, a shield and a walrus with the time they had left, the shells of a strike one after another, the health
 +	of pills. And a pause does not end by a stray press now and then, over any number of minutes; only by somebody who
 +	goes on and on.
 +
-+		only=turret      one of them: stray, pills, bomb, turret, shield, strike, walrus
++		only=turret      one of them: stray, pills, bomb, turret, shield, strike, cryo, walrus
 +]]
 +
 +return {
@@ -487,6 +673,36 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				"they all came down in %.2f s",
 +				(last or 0) - (first or 0)
 +			)
++		end)
++
++		part("cryo", function()
++			local at = home + vector.create(12, 0, 0)
++			checks.switch("Calm:off")
++			checks.switch("God:on")
++			for i = 1, 4 do
++				infected:spawn("Common", at + vector.create(0, 0, i * 3 - 6))
++			end
++			local function cold(): number
++				local count = 0
++				for _, body in infected:getAlive() do
++					count += if infected:getBrain(body).chillScale < 1 then 1 else 0
++				end
++				return count
++			end
++			call("CryoBlast")
++			-- (The call says where; the field is laid again where they are now.)
++			for _, body in infected:getAlive() do
++				infected:getBrain(body):chill(0.2, 6)
++			end
++			S.expect(cold() >= 3, "nobody is cold (%d)", cold())
++			pause(30)
++			S.wait(1)
++			S.expect(cold() >= 3, "they got warm behind the menu (%d are cold)", cold())
++			S.till(function()
++				return cold() == 0
++			end, 20, "they get warm")
++			checks.switch("God:off")
++			checks.switch("Calm:on")
 +		end)
 +
 +		part("walrus", function()

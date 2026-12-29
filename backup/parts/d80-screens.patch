@@ -1,3 +1,17 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/client/UI/BouncerButtons.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/src/client/UI/BouncerButtons.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/client/UI/BouncerButtons.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/src/client/UI/BouncerButtons.lua	2026-12-29 08:54:35.697517018 +0000
+@@ -308,7 +308,9 @@
+ 	end
+ 	self.readyAt = os.clock() + BouncerConfig.Settle
+ 	local on = GuiService.SelectedObject
+-	local stood = on ~= nil and on:IsDescendantOf(self.frame)
++	-- (Nothing is there to stand on while an answer is on its way, and the ring may be gone with it.)
++	local stood = if on ~= nil then on:IsDescendantOf(self.frame) else self.stood == true
++	self.stood = stood and step == "Sent"
+ 	self:_draw()
+ 	if stood then
+ 		-- NO for a question, so that the same button pressed twice answers it with no.
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/client/UI/LastCall.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/src/client/UI/LastCall.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/client/UI/LastCall.lua	2026-12-29 08:27:18.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/src/client/UI/LastCall.lua	2026-12-29 08:37:54.077508087 +0000
@@ -35,6 +49,25 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		end
  		self.strip.button.Visible = shown
  	end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/client/UI/MenuNameplate.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/src/client/UI/MenuNameplate.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/client/UI/MenuNameplate.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/src/client/UI/MenuNameplate.lua	2026-12-29 08:55:11.485526097 +0000
+@@ -496,7 +496,6 @@
+ 	place()
+ end
+ 
+--- Redraws now, on screen or not.
+ --[[ Where it begins on the left, in the same px, on a screen `wide` across: for what lies beside it in the bar
+      (UI/LastCall). In the one-row plate that goes by the money, so there it is as far as a rich player's reaches. ]]
+ local COMPACT_REACH = 170
+@@ -504,6 +503,7 @@
+ 	return (1 - MENU.COLUMN_X) * wide - (if state.compact then COMPACT_REACH else PLATE.Width)
+ end
+ 
++-- Redraws now, on screen or not.
+ function MenuNameplate:refresh()
+ 	state.stale = false
+ 	draw()
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/client/UI/SettingsController.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/src/client/UI/SettingsController.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/client/UI/SettingsController.lua	2026-12-29 08:27:18.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/src/client/UI/SettingsController.lua	2026-12-29 08:44:03.657627572 +0000
@@ -46,10 +79,259 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	"CodesController",
  	"ShopController",
  	"LoadoutController",
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/buttons_every.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/buttons_every.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/buttons_every.luau	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/buttons_every.luau	2026-12-29 09:01:39.616260918 +0000
+@@ -7,6 +7,7 @@
+ 	    v=1                  every press, with what was seen and heard
+ 	    kinds=2              how many of a row of the same buttons are pressed (LIST.Item1, Item2, ...); 3 otherwise
+ 	    shots=1              a picture of every page with one of its buttons held
++	    owner=1 boot=0       the same as the owner of the game, who has REMOVE, BAN and a page more than anybody else
+ 
+ 	In a tree with UITheme.Panel.PressEverywhere = false it fails nothing and lists what does not answer (LEFT), as it
+ 	was up to alpha 79z.
+@@ -18,6 +19,12 @@
+ ]]
+ 
+ local X = CFG.extra
++if X.owner then
++	me._p.UserId = require(moduleAt("shared/Config/GameConfig")).Owners[1]
++	boot()
++	Registry, PA =
++		require(moduleAt("shared/Util/Registry")), require(moduleAt("shared/Net/Attributes")).Player
++end
+ local UITheme = require(moduleAt("shared/Config/UITheme"))
+ local AudioConfig = require(moduleAt("shared/Config/AudioConfig"))
+ local OFF = UITheme.Panel.PressEverywhere == false
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/buttons_pages.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/buttons_pages.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/buttons_pages.luau	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/buttons_pages.luau	2026-12-29 08:58:14.273578949 +0000
+@@ -178,6 +178,17 @@
+ 	company()
+ 	find("PlayerListController"):open()
+ end)
++-- (Built on an owner's machine only: with owner=1 it is one, and boot=0 has to go with it.)
++add("Removed and banned", { "BouncerPage" }, function()
++	M()
++	company()
++	find("BouncerPage"):open()
++	hear("BouncerNews", {
++		kind = "Page",
++		left = { { id = 2901, name = "Gone_1", display = "Gone_1", ago = 30 } },
++		bans = { { id = 2902, name = "Ban_1", display = "Ban_1", ends = -1 } },
++	})
++end, { none = true })
+ 
+ -- ── what stands over the menu ───────────────────────────────────────────────
+ 
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/screens_crowd.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_crowd.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/screens_crowd.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_crowd.luau	2026-12-29 09:01:39.436260908 +0000
+@@ -0,0 +1,200 @@
++--[[
++	screens_crowd — an evening on the menu's first page with everything that can come up there by itself, in any order and at
++	any moment, and the strip about Beta in the middle of it (UI/LastCall): four times a second nothing that is
++	read or pressed has the strip over or under it, the paper it unfolds is gone with it, and the credit in the bar is
++	there whenever the strip is not. seed= and steps= for another evening.
++]]
++
++local seed, steps = tonumber(CFG.extra.seed) or 1, tonumber(CFG.extra.steps) or 60
++local dice = Random.new(seed)
++guns()
++local Menu = menu({ rounds = 5, extra = { badges = { AlphaSurvivor = true } } })
++run(2)
++local screen = gui("FL_MainMenu")
++local strip, rest = screen:FindFirstChild("LastCall", true), screen:FindFirstChild("LastCallRest", true)
++local kicker = screen:FindFirstChild("Kicker", true)
++local kickerRests = kicker.Visible or DEVICE.h > 500
++local Config = require(moduleAt("shared/Config/BetaConfig"))
++local rounds, seen, told = 5, 0, {}
++
++local function mine(object): boolean
++	return object == strip or object == rest or object:IsDescendantOf(strip) or object:IsDescendantOf(rest)
++end
++-- A full page, or a vote, lies over all of it with a sheet of its own: what is under that is the page's affair.
++local function covered(): boolean
++	local Covering = require(moduleAt("client/UI/Covering"))
++	return Covering.anyOpen() or Covering.voteUp()
++end
++local function once(ok: any, text: string, ...)
++	text = string.format(text, ...)
++	if not ok and not told[text] then
++		told[text] = true
++		expect(false, "%s", text)
++	end
++	return ok
++end
++local function clear(tag: string)
++	if covered() then
++		return
++	end
++	if not ui.shown(strip) then
++		once(not ui.shown(rest), "%s: the strip is gone and its paper is not", tag)
++		once(kicker.Visible or not kickerRests, "%s: neither the strip nor the credit", tag)
++		return
++	end
++	seen += 1
++	local x, y, w, h = absolute(strip.Paper)
++	local at = { x, y, x + w, y + h }
++	for _, each in playerGui:GetChildren() do
++		if each:IsA("ScreenGui") and each.Enabled then
++			for _, list in { words(each), buttons(each) } do
++				for _, entry in list do
++					local r, set = entry.rect, entry.set
++					if mine(entry.object) or not r then
++						continue
++					end
++					if set then
++						local over = (r[3] - r[1]) - set.width
++						local ax = entry.object.TextXAlignment.Name
++						if over > 0 then
++							local from = r[1]
++								+ (if ax == "Left" then 0 elseif ax == "Right" then over else over / 2)
++							r = { from, r[2], from + set.width, r[4] }
++						end
++					end
++					local wide = math.min(at[3], r[3]) - math.max(at[1], r[1])
++					local high = math.min(at[4], r[4]) - math.max(at[2], r[2])
++					once(
++						not (wide > 2 and high > 3),
++						"%s: the strip and %s '%s'",
++						tag,
++						pathOf(entry.object),
++						entry.text or ""
++					)
++				end
++			end
++		end
++	end
++end
++
++local function party(by: string, inParty: boolean?)
++	hear("PartyState", {
++		inParty = inParty == true,
++		host = if inParty then "Moth" else "",
++		members = if inParty then { "Moth", me.Name } else {},
++		ready = {},
++		invited = {},
++		mode = if by ~= "" or inParty then "Classic" else "",
++		code = "",
++		invitedBy = by,
++	})
++end
++E.addPlayer("Moth", 3001, "Moth")
++local function lobby(on: boolean, joined: boolean)
++	hear("LobbyStateChanged", {
++		mode = "Classic",
++		countdown = if on then 19 else 0,
++		endsAt = if on then workspace:GetServerTimeNow() + 19 else 0,
++		players = 2,
++		starring = {},
++		maxPlayers = 8,
++		canStart = on,
++		awaitingChoice = not on,
++		joined = joined,
++		inProgress = false,
++		waveIndex = 0,
++		joinable = true,
++		pickedBy = if on then "Moth" else "",
++	})
++end
++local BADGES = { "FirstLight", "BigGame", "LootRoom", "CloseWork", "Lifeline", "AllAlone", "FoundWally" }
++local PAGES =
++	{ "ShopController", "SettingsController", "PlayerListController", "PlayController", "CareerController" }
++local things = {
++	invited = function()
++		party("Moth")
++	end,
++	invitedNoMore = function()
++		party("")
++	end,
++	party = function()
++		party("", true)
++	end,
++	refused = function()
++		hear("LobbyResult", { action = "Invite", ok = false, reason = "often" })
++	end,
++	badge = function()
++		hear("BadgeEarned", { ids = { BADGES[dice:NextInteger(1, #BADGES)] }, before = false })
++	end,
++	login = function()
++		hear("ProgressionAwarded", { kind = "Login", streak = 12, scrip = 15, dollars = 300 })
++	end,
++	round = function()
++		rounds += 1
++		who({ rounds = rounds })
++	end,
++	countdown = function()
++		lobby(true, dice:NextNumber() < 0.5)
++	end,
++	noCountdown = function()
++		lobby(false, false)
++	end,
++	day = function()
++		Config.At = if dice:NextNumber() < 0.3
++			then nil
++			else workspace:GetServerTimeNow() + dice:NextNumber(0, 15) * 86400
++	end,
++	rich = function()
++		who({ dollars = 10 ^ dice:NextInteger(1, 8) })
++	end,
++	modes = function()
++		Menu:showModes()
++	end,
++	root = function()
++		Menu:showRoot()
++	end,
++	unfold = function()
++		if strip.Active and ui.shown(strip) and not covered() then
++			tap(strip)
++		end
++	end,
++	page = function()
++		if not covered() then
++			Registry.find(PAGES[dice:NextInteger(1, #PAGES)]):open()
++		end
++	end,
++	unpage = function()
++		for _, name in PAGES do
++			local page = Registry.find(name)
++			if page:isOpen() then
++				page:close()
++			end
++		end
++	end,
++	reopen = function()
++		Menu:close()
++		run(0.3)
++		Menu:open()
++	end,
++	vote = function()
++		votes(8)
++	end,
++}
++local names = {}
++for name in things do
++	table.insert(names, name)
++end
++table.sort(names)
++local last = {}
++for _ = 1, steps do
++	local name = names[dice:NextInteger(1, #names)]
++	table.insert(last, name)
++	things[name]()
++	-- (It looks round ten times a second, and what comes takes a moment to come.)
++	for _ = 1, dice:NextInteger(1, 16) do
++		run(0.25)
++		clear(table.concat(last, ">", math.max(#last - 2, 1)))
++	end
++end
++expect(seen > steps / 10, "the strip was there %d times", seen)
++SHOT("after")
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/screens_often.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_often.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/screens_often.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_often.luau	2026-12-29 08:48:49.702807483 +0000
-@@ -0,0 +1,45 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_often.luau	2026-12-29 09:01:39.348260902 +0000
+@@ -0,0 +1,48 @@
 +--[[
 +	screens_often — the fifth invitation in a minute is not sent, and whoever asked can read why: on the menu, where PLAY's
 +	page is not open, and at the foot of that page. The words stand in their box and on nothing.
@@ -87,7 +369,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +run(0.6)
 +SHOT("menu")
 +whole(gui("FL_PartyInvite"), "on the menu")
-+expect(not ui.shown(gui("FL_MainMenu"):FindFirstChild("LastCall", true)), "and the strip about Beta has made way")
++expect(
++	not ui.shown(gui("FL_MainMenu"):FindFirstChild("LastCall", true)),
++	"and the strip about Beta has made way"
++)
 +run(12)
 +Registry.find("PlayController"):open()
 +run(0.6)
@@ -97,8 +382,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +whole(gui("FL_Play"), "on PLAY's page")
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/screens_owner.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_owner.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/screens_owner.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_owner.luau	2026-12-29 08:44:03.657987333 +0000
-@@ -0,0 +1,211 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_owner.luau	2026-12-29 09:01:39.404260906 +0000
+@@ -0,0 +1,272 @@
 +--[[
 +	screens_owner — the owner's two pages in the middle of everything else (run with boot=0): thirty people with the longest
 +	names there are, keys pressed on REMOVED AND BANNED while a name is typed and after it, SETTINGS' own key, the round
@@ -121,8 +406,21 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +local Input = Registry.find("InputController")
 +
 +local PANELS = {
-+	"FL_Settings", "FL_Shop", "FL_Inventory", "FL_Career", "FL_Leaderboard", "FL_Codes_Panel", "FL_Loadouts", "FL_Play",
-+	"FL_Backpack", "FL_Requisitions", "FL_Pause", "FL_PlayerList", "FL_Abilities_Panel", "FL_Gunsmith", "FL_Notes",
++	"FL_Settings",
++	"FL_Shop",
++	"FL_Inventory",
++	"FL_Career",
++	"FL_Leaderboard",
++	"FL_Codes_Panel",
++	"FL_Loadouts",
++	"FL_Play",
++	"FL_Backpack",
++	"FL_Requisitions",
++	"FL_Pause",
++	"FL_PlayerList",
++	"FL_Abilities_Panel",
++	"FL_Gunsmith",
++	"FL_Notes",
 +}
 +local function others(): string
 +	local out = {}
@@ -134,12 +432,46 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	end
 +	return table.concat(out, " ")
 +end
-+local KEYS = { "W", "A", "S", "D", "O", "Tab", "M", "B", "E", "F", "G", "H", "I", "J", "K", "L", "N", "P", "Q", "R", "T", "U", "V", "X", "Z", "C", "One", "Two", "Space", "LeftShift" }
++local KEYS = {
++	"W",
++	"A",
++	"S",
++	"D",
++	"O",
++	"Tab",
++	"M",
++	"B",
++	"E",
++	"F",
++	"G",
++	"H",
++	"I",
++	"J",
++	"K",
++	"L",
++	"N",
++	"P",
++	"Q",
++	"R",
++	"T",
++	"U",
++	"V",
++	"X",
++	"Z",
++	"C",
++	"One",
++	"Two",
++	"Space",
++	"LeftShift",
++}
 +
 +-- ── thirty people ───────────────────────────────────────────────────────────
 +local people, here = {}, {}
 +for i = 1, 29 do
-+	local name = if i % 3 == 0 then "WWWWWWWWWWWWWWWWWW" .. (10 + i) elseif i % 3 == 1 then "Ann_" .. i else "Illustrious_Person" .. i
++	local name = if i % 3 == 0
++		then "WWWWWWWWWWWWWWWWWW" .. (10 + i)
++		elseif i % 3 == 1 then "Ann_" .. i
++		else "Illustrious_Person" .. i
 +	local who = E.addPlayer(name, 4000 + i, if i % 2 == 0 then "WWWWWWWWWWWWWWWWWWWW" else name)
 +	who:SetAttribute(PA.Level, 100)
 +	who:SetAttribute(PA.WornBadges, "FirstNight,FirstLight,AlphaSurvivor")
@@ -189,7 +521,11 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +run(0.8)
 +SHOT("thirty_sure")
 +tidy(screen, "sure")
-+expect(string.find(last.Bouncer.Bounce1.Label.Text, "^SURE%?"), "it asks: %s", last.Bouncer.Bounce1.Label.Text)
++expect(
++	string.find(last.Bouncer.Bounce1.Label.Text, "^SURE%?"),
++	"it asks: %s",
++	last.Bouncer.Bounce1.Label.Text
++)
 +run(7)
 +List:close()
 +run(0.5)
@@ -262,7 +598,11 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +-- ── in the round ────────────────────────────────────────────────────────────
 +local function controls(tag: string)
 +	expect(Input:isEnabled(), "%s: the controls are the player's", tag)
-+	expect(GuiService.SelectedObject == nil or not GuiService.SelectedObject:IsDescendantOf(mine), "%s: nothing of the page is selected", tag)
++	expect(
++		GuiService.SelectedObject == nil or not GuiService.SelectedObject:IsDescendantOf(mine),
++		"%s: nothing of the page is selected",
++		tag
++	)
 +end
 +List:open()
 +run(0.5)
@@ -271,7 +611,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +tap(screen:FindFirstChild("Panel", true):FindFirstChild("Bouncer"))
 +run(0.6)
 +expect(Page:isOpen() and not Input:isEnabled(), "open in a round, and the controls are away")
-+hear("BouncerNews", { kind = "Page", left = { { id = 4001, name = "Ann_1", display = "Ann_1", ago = 3 } }, bans = {} })
++hear(
++	"BouncerNews",
++	{ kind = "Page", left = { { id = 4001, name = "Ann_1", display = "Ann_1", ago = 3 } }, bans = {} }
++)
 +run(0.4)
 +SHOT("in_round")
 +tidy(mine, "in a round")
@@ -300,7 +643,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +expect(Page:isOpen(), "open once more")
 +W:SetAttribute(GA.RoundState, "Victory")
 +hear("RoundStateChanged", { state = "Victory", payload = {} })
-+hear("RoundEnded", { outcome = "Victory", mode = "Classic", map = "Zombieville", wave = 12, waves = 12, stats = {} })
++hear(
++	"RoundEnded",
++	{ outcome = "Victory", mode = "Classic", map = "Zombieville", wave = 12, waves = 12, stats = {} }
++)
 +run(6)
 +SHOT("ended")
 +print("after the end: page", Page:isOpen(), "others", others(), "menu", Menu:isOpen())
@@ -310,10 +656,209 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	List:close()
 +	run(0.5)
 +end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/screens_ring.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_ring.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/screens_ring.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_ring.luau	2026-12-29 09:01:39.448260908 +0000
+@@ -0,0 +1,195 @@
++--[[
++	screens_ring — the owner's buttons and page with a controller alone (pcpad, boot=0): everything there is to press can be
++	walked to, and the ring is never on nothing nor on something that cannot be seen: after a question, an answer, a
++	page that comes anew, a row that goes, CLOSE and B.
++]]
++
++local Config = require(moduleAt("shared/Config/GameConfig"))
++me._p.UserId = Config.Owners[1]
++me._p.Name, me.DisplayName = "spacecase201", "spacecase201"
++boot()
++Registry = require(moduleAt("shared/Util/Registry"))
++Attributes = require(moduleAt("shared/Net/Attributes"))
++PA = Attributes.Player
++local KEY = Enum.KeyCode
++local GuiService = game:GetService("GuiService")
++menu({ rounds = 30 })
++local List, Page = Registry.find("PlayerListController"), Registry.find("BouncerPage")
++local people = {}
++for i = 1, 9 do
++	table.insert(people, E.addPlayer("Person_" .. i, 5000 + i, "Person_" .. i))
++end
++run(0.5)
++
++local function ring(tag: string, of: any): any
++	local on = GuiService.SelectedObject
++	if expect(on ~= nil, "%s: the ring is on nothing", tag) then
++		expect(ui.shown(on), "%s: the ring is on something nobody sees (%s)", tag, on and pathOf(on))
++		if of then
++			expect(on:IsDescendantOf(of), "%s: the ring is somewhere else (%s)", tag, on and pathOf(on))
++		end
++	end
++	return on
++end
++local function reach(gui, tag: string)
++	for _, each in buttons(gui) do
++		if each.object.Selectable or each.object:IsA("TextBox") then
++			expect(walk(each.object) ~= nil, "%s: the D-pad does not lead to %s", tag, pathOf(each.object))
++		else
++			expect(
++				each.object.Name == "Panel" or each.object.Name == "Scrim" or not each.object:IsA("GuiButton"),
++				"%s: a controller cannot stand on %s",
++				tag,
++				pathOf(each.object)
++			)
++		end
++	end
++end
++
++List:open()
++run(0.6)
++local screen = gui("FL_PlayerList")
++local list = screen:FindFirstChild("List", true)
++ring("the list", screen)
++reach(screen, "the list")
++local function row(n: number): any
++	for _, each in list:GetChildren() do
++		if
++			each.Name == "Row"
++			and string.find(
++				string.upper(each:FindFirstChild("Name", true).ContentText),
++				"PERSON_" .. n,
++				1,
++				true
++			)
++		then
++			return each
++		end
++	end
++	return nil
++end
++GuiService.SelectedObject = row(4).Press
++pad(KEY.ButtonA)
++run(0.8)
++ring("a row is open", row(4))
++reach(screen, "a row is open")
++local strip = row(4).Bouncer
++GuiService.SelectedObject = strip.Bounce2
++pad(KEY.ButtonA)
++run(0.1)
++ring("asked", strip)
++run(0.7)
++expect(ring("for how long", strip) == strip.Bounce4, "it is on NO")
++reach(screen, "for how long")
++pad(KEY.ButtonB)
++run(0.5)
++ring("B", screen)
++expect(List:isOpen(), "B shuts the row first")
++-- One is removed, and the row goes from under the ring.
++GuiService.SelectedObject = row(5).Press
++pad(KEY.ButtonA)
++run(0.8)
++strip = row(5).Bouncer
++GuiService.SelectedObject = strip.Bounce1
++pad(KEY.ButtonA)
++run(0.8)
++GuiService.SelectedObject = strip.Bounce1
++pad(KEY.ButtonA)
++run(0.3)
++-- (ONE MOMENT stands there now, and no button. Roblox may take the ring away with the last of them.)
++GuiService.SelectedObject = nil
++hear(
++	"BouncerNews",
++	{ kind = "Done", what = "Remove", id = 5005, ok = true, line = "PERSON_5 IS OUT OF THIS SERVER." }
++)
++local gone = people[5]
++gone.Parent = nil
++E.emit(E.service("Players"), "PlayerRemoving", gone)
++gone:Destroy()
++run(0.8)
++ring("they are gone", screen)
++-- Somebody whose row has the ring leaves, with another row open.
++GuiService.SelectedObject = row(6).Press
++pad(KEY.ButtonA)
++run(0.8)
++GuiService.SelectedObject = row(7).Press
++gone = people[7]
++gone.Parent = nil
++E.emit(E.service("Players"), "PlayerRemoving", gone)
++gone:Destroy()
++run(0.5)
++ring("whoever it stood on has left", screen)
++GuiService.SelectedObject = row(6).Press
++pad(KEY.ButtonA)
++run(0.5)
++ring("and the row is shut", screen)
++SHOT("list")
++
++-- ── the page ──
++GuiService.SelectedObject = screen:FindFirstChild("Panel", true).Bouncer
++pad(KEY.ButtonA)
++run(0.6)
++local mine = gui("FL_BouncerPage")
++expect(Page:isOpen(), "A opens the page")
++ring("the page", mine)
++local function page(n: number)
++	local left, bans = {}, {}
++	for i = 1, n do
++		table.insert(left, { id = 6000 + i, name = "Gone_" .. i, display = "Gone_" .. i, ago = i * 60 })
++		table.insert(bans, { id = 7000 + i, name = "Ban_" .. i, display = "Ban_" .. i, ends = -1 })
++	end
++	hear("BouncerNews", { kind = "Page", left = left, bans = bans })
++	run(0.4)
++end
++page(3)
++reach(mine, "the page")
++local function press(name: string): any
++	for _, each in mine:FindFirstChild("List", true):GetChildren() do
++		if each.Name == "Row" and each:FindFirstChild("Name").Text == name then
++			return each
++		end
++	end
++	return nil
++end
++GuiService.SelectedObject = press("GONE_2").Press
++pad(KEY.ButtonA)
++run(0.8)
++ring("a row of it is open", press("GONE_2"))
++reach(mine, "a row of it is open")
++page(4)
++ring("the page came anew under it", mine)
++strip = press("GONE_2").Bouncer
++GuiService.SelectedObject = strip.Bounce2
++pad(KEY.ButtonA)
++run(0.8)
++expect(ring("for how long", strip) == strip.Bounce4, "it is on NO")
++page(5)
++expect(ring("for how long, and a page has come", strip) == strip.Bounce4, "it is still on NO")
++GuiService.SelectedObject = strip.Bounce1
++pad(KEY.ButtonA)
++run(0.8)
++GuiService.SelectedObject = strip.Bounce1
++pad(KEY.ButtonA)
++run(0.2)
++GuiService.SelectedObject = nil
++hear(
++	"BouncerNews",
++	{ kind = "Done", what = "Ban", id = 6002, ok = false, line = "NO ANSWER CAME. TRY AGAIN." }
++)
++run(0.5)
++ring("nothing came of it", mine)
++page(1)
++ring("a short page", mine)
++SHOT("page")
++pad(KEY.ButtonB)
++run(0.6)
++if Page:isOpen() then
++	pad(KEY.ButtonB)
++	run(0.6)
++end
++expect(not Page:isOpen() and List:isOpen(), "B leads back to the names")
++ring("back at the names", screen)
++pad(KEY.ButtonB)
++run(0.6)
++expect(not List:isOpen(), "and out of them")
++ring("back in the menu", gui("FL_MainMenu"))
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/screens_strip.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_strip.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/screens_strip.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_strip.luau	2026-12-29 08:45:42.352204016 +0000
-@@ -0,0 +1,219 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_strip.luau	2026-12-29 09:04:09.033623362 +0000
+@@ -0,0 +1,260 @@
 +--[[
 +	screens_strip — the strip about Beta (UI/LastCall) beside everything else the menu has up at the same time: the money of
 +	somebody rich, a long name, a party of four, a round that is counted down, and a controller on a screen
@@ -358,7 +903,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +						local over = wide - set.width
 +						local ax = entry.object.TextXAlignment.Name
 +						if over > 0 then
-+							local from = r[1] + (if ax == "Left" then 0 elseif ax == "Right" then over else over / 2)
++							local from = r[1]
++								+ (if ax == "Left" then 0 elseif ax == "Right" then over else over / 2)
 +							r = { from, r[2], from + set.width, r[4] }
 +						end
 +					end
@@ -457,7 +1003,11 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	pad(KEY.ButtonB)
 +	run(0.5)
 +	expect(not shown(rest), "B folds it")
-+	expect(GuiService.SelectedObject == strip, "and the ring is back (%s)", tostring(GuiService.SelectedObject))
++	expect(
++		GuiService.SelectedObject == strip,
++		"and the ring is back (%s)",
++		tostring(GuiService.SelectedObject)
++	)
 +	pad(KEY.ButtonA)
 +	run(0.5)
 +	pad(KEY.ButtonA)
@@ -490,11 +1040,22 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +-- ── under a page ────────────────────────────────────────────────────────────
 +run(15)
 +if strip.Active then
-+	for _, name in {
-+		"ShopController", "InventoryController", "GunsmithController", "AbilityPanelController", "CareerController",
-+		"LeaderboardController", "CodesController", "SettingsController", "PlayerListController", "PlayController",
-+		"LoadoutController", "FeedbackController",
-+	} do
++	for _, name in
++		{
++			"ShopController",
++			"InventoryController",
++			"GunsmithController",
++			"AbilityPanelController",
++			"CareerController",
++			"LeaderboardController",
++			"CodesController",
++			"SettingsController",
++			"PlayerListController",
++			"PlayController",
++			"LoadoutController",
++			"FeedbackController",
++		}
++	do
 +		local page = Registry.find(name)
 +		if name == "FeedbackController" then
 +			page:tell()
@@ -515,7 +1076,11 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			local on = GuiService.SelectedObject
 +			if on then
 +				local play = Menu:spot("Play")[1]
-+				expect(walk(strip) == nil or walk(play) ~= nil, "%s: a controller walks to the strip behind", name)
++				expect(
++					walk(strip) == nil or walk(play) ~= nil,
++					"%s: a controller walks to the strip behind",
++					name
++				)
 +			end
 +		end
 +		page:close()
@@ -533,3 +1098,24 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	run(0.6)
 +	expect(not Registry.find("ShopController"):isOpen(), "B leaves the shop and not the paper under it")
 +end
++
++-- ── the glass is turned, or the window drawn to another size, with the paper unfolded ──
++local glasses = loadchunk(readfile(CFG.rig .. "/client/devices.luau"), "=devices")()
++local TURNED = { iphone14 = "up17", e17 = "up17", up17 = "iphone14", ipad10 = "half", half = "ipad10" }
++if shown(strip) and strip.Active then
++	tap(strip)
++	run(0.4)
++	expect(shown(rest), "unfolded before it is turned")
++end
++setDevice(glasses[TURNED[CFG.device] or "small"], true)
++run(1.2)
++clear("turned")
++checkGlass(screen, "turned")
++if DEVICE.w > DEVICE.h then
++	checkFingers(screen, "turned")
++end
++if shown(rest) then
++	local x, y, w, h = absolute(rest)
++	expect(x >= 0 and y >= 0 and x + w <= DEVICE.w and y + h <= DEVICE.h, "the paper is on the other glass")
++end
++SHOT("turned")

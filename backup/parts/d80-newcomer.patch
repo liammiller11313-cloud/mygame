@@ -312,8 +312,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/newcomer_evening.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/tests/rig/scenes/newcomer_evening.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/newcomer_evening.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/tests/rig/scenes/newcomer_evening.luau	2026-12-29 08:50:23.133536296 +0000
-@@ -0,0 +1,316 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/newcomer//tree/tests/rig/scenes/newcomer_evening.luau	2026-12-29 09:01:36.864260755 +0000
+@@ -0,0 +1,331 @@
 +--[[
 +	newcomer_evening — somebody's first minutes with the real client and the real server behind it (wire/live.luau), as a
 +	stranger spends them: every word that comes onto the screen with its second, and a picture every `every` seconds.
@@ -326,8 +326,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		map=1               they press the first map
 +		ready=6             they press READY so many seconds after the page is up
 +		shop=1              they open the shop at the gate and stay in it
-+		mode=Classic        they press ALL MODES and choose this one
++		mode=Classic        they ask for this one and not for PLAY NOW's
 +		friend=12           a friend is on the server and joins the round so many seconds after PLAY NOW (friendrounds=9)
++		invite=5            a friend asks them into a party, so many seconds after SKIP is there
 +		until=wave|fight    where it ends: a zombie within 40 studs (wave), or most= seconds after PLAY NOW
 +]]
 +
@@ -459,15 +460,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	end
 +	if at["the menu"] and since("the menu") > num("think", 3) and not at["PRESSES PLAY"] then
 +		if X.mode then
-+			local all = button("ALL MODES") or button("PLAY")
-+			if all then
-+				mark("PRESSES PLAY")
-+				tap(all)
-+				run(1.5)
-+				tell()
-+				shot("modes")
-+				tap(Menu:spot(X.mode)[1])
-+			end
++			-- Wally's first card has only PLAY NOW and the way round. What a mode's own card sends comes of it, however long that takes.
++			mark("PRESSES PLAY")
++			live.behind(function()
++				live.ana.fire("RequestMode", X.mode)
++				return true
++			end)
 +		else
 +			local go = button("PLAY NOW")
 +			if go then
@@ -487,6 +485,23 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			friend = server.join("Bea", { userId = 1002 })
 +			server.service("ProfileService"):getLifetime(friend.player).rounds = num("friendrounds", 9)
 +			friend.fire("RequestMode", workspace:GetAttribute("FL_Mode") or "Campaign")
++			return true
++		end)
++	end
++	if
++		X.invite
++		and at["SKIP is there"]
++		and since("SKIP is there") >= num("invite", 5)
++		and mark("A FRIEND ASKS THEM")
++	then
++		live.behind(function()
++			local asks = server.join("Cat", { userId = 1003 })
++			server.till(function()
++				return asks.loaded and server.service("ProfileService"):isReady(asks.player)
++			end, 20, "the friend is here")
++			asks.fire("CreateLobby", "Campaign")
++			server.wait(1)
++			asks.fire("PartyInvite", 1001, "Campaign")
 +			return true
 +		end)
 +	end
