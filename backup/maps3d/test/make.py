@@ -156,7 +156,7 @@ def clinton():
     K += [road((-210, 0), (210, 8), 44, 0, dirt, 'Sand'), road((40, 0), (30, 180), 36, .1, dirt, 'Sand')]
     K.append(house('Factory', -90, -75, 0, 90, 60, 2, br, (110, 62, 40), 'Brick', 'flat', doors=('front', 'right', 'back')))
     for q in (-25, 22): K.append(part('Silo', (24, 34, 34), (-90+q, 35, -75), (120, 62, 40), 'CorrodedMetal', shape=2, r=rz(math.pi/2)))
-    K.append(house('Chicken', 40, -70, 0, 56, 44, 1, (226, 184, 74), (214, 206, 190), 'SmoothPlastic', 'flat', fh=18)); K.append(part('Stripe', (57, 5, 45), (40, 3, -70), (150, 40, 34)))
+    K.append(house('Chicken', 40, -70, 0, 56, 44, 1, (226, 184, 74), (214, 206, 190), 'SmoothPlastic', 'flat', fh=18)); K.append(part('Stripe', (57, 5, 1), (40, 3, -92.6), (150, 40, 34)))
     K.append(house('Tower', 120, -70, .1, 34, 36, 4, br, (110, 62, 40), 'Brick', 'flat')); K.append(house('Shed', -80, 90, .2, 48, 32, 1, (222, 176, 66), (110, 62, 40), 'WoodPlanks')); K.append(house('Shop', 110, 90, -.15, 54, 34, 2, br, (110, 62, 40), 'Brick', 'flat', doors=('front', 'back')))
     K.append(mast(170, -140, 120, 6)); K += [tree(R.uniform(-200, 200), R.choice([R.uniform(-175, -120), R.uniform(130, 175)]), R.uniform(18, 30), k=R.choice(['cone', 'ball', 'mesh'])) for _ in range(60)]
     K.append(part('Sign', (30, 12, 1), (40, 28, -47), (240, 240, 235), kids=[decal(2, 'rbxassetid://111', 'Sign'), item('SurfaceGui', [s('Name', 'G'), tok('Face', 2)], [item('TextLabel', [s('Name', 'L'), s('Text', 'VOLT')])])]))

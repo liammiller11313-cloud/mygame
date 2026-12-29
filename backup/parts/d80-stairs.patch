@@ -1061,10 +1061,699 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  			if string.find(path, "%.json$") then
  				local value = jsondecode(source)
  				return function()
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/stairs_clock.luau /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/scenarios/stairs_clock.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/stairs_clock.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/scenarios/stairs_clock.luau	2026-12-29 06:47:05.925484718 +0000
+@@ -0,0 +1,180 @@
++--[[
++	stairs_clock — what the round waits for in somebody's first round (GameModeConfig.FirstRound): alone and new, the gate
++	is 25 seconds, the prep 8, and the howl of the first wave comes after two; everybody else has 45, 15 and what the
++	wave's own quiet is. And a friend who comes while the gate is up makes it a team's. `case=` runs one of them.
++]]
++
++return {
++	seconds = 4000,
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local Modes = S.lib("Config/GameModeConfig")
++		local First, Classic = Modes.FirstRound, Modes.Classic
++		local only, first = S.opt("case", nil), true
++		local mostQuiet = S.lib("Config/DirectorConfig").WaveShape.StalkMax + Modes.Alone.Quiet
++
++		local function case(name: string, f: () -> ())
++			if only and not string.find(name, only, 1, true) then
++				return
++			end
++			if not first then
++				S.restart()
++			end
++			first = false
++			S.log("== %s", name)
++			f()
++		end
++		local function join(name: string, rounds: number)
++			local c = S.join(name)
++			S.till(function()
++				return c.loaded and S.service("ProfileService"):isReady(c.player)
++			end, 60, name .. " is here")
++			S.service("ProfileService"):getLifetime(c.player).rounds = rounds
++			return c
++		end
++		-- Seconds of each part of the wait, from the prep's first moment: the gate, the prep, the quiet, and how long the wave is.
++		local function measure(ready: { any }?, during: (() -> ())?): (number, number, number)
++			S.till(function()
++				return S.attr(GA.ReadyHold) == true and (S.attr("FL_IntroAt") or 0) == 0
++			end, 120, "the gate is up")
++			local at = S.now()
++			if during then
++				during()
++			end
++			local left = (S.attr(GA.WaveEndsAt) or 0) - S.world():GetServerTimeNow()
++			local gate = S.now() - at + left
++			if ready then
++				S.wait(2)
++				for _, one in ready do
++					one.fire("SetReady", true)
++				end
++			end
++			S.till(function()
++				return S.attr(GA.ReadyHold) ~= true
++			end, 90, "the gate opens")
++			local opened = S.now()
++			if not ready then
++				S.expect(
++					math.abs(opened - at - gate) < 1.5,
++					"the clock said %.1f and it was %.1f",
++					gate,
++					opened - at
++				)
++			end
++			S.till(function()
++				return S.attr(GA.RoundState) == "InProgress"
++			end, 60, "wave 1")
++			local began = S.now()
++			local clock = (S.attr(GA.RoundEndsAt) or 0) - S.world():GetServerTimeNow()
++			if S.attr(GA.Mode) == "Classic" then
++				S.expect(
++					math.abs(clock - (Classic.TotalDuration - Classic.PrepDuration)) < 0.6,
++					"Classic has %.1f s to go as wave 1 begins",
++					clock
++				)
++			end
++			S.till(function()
++				return S.service("DirectorService"):getWaveStep() == "Warn"
++			end, 40, "the howl")
++			local wave = (S.attr(GA.WaveEndsAt) or 0) - S.world():GetServerTimeNow() + S.now() - began
++			local long = Modes.getWave(1).duration
++				* (if S.attr(GA.Mode) == "Campaign" then S.lib("Config/CampaignConfig").Ladder.Longer else 1)
++			S.expect(math.abs(wave - long) < 1, "wave 1 is %.1f s and not %.1f", wave, long)
++			S.log("gate %.1f, prep %.1f, quiet %.1f", gate, began - opened, S.now() - began)
++			return gate, began - opened, S.now() - began
++		end
++		local function isShort(gate: number, prep: number, quiet: number)
++			S.expect(math.abs(gate - First.ReadyCap) < 1.2, "the gate is %.1f s", gate)
++			S.expect(math.abs(prep - First.Prep) < 0.8, "the prep is %.1f s", prep)
++			S.expect(math.abs(quiet - First.Quiet) < 1, "the quiet is %.1f s", quiet)
++		end
++		local function isWhole(gate: number, prep: number, quiet: number, alone: boolean)
++			S.expect(math.abs(gate - Classic.ReadyCap) < 1.2, "the gate is %.1f s", gate)
++			S.expect(math.abs(prep - Classic.PrepDuration) < 0.8, "the prep is %.1f s", prep)
++			S.expect(quiet > 5 and quiet < mostQuiet + 1, "the quiet is %.1f s", quiet)
++			S.expect(not alone or quiet > 7, "alone it is %.1f s", quiet)
++		end
++
++		for _, mode in { "Campaign", "Classic" } do
++			case(mode .. ", new and alone", function()
++				local a = join("Ana", 0)
++				S.round({ mode = mode, map = "Clinton", clients = { a } })
++				isShort(measure())
++			end)
++		end
++		case("new and alone, and READY", function()
++			local a = join("Ana", 0)
++			S.round({ mode = "Campaign", map = "Clinton", clients = { a } })
++			isShort(measure({ a }))
++		end)
++		case("one round behind them", function()
++			local a = join("Ana", 1)
++			S.round({ mode = "Campaign", map = "Clinton", clients = { a }, difficulty = "Easy" })
++			local gate, prep, quiet = measure()
++			isWhole(gate, prep, quiet, true)
++		end)
++		case("two who are new", function()
++			local a, b = join("Ana", 0), join("Bea", 0)
++			S.round({ mode = "Campaign", map = "Clinton", clients = { a, b } })
++			local gate, prep, quiet = measure()
++			isWhole(gate, prep, quiet, false)
++		end)
++		case("a friend comes at the gate", function()
++			local a = join("Ana", 0)
++			S.round({ mode = "Classic", map = "Clinton", clients = { a } })
++			local gate, prep, quiet = measure(nil, function()
++				S.wait(8)
++				local b = join("Bea", 9)
++				b.fire("RequestMode", "Classic")
++				S.till(function()
++					return b.root() ~= nil
++				end, 20, "Bea has a body")
++				S.wait(0.5)
++			end)
++			isWhole(gate, prep, quiet, false)
++		end)
++		case("a profile nobody could read", function()
++			local a = join("Ana", 0)
++			local profiles = S.service("ProfileService")
++			local real = profiles.isDegraded
++			profiles.isDegraded = function()
++				return true
++			end
++			S.round({ mode = "Classic", map = "Clinton", clients = { a } })
++			local gate, prep, quiet = measure()
++			isWhole(gate, prep, quiet, true)
++			profiles.isDegraded = real
++		end)
++		case("a pause at the gate", function()
++			local a = join("Ana", 0)
++			S.round({ mode = "Campaign", map = "Clinton", clients = { a } })
++			S.till(function()
++				return S.attr(GA.ReadyHold) == true and (S.attr("FL_IntroAt") or 0) == 0
++			end, 120, "the gate is up")
++			local at = S.now()
++			S.wait(3)
++			a.fire("SetPause", true)
++			S.wait(20)
++			S.expect(S.attr(GA.ReadyHold) == true, "it waits through a pause")
++			a.fire("SetPause", false)
++			S.till(function()
++				return S.attr(GA.ReadyHold) ~= true
++			end, 60, "the gate opens")
++			S.expect(math.abs(S.now() - at - 20 - First.ReadyCap) < 2, "it was %.1f s", S.now() - at - 20)
++		end)
++		case("switched off", function()
++			S.G.core.E.patch = function(path, source)
++				return if string.find(path, "GameModeConfig.lua", 1, true)
++					then (string.gsub(source, "(FirstRound = table%.freeze%({%s+Enabled = )true", "%1false"))
++					else nil
++			end
++			S.restart()
++			S.expect(S.lib("Config/GameModeConfig").FirstRound.Enabled == false, "it is off")
++			local a = join("Ana", 0)
++			S.round({ mode = "Campaign", map = "Clinton", clients = { a } })
++			local gate, prep, quiet = measure()
++			isWhole(gate, prep, quiet, true)
++			S.G.core.E.patch = nil
++		end)
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/stairs_count.luau /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/scenarios/stairs_count.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/stairs_count.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/scenarios/stairs_count.luau	2026-12-29 06:47:05.937477921 +0000
+@@ -0,0 +1,318 @@
++--[[
++	stairs_count — the first steps of somebody new as Roblox's own page gets them (Economy/StairsService): each once, only
++	upwards, and only when it is true; nothing for an old player and nothing for a profile that could not be read; the
++	second round on another day; and one event for everybody at the end of each of their rounds, whichever way it ends.
++	`case=<part of its name>` runs one of them.
++]]
++
++local STORE = "FL_Profiles_v1"
++
++return {
++	seconds = 6000,
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local Stairs = S.lib("Config/StairsConfig")
++		local only, first = S.opt("case", nil), true
++		local checks = S.use("checks")
++
++		-- What was sent for somebody: the numbers of the steps, and the rounds.
++		local function steps(name: string): string
++			local out = {}
++			for _, each in S.E.charts do
++				if each.call == "Onboarding" and each.name == name then
++					S.expect(each[2] == Stairs.Steps[each[1]], "step %d is called %s", each[1], each[2])
++					table.insert(out, tostring(each[1]))
++				end
++			end
++			return table.concat(out, " ")
++		end
++		local function rounds(name: string): { any }
++			local out = {}
++			for _, each in S.E.charts do
++				if each.call == "Custom" and each[1] == Stairs.RoundEvent and each.name == name then
++					table.insert(out, { wave = each[2], fields = each[3] })
++				end
++			end
++			return out
++		end
++		local function are(c, wanted: string, when: string)
++			S.expect(
++				steps(c.name) == wanted,
++				"%s: %s has the steps %q and not %q",
++				when,
++				c.name,
++				steps(c.name),
++				wanted
++			)
++		end
++		local function join(name: string, options: any?)
++			local c = S.join(name, options)
++			S.till(function()
++				return c.loaded
++			end, 20, name .. " has loaded")
++			S.till(function()
++				return S.service("ProfileService"):isReady(c.player)
++			end, 60, name .. "'s profile")
++			c.fire("MenuSeen")
++			S.wait(1)
++			return c
++		end
++		local function poke(id: number, rounds_: number, history: any?, rivals: number?)
++			local life = S.lib("Config/LeaderboardConfig").blankLifetime()
++			life.rounds, life.kills, life.rivalRounds = rounds_, rounds_ * 40, rivals or 0
++			S.E.poke(
++				STORE,
++				"player_" .. id,
++				{ version = 1, dollars = 900, lifetime = life, history = history, tourPaid = true }
++			)
++		end
++		local function wave(n: number)
++			S.till(function()
++				return S.attr(GA.RoundState) == "InProgress" and (S.attr(GA.WaveIndex) or 0) >= n
++			end, 400, "wave " .. n)
++		end
++		local function over(outcome: string)
++			S.service("RoundService"):endRound(outcome)
++			S.wait(1.5)
++		end
++		local function lobby()
++			S.till(function()
++				return S.attr(GA.RoundState) == "Lobby"
++			end, 90, "the lobby")
++			S.wait(1)
++		end
++		local function case(name: string, f: () -> ())
++			if only and not string.find(name, only, 1, true) then
++				return
++			end
++			if not first then
++				S.restart()
++			end
++			first = false
++			table.clear(S.E.charts)
++			S.log("== %s", name)
++			f()
++		end
++
++		case("two rounds from the door", function()
++			local a = join("Ana")
++			are(a, "1 2", "in the menu")
++			a.fire("MenuSeen")
++			a.fire("RequestMode", "Nonsense")
++			a.fire("RequestMode", 4)
++			a.fire("QuickMatch", "yes")
++			S.wait(1)
++			are(a, "1 2", "after nonsense")
++			local clients = S.round({ mode = "Campaign", map = "Clinton", clients = { a } })
++			are(a, "1 2 3", "as the round is set up")
++			S.wait(1.5)
++			are(a, "1 2 3 4", "at the gate")
++			S.ready(clients)
++			wave(1)
++			S.wait(1.5)
++			are(a, "1 2 3 4 5", "in the first wave")
++			local stop = checks.help(clients)
++			a.fight({ home = a.root().Position, sway = 1 })
++			S.till(function()
++				return (a.get("Player", "RoundKills") or 0) > 0
++			end, 90, "a kill")
++			S.wait(1.5)
++			are(a, "1 2 3 4 5 6", "after a kill")
++			stop()
++			a.rest()
++			over("TeamWipe")
++			are(a, "1 2 3 4 5 6 7", "the round is over")
++			S.expect(#rounds("Ana") == 1, "%d rounds were sent", #rounds("Ana"))
++			local r = rounds("Ana")[1]
++			S.expect(
++				r
++					and r.wave == 1
++					and r.fields.CustomField01 == "Campaign"
++					and r.fields.CustomField02 == "Clinton"
++					and r.fields.CustomField03 == "Easy",
++				"the round is wave %s, %s, %s, %s",
++				tostring(r and r.wave),
++				tostring(r and r.fields.CustomField01),
++				tostring(r and r.fields.CustomField02),
++				tostring(r and r.fields.CustomField03)
++			)
++			lobby()
++			are(a, "1 2 3 4 5 6 7", "back in the menu")
++			S.round({ mode = "Classic", map = "Zombieville", clients = { a } })
++			are(a, "1 2 3 4 5 6 7 8", "PLAY again")
++			S.ready(clients)
++			wave(1)
++			S.wait(3)
++			over("Victory")
++			are(a, "1 2 3 4 5 6 7 8 9", "the second round")
++			lobby()
++			S.round({ mode = "Classic", clients = { a } })
++			S.ready(clients)
++			wave(1)
++			over("TeamWipe")
++			are(a, "1 2 3 4 5 6 7 8 9", "and nothing after it")
++			S.expect(#rounds("Ana") == 3, "%d of three rounds were sent", #rounds("Ana"))
++		end)
++
++		case("who is not new", function()
++			poke(7001, 12)
++			local b = join("Ben", { userId = 7001 })
++			local clients = S.round({ mode = "Classic", map = "Clinton", clients = { b } })
++			S.ready(clients)
++			wave(1)
++			over("TeamWipe")
++			are(b, "", "twelve rounds behind him")
++			S.expect(#rounds("Ben") == 1, "his round was sent %d times", #rounds("Ben"))
++		end)
++
++		case("a profile that cannot be read", function()
++			-- For as long as it is asked for, and then it is a makeshift one.
++			S.allow("could not load a profile")
++			S.E.dataDown = function(store)
++				return store == STORE
++			end
++			local c = S.join("Cat")
++			S.till(function()
++				return S.service("ProfileService"):isDegraded(c.player)
++			end, 200, "it is a makeshift one")
++			c.fire("MenuSeen")
++			local clients = S.round({ mode = "Classic", map = "Clinton", clients = { c } })
++			S.ready(clients)
++			wave(1)
++			over("TeamWipe")
++			are(c, "", "nobody knows whether she is new")
++			S.E.dataDown = false
++		end)
++
++		case("a profile that comes late", function()
++			local held = true
++			S.E.dataDown = function(store)
++				return held and store == STORE
++			end
++			local d = S.join("Dan")
++			S.till(function()
++				return d.loaded
++			end, 20, "loaded")
++			d.fire("MenuSeen")
++			S.wait(1)
++			d.fire("RequestMode", "Classic")
++			S.wait(3)
++			are(d, "", "it is not there")
++			held = false
++			S.till(function()
++				return S.service("ProfileService"):isReady(d.player)
++			end, 60, "it is there")
++			S.wait(0.5)
++			are(d, "1 2 3", "what was done meanwhile counts")
++		end)
++
++		case("away in the middle", function()
++			local e = join("Eve")
++			local clients = S.round({ mode = "Classic", map = "Clinton", clients = { e, join("Fox"), join("Hal") } })
++			local stop = checks.help({ clients[3] })
++			S.ready(clients)
++			wave(2)
++			e.fire("LeaveMatch")
++			S.wait(1.5)
++			S.expect(
++				string.find(steps("Eve"), "7", 1, true) == nil,
++				"she left and it is over: %s",
++				steps("Eve")
++			)
++			S.expect(#rounds("Eve") == 1 and rounds("Eve")[1].wave == 2, "her round went to wave 2")
++			-- Fox's line drops and he is back: it is one round.
++			S.leave(clients[2])
++			S.wait(2)
++			local f = join("Fox")
++			S.till(function()
++				return f.root() ~= nil
++			end, 200, "he is back in it")
++			stop()
++			over("TeamWipe")
++			S.expect(#rounds("Fox") == 1, "Fox's one round was sent %d times", #rounds("Fox"))
++			S.expect(string.find(steps("Fox"), "7", 1, true) ~= nil, "and it is his first: %s", steps("Fox"))
++			lobby()
++			S.round({ mode = "Classic", map = "Clinton", clients = { e } })
++			S.ready({ e })
++			wave(1)
++			over("TeamWipe")
++			S.expect(
++				string.sub(steps("Eve"), -1) == "7",
++				"her first whole round is the first: %s",
++				steps("Eve")
++			)
++		end)
++
++		case("on another day", function()
++			local row = { mode = "Classic", map = "Clinton", wave = 3, won = false, kills = 4, revives = 0 }
++			local new, old = table.clone(row), table.clone(row)
++			new.when, old.when = Stairs.Since + 60, Stairs.Since - 60
++			S.G.core.S.epoch = math.max(S.G.core.S.epoch, Stairs.Since + 90000)
++			poke(7002, 1, { new })
++			poke(7003, 1, { old })
++			poke(7004, 0, { new }, 1)
++			local g, h = join("Gus", { userId = 7002 }), join("Hal", { userId = 7003 })
++			local i = join("Ida", { userId = 7004 })
++			are(g, "", "his first round is over since long")
++			local clients = { g, h, i }
++			S.round({ mode = "Classic", map = "Clinton", clients = clients })
++			S.wait(1)
++			are(g, "8", "he pressed PLAY again")
++			S.ready(clients)
++			wave(1)
++			over("TeamWipe")
++			are(g, "8 9", "and that was his second")
++			are(h, "", "of a round from before nobody knows the steps")
++			are(i, "8 9", "a round of EVERY MAN is one")
++		end)
++
++		case("nobody at the match", function()
++			-- VERSUS has two halves and is one round.
++			local names = { "Jan", "Kim", "Lea", "Max" }
++			local clients = {}
++			for _, name in names do
++				table.insert(clients, join(name))
++			end
++			S.round({ mode = "Versus", clients = clients })
++			local versus, round = S.service("VersusService"), S.service("RoundService")
++			for half = 1, 2 do
++				S.till(function()
++					return round:isRunning() and versus:getHalf() == half
++				end, 120, "half " .. half)
++				S.ready(clients)
++				wave(1)
++				S.wait(2)
++				round:endRound("TeamWipe")
++				S.wait(2)
++				for _, name in names do
++					S.expect(
++						#rounds(name) == half - 1,
++						"%s: %d events after half %d",
++						name,
++						#rounds(name),
++						half
++					)
++					local done = string.find(steps(name), "7", 1, true) ~= nil
++					S.expect(done == (half == 2), "%s after half %d: %s", name, half, steps(name))
++				end
++			end
++		end)
++
++		case("switched off", function()
++			S.G.core.E.patch = function(path, source)
++				return if string.find(path, "StairsConfig.lua", 1, true)
++					then (string.gsub(source, "StairsConfig%.Enabled = true", "StairsConfig.Enabled = false"))
++					else nil
++			end
++			S.restart()
++			local n = join("Nia")
++			S.round({ mode = "Classic", map = "Clinton", clients = { n } })
++			S.ready({ n })
++			wave(1)
++			over("TeamWipe")
++			are(n, "", "it is off")
++			S.expect(#rounds("Nia") == 0, "and no round is sent")
++			S.G.core.E.patch = nil
++		end)
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/stairs_film.luau /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/scenarios/stairs_film.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/stairs_film.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/scenarios/stairs_film.luau	2026-12-29 06:47:05.925915329 +0000
+@@ -0,0 +1,117 @@
++--[[
++	stairs_film — who has the film before a Campaign round, by IntroConfig.FirstRound: with "Film" and "BigSkip" everybody
++	who has not had it on this server; with "Later" nobody whose first round it is, and they have it with the next one.
++	A team in which somebody else has it still to see has it together. `case=` runs one of them.
++]]
++
++return {
++	seconds = 5000,
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local only = S.opt("case", nil)
++
++		local function case(word: string, name: string, f: () -> ())
++			name = word .. ": " .. name
++			if only and not string.find(name, only, 1, true) then
++				return
++			end
++			S.G.core.E.patch = function(path, source)
++				return if string.find(path, "IntroConfig.lua", 1, true)
++					then (string.gsub(
++						source,
++						'IntroConfig%.FirstRound = "%a+"',
++						`IntroConfig.FirstRound = "{word}"`
++					))
++					else nil
++			end
++			S.restart()
++			S.expect(S.lib("Config/IntroConfig").FirstRound == word, "the word is %s", word)
++			S.log("== %s", name)
++			f()
++			S.G.core.E.patch = nil
++		end
++		local function join(name: string, rounds: number)
++			local c = S.join(name, { keepFilm = true })
++			c.films = 0
++			S.till(function()
++				return c.loaded and S.service("ProfileService"):isReady(c.player)
++			end, 60, name .. " is here")
++			S.service("ProfileService"):getLifetime(c.player).rounds = rounds
++			return c
++		end
++		-- A round up to its gate; who has the film, as a word of names; and then to its end.
++		local function play(clients: { any }, finish: boolean): string
++			S.round({ mode = "Campaign", map = "Clinton", clients = clients })
++			S.till(function()
++				return S.attr(GA.RoundState) == "Starting"
++			end, 60, "the prep")
++			S.wait(0.5)
++			local names = {}
++			for _, c in clients do
++				if c.attr("FL_Intro") == "Round" then
++					table.insert(names, c.name)
++				end
++			end
++			S.expect(((S.attr("FL_IntroAt") or 0) ~= 0) == (#names > 0), "the time of it goes with it")
++			local left = S.attr(GA.WaveEndsAt) - S.world():GetServerTimeNow()
++			S.expect(if #names > 0 then left > 90 else left < 50, "the gate waits %.0f s", left)
++			for _, c in clients do
++				c.fire("IntroDone")
++			end
++			S.wait(0.5)
++			S.ready(clients)
++			S.till(function()
++				return S.attr(GA.RoundState) == "InProgress"
++			end, 90, "wave 1")
++			if not finish then
++				for _, c in clients do
++					c.fire("LeaveMatch")
++				end
++			else
++				S.wait(1)
++				S.service("RoundService"):endRound("TeamWipe")
++			end
++			S.till(function()
++				return S.attr(GA.RoundState) == "Lobby"
++			end, 90, "the lobby")
++			S.wait(1)
++			return table.concat(names, " ")
++		end
++		local function has(clients: { any }, wanted: string, when: string, finish: boolean?)
++			local who = play(clients, finish ~= false)
++			S.expect(who == wanted, "%s: %q has the film and not %q", when, who, wanted)
++		end
++
++		for _, word in { "Film", "BigSkip" } do
++			case(word, "a first round, and the next", function()
++				local a = join("Ana", 0)
++				has({ a }, "Ana", "her first")
++				has({ a }, "", "she has had it here")
++			end)
++		end
++		case("Later", "a first round, and the next", function()
++			local a = join("Ana", 0)
++			has({ a }, "", "her first")
++			S.expect(S.service("ProfileService"):getLifetime(a.player).rounds == 1, "it is written down")
++			has({ a }, "Ana", "her second")
++			has({ a }, "", "she has had it here")
++		end)
++		case("Later", "a first round she left", function()
++			local a = join("Ana", 0)
++			has({ a }, "", "her first", false)
++			has({ a }, "", "which is still her first")
++			has({ a }, "Ana", "after one she finished")
++		end)
++		case("Later", "somebody with rounds", function()
++			local b = join("Ben", 8)
++			has({ b }, "Ben", "as ever")
++		end)
++		case("Later", "in company", function()
++			local a, b = join("Ana", 0), join("Ben", 8)
++			has({ a, b }, "Ana Ben", "Ben has it to see, and Ana with him")
++			local c = join("Cat", 0)
++			has({ a, b, c }, "", "only Cat has not had it, and it is her first")
++			has({ a, b, c }, "Cat", "and now she has")
++		end)
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/stairs_studio.luau /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/scenarios/stairs_studio.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/stairs_studio.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/scenarios/stairs_studio.luau	2026-12-29 06:47:05.926693149 +0000
+@@ -0,0 +1,58 @@
++--[[
++	stairs_studio — the same in a Studio: nothing is sent to Roblox, it stands in the Output; and FL_DebugTest "Stairs",
++	which says where everybody is, "Stairs:new", which puts everybody on the first step, and "Intro:BigSkip".
++]]
++
++return {
++	seconds = 900,
++	config = { studio = true },
++	run = function(S)
++		local GA = S.lib("Net/Attributes").Game
++		local a = S.join("Ana", { keepFilm = true })
++		S.till(function()
++			return a.loaded and S.service("ProfileService"):isReady(a.player)
++		end, 120, "a profile")
++		local function switch(word: string)
++			S.world():SetAttribute("FL_DebugTest", word)
++			S.wait(0.5)
++		end
++		S.service("ProfileService"):getLifetime(a.player).rounds = 0
++		S.expect(S.printed("[Stairs] Ana: 1 Came in") ~= nil, "the first step stands in the Output")
++		a.fire("MenuSeen")
++		S.wait(0.5)
++		switch("Stairs")
++		S.expect(S.printed("Ana: 2 of 9, SEES THE MENU") ~= nil, "the switch says where she is")
++		switch("Stairs:nonsense")
++		S.expect(S.printed("it is Stairs, or Stairs:new") ~= nil, "and what it can be")
++
++		-- Somebody with rounds, and how a tester gets the whole of it.
++		local life = S.lib("Config/LeaderboardConfig").blankLifetime()
++		life.rounds = 30
++		S.E.poke("FL_Profiles_v1", "player_7009", { version = 1, dollars = 100, lifetime = life })
++		local b = S.join("Ben", { userId = 7009 })
++		S.till(function()
++			return b.loaded and S.service("ProfileService"):isReady(b.player)
++		end, 120, "a profile")
++		switch("Stairs")
++		S.log("%s", tostring(S.printed("Ben: ")))
++		S.expect(S.printed("Ben: not counted, 30 finished rounds before they came") ~= nil, "Ben is not new")
++		switch("Stairs:new")
++		S.expect(S.printed("[Stairs] Ben: 2 Sees the menu") ~= nil, "and now he is counted as new")
++		local clients = S.round({ mode = "Classic", map = "Clinton", clients = { a, b } })
++		S.ready(clients)
++		S.till(function()
++			return S.attr(GA.RoundState) == "InProgress"
++		end, 200, "the first wave")
++		S.wait(1.5)
++		S.service("RoundService"):endRound("TeamWipe")
++		S.wait(1)
++		S.expect(S.printed("[Stairs] Ben: 7 First round over") ~= nil, "to the end of a round")
++		S.expect(S.printed("[Stairs] Ben: RoundEnd 1 (Classic, Clinton") ~= nil, "which is there as well")
++		S.expect(#S.E.charts == 0, "%d events went out of a Studio", #S.E.charts)
++
++		switch("Intro:BigSkip")
++		S.expect(a.attr("FL_Intro") == "Test:BigSkip", "the film with the large SKIP is asked for")
++		switch("Intro:big")
++		S.expect(S.printed("it is Intro, or Intro:BigSkip") ~= nil, "and nothing else")
++	end,
++}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/stairs_film.luau /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/scenes/stairs_film.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/stairs_film.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/scenes/stairs_film.luau	2026-12-29 06:39:42.938488916 +0000
-@@ -0,0 +1,133 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/scenes/stairs_film.luau	2026-12-29 06:44:20.078650653 +0000
+@@ -0,0 +1,132 @@
 +--[[
 +	stairs_film — the large SKIP of the film (IntroConfig.FirstRound = "BigSkip"), as FL_DebugTest "Intro:BigSkip" shows
 +	it: large enough, on the glass, on nothing that is read, all the way from the black to the title; one touch, one click,
@@ -1077,7 +1766,6 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +local Film = Registry.find("IntroController")
 +local GA = require(moduleAt("shared/Net/Attributes")).Game
 +local Intro = require(moduleAt("shared/Config/IntroConfig"))
-+local w, h = ui.viewport()
 +
 +local function begin(word: string): any
 +	me:SetAttribute(PA.Intro, nil)
@@ -1102,51 +1790,47 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	end
 +	return out
 +end
++-- Said once each, however many pictures it is true of.
++local told = {}
++local function once(ok: any, tag: string, what: string)
++	if ok or not told[what] then
++		told[what] = not ok
++		expect(ok, "%s: %s", tag, what)
++	end
++end
 +local function apart(gui: any, tag: string)
 +	local skip = gui.Scaled.Skip
-+	if not expect(skip.Visible, "%s: SKIP is there", tag) then
-+		return
-+	end
-+	local at, size = skip.AbsolutePosition, skip.AbsoluteSize
-+	expect(size.Y >= 44 and size.X >= 100, "%s: it is %d x %d", tag, size.X, size.Y)
-+	expect(
-+		at.X >= 0 and at.Y >= 0 and at.X + size.X <= w and at.Y + size.Y <= h,
-+		"%s: it is on the glass",
-+		tag
++	once(skip.Visible, tag, "SKIP is there")
++	local x, y, wide, tall = absolute(skip)
++	once(tall >= 44 and wide >= 100, tag, string.format("SKIP is %.0f x %.0f", wide, tall))
++	once(
++		x >= DEVICE.left and y >= DEVICE.top and x + wide <= DEVICE.w - DEVICE.right and y + tall <= DEVICE.h,
++		tag,
++		"SKIP is on the glass"
 +	)
 +	for _, each in lines(gui, skip) do
-+		local p, s = each.object.AbsolutePosition, each.object.TextBounds
-+		local a = each.object.AbsoluteSize
 +		-- Where the words are and not their box: the title's is as wide as the picture.
-+		local left = p.X
-+			+ (
-+				if each.object.TextXAlignment == Enum.TextXAlignment.Center
-+					then (a.X - s.X) / 2
-+					elseif each.object.TextXAlignment == Enum.TextXAlignment.Right then a.X - s.X
-+					else 0
-+			)
-+		local top = p.Y + (a.Y - s.Y) / 2
-+		local over = left < at.X + size.X and left + s.X > at.X and top < at.Y + size.Y and top + s.Y > at.Y
-+		expect(not over, "%s: SKIP lies on %q", tag, each.text)
++		local box, set = each.item.box, each.set
++		local align = each.object.TextXAlignment.Name
++		local left = box.inX
++			+ (box.inW - set.width) * (if align == "Left" then 0 elseif align == "Right" then 1 else 0.5)
++		local top = box.inY + (box.inH - set.height) / 2
++		left, top = ui.glass(left, top)
++		local over = left < x + wide and left + set.width > x and top < y + tall and top + set.height > y
++		once(not over, tag, string.format("SKIP lies on %q", each.text))
 +	end
 +end
 +local function skipNow(gui: any, how: string)
-+	local skip = gui.Scaled.Skip
 +	if how == "key" then
 +		local code = if DEVICE.pad then Enum.KeyCode.ButtonB else Enum.KeyCode.Space
 +		key(code, 0.2)
 +		run(0.2)
 +		expect(Film:isRunning(), "a key let go too soon ends nothing")
-+		SHOT("let_go")
++		SHOT(if gui.Scaled.Skip.AnchorPoint.Y == 0 then "let_go" else "let_go_usual")
 +		key(code, Intro.SkipHold + 0.3)
 +		run(0.1)
 +	else
-+		input.down(
-+			skip.AbsolutePosition.X + skip.AbsoluteSize.X / 2,
-+			skip.AbsolutePosition.Y + skip.AbsoluteSize.Y / 2
-+		)
-+		run(0.07)
-+		input.up()
++		tap(gui.Scaled.Skip)
 +	end
 +	run(0.2)
 +	expect(not Film:isRunning(), "%s ends the film", how)
@@ -1182,9 +1866,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +run(1.5)
 +
 +if not usual then
-+	gui = begin("Test:BigSkip")
-+	run(3)
-+	skipNow(gui, "touch")
++	-- A controller has nothing to touch with.
++	if not DEVICE.pad then
++		gui = begin("Test:BigSkip")
++		run(3)
++		skipNow(gui, "touch")
++	end
 +	if not DEVICE.touch then
 +		gui = begin("Test:BigSkip")
 +		run(3)
@@ -1194,9 +1881,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	gui = begin("Test")
 +	run(3)
 +	local skip = gui.Scaled.Skip
-+	expect(skip.AbsolutePosition.Y > h / 2 and skip.AbsoluteSize.Y < 70, "the usual SKIP is at the foot")
++	local _, y, _, tall = absolute(skip)
++	expect(y > DEVICE.h / 2 and tall < 70, "the usual SKIP is at the foot")
 +	expect(skip.AnchorPoint.Y == 1, "and stands on it")
-+	skipNow(gui, "touch")
++	skipNow(gui, if DEVICE.pad then "key" else "touch")
 +end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/stairs_timeline.luau /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/scenes/stairs_timeline.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/stairs_timeline.luau	1970-01-01 00:00:00.000000000 +0000
@@ -1406,7 +2094,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/server/cloud.luau /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/server/cloud.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/server/cloud.luau	2026-12-28 22:17:48.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/server/cloud.luau	2026-12-29 06:36:56.583744773 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/stairs//tree/tests/rig/server/cloud.luau	2026-12-29 06:47:05.921539080 +0000
 @@ -729,6 +729,35 @@
  	for _, name in A.raw.classes.AnalyticsService.m do
  		nothing[name] = function() end
@@ -1427,7 +2115,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		return fields
 +	end
 +	local function chart(call: string, player: any, ...)
-+		assert(typeof(player) == "Instance" and player:IsA("Player"), call .. ": Argument 1 is no Player")
++		assert(player ~= nil and player.ClassName == "Player", call .. ": Argument 1 is no Player")
 +		table.insert(X.charts, { call = call, name = player.Name, at = S.now, ... })
 +	end
 +	function nothing.LogOnboardingFunnelStepEvent(_, player, step, name, fields)

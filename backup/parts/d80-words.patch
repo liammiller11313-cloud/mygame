@@ -316,7 +316,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	local from = payload.player
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/CalloutWheel.lua /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/src/client/UI/CalloutWheel.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/CalloutWheel.lua	2026-12-28 22:17:48.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/src/client/UI/CalloutWheel.lua	2026-12-29 06:32:30.449043468 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/src/client/UI/CalloutWheel.lua	2026-12-29 06:44:40.375819973 +0000
 @@ -36,6 +36,13 @@
  	as heavy and it stands a little larger. The words in the middle change with
  	it, from how to choose to what letting go will do.
@@ -351,7 +351,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	-- Standing clear of the words of a hold that is running.
  	lifted = false,
  	-- Where the thumb went down, in real px. Where the cursor was, and whether it has gone anywhere since.
-@@ -170,8 +177,8 @@
+@@ -170,13 +177,18 @@
  end
  
  local function sayHub()
@@ -362,7 +362,17 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		elseif state.lit > 0 then SAY
  		else (HOW[state.scheme] or HOW.Desktop) .. "\n" .. CANCEL
  	if hubLabel.Text ~= text then
-@@ -349,10 +356,18 @@
+ 		hubLabel.Text = text
+ 	end
++	-- The count is all there is to read on it then, so it is as large as the lines are. The middle has room for that.
++	local size = if state.resting > 0 then TEXT.Body else TouchLayout.smallText(TouchLayout.now())
++	if hubLabel.TextSize ~= size then
++		hubLabel.TextSize = size
++	end
+ end
+ 
+ --[[ In the middle of the screen, or as near it as the pad allows. On the
+@@ -349,10 +361,18 @@
  
  -- ── public API ──────────────────────────────────────────────────────────────
  
@@ -384,7 +394,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	local screen = gui
  	if not screen then
  		return
-@@ -360,7 +375,7 @@
+@@ -360,7 +380,7 @@
  	state.open = true
  	state.up = true
  	state.scheme = scheme
@@ -393,7 +403,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	state.lifted = false
  	state.from = from or Vector2.zero
  	state.mouse = UserInputService:GetMouseLocation()
-@@ -408,14 +423,14 @@
+@@ -408,22 +428,28 @@
  
  -- The line letting go now would say, or nil.
  function CalloutWheel.choice(): number?
@@ -411,21 +421,22 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	if not state.up then
  		return
  	end
-@@ -423,7 +438,12 @@
+ 	if under and state.open and not state.lifted then
  		state.lifted = true
  		placeWheel()
- 	end
--	if state.open and not state.resting then
++		sayHub()
++	end
 +	local resting = wholeSeconds(left)
 +	if state.open and state.resting ~= resting then
 +		state.resting = resting
 +		sayHub()
-+	end
+ 	end
+-	if state.open and not state.resting then
 +	if state.open then
  		if state.scheme == "Gamepad" then
  			state.pointer = stickPointer(dt)
  		elseif state.scheme == "Touch" then
-@@ -434,7 +454,7 @@
+@@ -434,7 +460,7 @@
  		else
  			state.pointer = mousePointer()
  		end
@@ -434,7 +445,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		if lit ~= state.lit then
  			state.lit = lit
  			if lit > 0 then
-@@ -454,12 +474,12 @@
+@@ -454,12 +480,12 @@
  
  	local rise = dt / (if reduced then FEEL.ReducedFade else MOTION.FastIn)
  	local fall = dt / (if reduced then FEEL.ReducedFade else MOTION.FastOut)
@@ -450,7 +461,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		paint(plate, if state.open then index == state.lit else index == state.said)
  	end
  	if not state.open then
-@@ -473,7 +493,7 @@
+@@ -473,7 +499,7 @@
  		hubLabel.TextTransparency = 1 - state.hubAlpha
  	end
  
@@ -864,7 +875,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	"ObjectiveChanged", -- {text: string, progress: number?}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/README.md /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/tests/rig/README.md
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/README.md	2026-12-28 22:17:48.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/tests/rig/README.md	2026-12-29 06:38:09.277381498 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/tests/rig/README.md	2026-12-29 06:44:10.046086978 +0000
 @@ -202,6 +202,14 @@
  | `special_pass` | the passes: bought in the menu and in a round, owned with no file in the place, the file in the place and the pass off sale, Roblox not answering, the owner of the game, and a loadout that was saved with one |
  | `special_fair` | no test but a measuring: every gun that costs Dollars, and the two, against a Common, five of them, each special, a Tank and a horde without an end. The table in docs/WEAPON_BALANCE.md is from it, one gun a run (`guns= times=12 seed=1` to `4`, `player=good`). With `check=1` for the two alone it fails when one of them has left the place that table gives it |
@@ -880,11 +891,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  Those that end in `_off` want a copy of the project in which the part is switched off in its config.
  
  A line `-- all also runs it with: datastore=down` in a scenario makes `all` start it a second time that way. A file that returns a function (`bots`, `checks`) is a library and not started.
-@@ -416,6 +424,7 @@
+@@ -416,6 +424,8 @@
  | `special_buy` | bought while an older answer is on its way, while dead, as the line drops and as the server closes; and somebody who had their Robux back, for the hand, the loadouts and all that was theirs |
  | `special_whole` | a whole Classic or Campaign (`mode=`) played by four bots who carry both, and what it costs beside `guns=plain` |
  | `special_pages` | the shop's PASSES, INVENTORY and the loadout's lists with the LAMPLIGHTER and the FOURTH OF JULY: `state=sale`, `off`, `silent` (Roblox does not answer) and `owner` (boot=0) |
 +| `words_wheel` | (alpha 80d) the message wheel under a thumb, a mouse (`locked=1`: the mouse of a fight) and a controller: a line chosen and said, the ten seconds it counts and says nothing, ready with the button still held, pings in between, a line Roblox did not let through, and what the others see |
++| `words_live` | (alpha 80d) the wheel with the real server behind it (pc1080, boot=0, `ping=0.4` for a slow line): every line that is let go of as soon as the wheel is ready is said, and never less than ten seconds after the one before |
  | `street_ends` | what the plate on THE STREET says about the end of the season, from eight days to the last minute, and that it names the last day on the player's own calendar (put TZ=America/Chicago in front of the command) |
  
  What came with alpha 80a:
@@ -1231,6 +1243,152 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		S.expect(#heard[ben] == 1 and heard[ben][1].phrase == 1, "the dead cannot say a line")
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/words_live.luau /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/tests/rig/scenes/words_live.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/words_live.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/tests/rig/scenes/words_live.luau	2026-12-29 06:42:54.138867865 +0000
+@@ -0,0 +1,142 @@
++--[[
++	words_live — the message wheel with the real server behind it: the wheel is held open and let go as soon as it is
++	ready, over and over, and every line that goes out is said; the two never disagree about the ten seconds, whatever the
++	line is like. ping=0.4 for a slow one. For a computer (pc1080). boot=0.
++]]
++
++local X = CFG.extra
++local live = loadchunk(readfile(CFG.rig .. "/wire/live.luau"), "=tests/rig/wire/live.luau")()(
++	E,
++	CFG,
++	{ studio = true, ping = tonumber(X.ping) }
++)
++live.start()
++live.join()
++expect(E.boot() ~= nil, "the client came up")
++Registry = require(moduleAt("shared/Util/Registry"))
++local server = live.server
++local w, h = ui.viewport()
++local KEY = Enum.KeyCode
++
++local function till(f, seconds: number, what: string)
++	for _ = 1, seconds * 10 do
++		if f() then
++			return true
++		end
++		run(0.1)
++	end
++	return expect(false, "after %d s still not: %s", seconds, what)
++end
++run(4)
++if Registry.find("SplashController"):isRunning() then
++	input.down(w / 2, h / 2)
++	run(0.07)
++	input.up()
++end
++till(function()
++	return Registry.find("MainMenuController"):page() == "Root"
++end, 40, "the menu")
++local said = {}
++live.behind(function()
++	local ben = server.join("Ben")
++	ben.on("Callout", function(payload)
++		if payload.auto == nil then
++			table.insert(said, { at = server.now(), phrase = payload.phrase, kind = payload.kind })
++		end
++	end)
++	server.wait(1)
++	for _, c in { live.ana, ben } do
++		c.fire("RequestMode", "Classic")
++	end
++	server.till(function()
++		for _, c in { live.ana, ben } do
++			c.fire("CastMapVote", "Zombieville")
++		end
++		server.wait(0.5)
++		return live.ana.root() ~= nil
++	end, 90, "a round begins")
++	return true
++end)
++till(function()
++	return me.Character ~= nil and workspace:GetAttribute("FL_RoundState") == "InProgress"
++end, 60, "a round")
++live.behind(function()
++	server.till(function()
++		for _, c in server.K.clients or { live.ana } do
++			c.fire("SetReady", true)
++		end
++		server.wait(1)
++		return server.attr("FL_WavePhase") == "Active"
++	end, 120, "a wave")
++	local checks = server.use("checks")
++	checks.switch("God:on")
++	checks.switch("Calm:on")
++	return true
++end)
++run(3)
++
++local screen = gui("FL_Wheel")
++local hub = screen:FindFirstChild("Hub", true).Words
++local mouse = game:GetService("UserInputService")
++-- Holds PING, points at a line and lets go as soon as one may be said.
++local function say(index: number)
++	mouse.MouseBehavior = Enum.MouseBehavior.LockCenter
++	input.keyDown(KEY.Q)
++	run(0.4)
++	local around = (index - 1) / 8 * 2 * math.pi
++	local at = input.mouse
++	input.move(at.X + math.sin(around) * 170, at.Y - math.cos(around) * 110)
++	step()
++	input.moved = Vector2.zero
++	for _ = 1, 1000 do
++		if hub.Text == "LET GO\nTO SAY IT" then
++			break
++		end
++		run(0.02)
++	end
++	expect(hub.Text == "LET GO\nTO SAY IT", "the wheel is never ready: %s", hub.Text)
++	input.keyUp(KEY.Q)
++	step()
++end
++local LINES = { 1, 5, 1, 3, 7, 1 }
++for _, index in LINES do
++	say(index)
++end
++run(2)
++expect(#said == #LINES, "%d of %d lines were said", #said, #LINES)
++for index, one in said do
++	expect(one.phrase == LINES[index], "line %d was %s", index, tostring(one.phrase))
++	if index > 1 then
++		local apart = one.at - said[index - 1].at
++		print(string.format("%.2f s after the one before", apart))
++		expect(apart >= 10, "%.2f s between two lines", apart)
++		expect(apart < 11.5, "%.2f s: more than the wheel had to wait", apart)
++	end
++end
++
++-- And Roblox's filter does not answer: the wheel is ready again as soon as that is known.
++run(11)
++local before = #said
++live.behind(function()
++	server.use("checks").switch("Words:silent")
++	return true
++end)
++say(2)
++run(1.8)
++expect(#said == before, "a line nobody has looked at was said")
++expect(
++	string.find(gui("FL_Hud"):FindFirstChild("Notice", true).Text, "NOT SENT", 1, true) ~= nil,
++	"no word of why"
++)
++live.behind(function()
++	server.use("checks").switch("Words:off")
++	return true
++end)
++local from = os.clock()
++say(2)
++run(1.5)
++expect(os.clock() - from < 3, "the next one had to be waited for")
++expect(#said == before + 1 and said[#said].phrase == 2, "the next one was not said")
++for _, each in live.errors() do
++	expect(false, "the server: %s", each)
++end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/words_wheel.luau /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/tests/rig/scenes/words_wheel.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/words_wheel.luau	1970-01-01 00:00:00.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/words//tree/tests/rig/scenes/words_wheel.luau	2026-12-29 06:37:14.725482887 +0000

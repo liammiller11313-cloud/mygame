@@ -1,3 +1,14 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/scripts/screen_edges.py /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/scripts/screen_edges.py
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/scripts/screen_edges.py	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/scripts/screen_edges.py	2026-12-29 06:42:02.609657654 +0000
+@@ -100,6 +100,7 @@
+     "FL_Codes_Panel": (BACKDROP, "a panel"),
+     "FL_Feedback": (BACKDROP, "Wally asks how the round was; the dark is there only behind the page to write on"),
+     "FL_FeedbackPage": (BACKDROP, "WHAT PLAYERS SAY, the owner's page"),
++    "FL_BouncerPage": (BACKDROP, "a panel"),
+     "FL_Generator": (BACKDROP, "a panel"),
+     "FL_Inventory": (BACKDROP, "the owner's light and the locker, on the scrim; the labels, the clipboard and the avatar "
+                      "stay safe"),
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/BouncerButtons.lua /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/client/UI/BouncerButtons.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/BouncerButtons.lua	1970-01-01 00:00:00.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/client/UI/BouncerButtons.lua	2026-12-29 06:39:51.119755148 +0000
@@ -412,9 +423,724 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +end
 +
 +return BouncerButtons
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/BouncerPage.lua /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/client/UI/BouncerPage.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/BouncerPage.lua	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/client/UI/BouncerPage.lua	2026-12-29 06:48:55.145496743 +0000
+@@ -0,0 +1,678 @@
++--!nonstrict
++--[[
++	BouncerPage — REMOVED AND BANNED, for the owner of the game: who has just left this server, who is banned and until
++	when, and a line to type the name of somebody who is not here.
++
++	Opened from the head of WHO IS HERE, in whose place it comes up and to which CLOSE leads back. Nobody else has the
++	screen at all, and that protects nothing: the server answers owners alone (Security/BouncerService).
++
++	── WHAT IT IS FOR ──────────────────────────────────────────────────────────
++	A cheater leaves before anybody can press, so whoever has gone in the last half hour stands here with the same two
++	buttons. And a mistake can be taken back: LET BACK IN, for somebody who was removed and for somebody who is banned.
++
++	── A ROW OPENS, AND NOTHING MOVES UNDER A QUESTION ─────────────────────────
++	As in WHO IS HERE a press on a name opens what can be done with it, one at a time, and the buttons are the same
++	(UI/BouncerButtons). What the server sends while a question is up waits until it is answered; the names of the banned
++	come a moment later than the page, and only their words change.
++
++	── TYPING ──────────────────────────────────────────────────────────────────
++	The box and FIND are at the top and do not scroll, because the keys of a phone cover the lower half of it.
++]]
++
++local GuiService = game:GetService("GuiService")
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++local UserInputService = game:GetService("UserInputService")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local AudioConfig = require(Shared.Config.AudioConfig)
++local BouncerConfig = require(Shared.Config.BouncerConfig)
++local GameConfig = require(Shared.Config.GameConfig)
++local Registry = require(Shared.Util.Registry)
++local Remotes = require(Shared.Net.Remotes)
++local Trove = require(Shared.Util.Trove)
++local UITheme = require(Shared.Config.UITheme)
++
++local BouncerButtons = require(script.Parent.BouncerButtons)
++local Covering = require(script.Parent.Covering)
++local FreeCursor = require(script.Parent.FreeCursor)
++local GamepadFocus = require(script.Parent.GamepadFocus)
++local SafeArea = require(script.Parent.SafeArea)
++local ScaleLayer = require(script.Parent.ScaleLayer)
++local TouchLayout = require(script.Parent.TouchLayout)
++local UiSound = require(script.Parent.UiSound)
++local WayBack = require(script.Parent.WayBack)
++local Widgets = require(script.Parent.Widgets)
++
++local COLOR = UITheme.Color
++local FONT = UITheme.Font
++local LAYOUT = UITheme.Layout
++local PANEL = UITheme.Panel
++local SHAPE = UITheme.Shape
++local TEXT = UITheme.TextSize
++
++local player = Players.LocalPlayer
++
++local PANEL_WIDTH = 760
++local GAP = LAYOUT.ElementGap
++local PAD = LAYOUT.PanelPadding
++-- The box and FIND, and the line under them that says what came of a press.
++local FIELD = PANEL.RowHeightTouch
++local FIND = 120
++local SAYS = 24
++-- A row, what was noticed under it, and what opens.
++local ROW = 60
++local NOTED = 26
++local ACT = PANEL.RowHeightTouch
++-- How long the server may take for the page, in seconds.
++local NO_ANSWER = 14
++
++local BouncerPage = {}
++
++local trove = Trove.new()
++local gui: ScreenGui
++local chrome: any
++local panel: Frame
++local field: TextBox
++local findButton: TextButton
++local findWord: TextLabel
++local said: TextLabel
++local list: ScrollingFrame
++
++local state = {
++	open = false,
++	suppressed = false,
++	-- As the server sent them last, and when: the minutes on it go on counting here.
++	page = nil :: any,
++	pageAt = 0,
++	asked = nil :: number?,
++	silent = false,
++	-- Whoever was typed and found.
++	found = nil :: any,
++	finding = nil :: number?,
++	-- Whose row is open, as "left 1001", and the strip of buttons in it.
++	row = nil :: string?,
++	strip = nil :: any,
++	dirty = false,
++}
++-- What there is to press, by the same word: a controller is put back where it stood.
++local presses: { [string]: TextButton } = {}
++
++local restore = {
++	cameraMode = nil :: any,
++	cameraZoom = nil :: any,
++	cameraMinZoom = nil :: any,
++	mouseIcon = nil :: any,
++}
++
++local function ask(name: string, method: string, ...: any): any
++	local controller = Registry.find(name)
++	if not controller or typeof(controller[method]) ~= "function" then
++		return nil
++	end
++	local ok, value = pcall(controller[method], controller, ...)
++	return if ok then value else nil
++end
++
++-- ── words ───────────────────────────────────────────────────────────────────
++
++local function agoWords(seconds: number): string
++	local minutes = math.floor(seconds / 60)
++	return if minutes < 1
++		then "LEFT JUST NOW"
++		elseif minutes == 1 then "LEFT 1 MINUTE AGO"
++		else string.format("LEFT %d MINUTES AGO", minutes)
++end
++
++-- In the owner's own time and the way of writing it that their Roblox has.
++local function endsWords(ends: number): string
++	if ends < 0 then
++		return "BANNED FOR GOOD"
++	end
++	local ok, text = pcall(function()
++		return DateTime.fromUnixTimestamp(ends):FormatLocalTime("MMM D, LT", player.LocaleId)
++	end)
++	return "BANNED UNTIL " .. string.upper(if ok then text else os.date("%b %d, %H:%M", ends) :: string)
++end
++
++local function personOf(raw: any): any
++	local name = if typeof(raw.name) == "string" and raw.name ~= ""
++		then raw.name
++		else "USER " .. tostring(raw.id)
++	local display = if typeof(raw.display) == "string" and raw.display ~= "" then raw.display else name
++	return { id = raw.id, name = name, display = display }
++end
++
++-- It stays until the next one: a line that went by itself would let every name under it move up at any moment.
++local function say(line: string, color: Color3?)
++	said.Text = line
++	said.TextColor3 = color or COLOR.TextSecondary
++	state.dirty = true
++end
++
++-- ── drawing ─────────────────────────────────────────────────────────────────
++
++-- Whether everything stays where it is: a question is up, or its answer on the way.
++local function holds(): boolean
++	return state.strip ~= nil and state.strip:asking()
++end
++
++local function heading(text: string, y: number, wide: number): number
++	local label = Widgets.label(list, "Heading", FONT.Heading, TEXT.Small, COLOR.TextSecondary)
++	label.Position = UDim2.fromOffset(4, y)
++	label.Size = UDim2.fromOffset(wide - 8, 24)
++	label.Text = text
++	label.TextSize = TouchLayout.fitText(text, FONT.Heading, wide - 8, TEXT.Small, TEXT.Tiny)
++	return y + 26
++end
++
++local function remark(text: string, y: number, wide: number, color: Color3?): number
++	local rows = TouchLayout.textRows(text, TEXT.Small, FONT.Body, wide - 16)
++	local tall = math.ceil(rows * TEXT.Small * 1.3) + 4
++	local label = Widgets.label(list, "Remark", FONT.Body, TEXT.Small, color or COLOR.TextDim)
++	label.TextWrapped = true
++	label.TextYAlignment = Enum.TextYAlignment.Top
++	label.Position = UDim2.fromOffset(6, y)
++	label.Size = UDim2.fromOffset(wide - 12, tall)
++	label.Text = text
++	return y + tall + GAP
++end
++
++local draw: () -> ()
++
++local function openRow(key: string)
++	local shuts = state.row == key
++	UiSound.play(if shuts then AudioConfig.UI.MenuBack else AudioConfig.UI.MenuConfirm)
++	state.row = if shuts then nil else key
++	draw()
++	if not shuts then
++		if state.strip then
++			-- Nothing of it takes the second of two quick taps on the name.
++			state.strip:rest()
++			local first = state.strip:first()
++			if first then
++				GamepadFocus.capture(first)
++			end
++		end
++		-- And it is brought up from under the foot of the list, as far as it takes.
++		local press = presses[key]
++		local row = press and press.Parent
++		if row and row:IsA("GuiObject") then
++			local foot = row.Position.Y.Offset + row.Size.Y.Offset + 4
++			local over = foot
++				- (list.CanvasPosition.Y + list.AbsoluteSize.Y / math.max(ScaleLayer.getFactor(), 0.01))
++			if over > 0 then
++				list.CanvasPosition += Vector2.new(0, over)
++			end
++		end
++	end
++end
++
++--[[ One name: what it is called on the left, what is with it on the right, what was noticed under both, and, open, what
++     can be done. Answers how far down it reaches. ]]
++local function drawRow(
++	key: string,
++	raw: any,
++	words: string,
++	color: Color3,
++	can: any,
++	y: number,
++	wide: number
++): number
++	local person = personOf(raw)
++	local noted = BouncerConfig.words(raw.notes)
++	local open = state.row == key
++	local tall = ROW + (if noted ~= "" then NOTED else 0)
++	local frame = Widgets.frame(list, "Row", COLOR.PanelRaised, PANEL.RaisedFill)
++	frame.Position = UDim2.fromOffset(2, y)
++	frame.Size = UDim2.fromOffset(wide - 4, tall + (if open then ACT + GAP * 2 else 0))
++	local edge = Widgets.edge(frame, SHAPE.Tile, if open then COLOR.Accent else COLOR.Border)
++
++	local inner = wide - 4 - 24
++	local size = TouchLayout.fitText(words, FONT.Heading, inner * 0.46, TEXT.Body, TEXT.Tiny)
++	local side = math.min(TouchLayout.textWidth(words, size, FONT.Heading) + 4, inner * 0.46)
++	local room = inner - side - 12
++	local same = string.lower(person.display) == string.lower(person.name)
++	local name = Widgets.label(frame, "Name", FONT.Heading, TEXT.Large, COLOR.TextPrimary)
++	name.Position = UDim2.fromOffset(12, if same then 6 else 5)
++	name.Size = UDim2.fromOffset(room, if same then ROW - 12 else 30)
++	name.TextSize =
++		TouchLayout.fitText(string.upper(person.display), FONT.Heading, room, TEXT.Large, TEXT.Tiny)
++	name.Text = TouchLayout.cutText(string.upper(person.display), FONT.Heading, name.TextSize, room)
++	if not same then
++		-- The one that is theirs alone, as Roblox writes it.
++		local own = Widgets.label(frame, "Own", FONT.Body, TEXT.Small, COLOR.TextSecondary)
++		own.Position = UDim2.fromOffset(12, 34)
++		own.Size = UDim2.fromOffset(room, 20)
++		own.TextSize = TouchLayout.fitText("@" .. person.name, FONT.Body, room, TEXT.Small, TEXT.Tiny)
++		own.Text = "@" .. person.name
++	end
++	local right = Widgets.label(frame, "Words", FONT.Heading, size, color)
++	right.TextXAlignment = Enum.TextXAlignment.Right
++	right.Position = UDim2.fromOffset(12 + inner - side, 6)
++	right.Size = UDim2.fromOffset(side, ROW - 12)
++	right.Text = words
++	if noted ~= "" then
++		local line = Widgets.label(frame, "Noted", FONT.Heading, TEXT.Body, COLOR.Warning)
++		line.Position = UDim2.fromOffset(12, ROW - 4)
++		line.Size = UDim2.fromOffset(inner, NOTED)
++		line.TextSize = TouchLayout.fitText(noted, FONT.Heading, inner, TEXT.Body, TEXT.Tiny)
++		line.Text = TouchLayout.cutText(noted, FONT.Heading, line.TextSize, inner)
++	end
++
++	-- Over everything of it but what opens.
++	local press = Widgets.button(frame, "Press")
++	press.ZIndex = 5
++	press.Size = UDim2.fromOffset(wide - 4, tall)
++	Widgets.round(press, SHAPE.Tile)
++	press.MouseEnter:Connect(function()
++		edge.Color = COLOR.BorderBright
++	end)
++	press.MouseLeave:Connect(function()
++		edge.Color = if state.row == key then COLOR.Accent else COLOR.Border
++	end)
++	press.Activated:Connect(function()
++		openRow(key)
++	end)
++	presses[key] = press
++
++	if open then
++		local strip = BouncerButtons.new(frame, function(ok: boolean, line: string)
++			say(line, if ok then COLOR.TextPrimary else COLOR.Warning)
++			if ok then
++				state.row, state.found = nil, nil
++			end
++			-- Who is where has changed. (The page is asked for either way: a ban that was not taken has removed them.)
++			if state.open then
++				Remotes.Event.BouncerAct:FireServer({ what = "Page" })
++			end
++		end, function()
++			state.dirty = true
++		end)
++		strip.frame.Position = UDim2.fromOffset(8, tall + GAP / 2)
++		strip:set(person, can)
++		strip:resize(wide - 4 - 16, ACT)
++		state.strip = strip
++	end
++	return y + frame.Size.Y.Offset + GAP
++end
++
++local function layout(): number
++	local width, height = SafeArea.usable(gui)
++	local wide = math.max(math.floor(math.min(PANEL_WIDTH, width - LAYOUT.ScreenMargin * 2)), 280)
++	panel.Size = UDim2.fromOffset(wide, math.floor(height * PANEL.HeightScale))
++	-- (CLOSE reaches up and not down, as it is made: FIND is right under it.)
++	Widgets.fitTitle(chrome.title, "REMOVED AND BANNED", wide)
++	local inner = wide - PAD * 2
++	local top = PANEL.HeaderHeight + GAP + 4
++	local box = field.Parent :: Frame
++	box.Position = UDim2.fromOffset(PAD + 2, top)
++	box.Size = UDim2.fromOffset(inner - FIND - GAP - 4, FIELD)
++	field.PlaceholderText = if inner < 480 then "NAME WITH THE @" else "TYPE A NAME, THE ONE WITH THE @"
++	field.TextSize = if inner < 480 then TEXT.Body else TEXT.Large
++	findButton.Position = UDim2.fromOffset(PAD + inner - FIND - 2, top)
++	findButton.Size = UDim2.fromOffset(FIND, FIELD)
++	top += FIELD + 2
++	-- One line, or two where one has no room: it says why Roblox would not, and that is to be read whole.
++	local rows = if said.Text == ""
++		then 1
++		else TouchLayout.textRows(said.Text, TEXT.Small, FONT.Heading, inner - 12)
++	local tall = math.max(SAYS, math.ceil(rows * TEXT.Small * 1.25) + 6)
++	said.Position = UDim2.fromOffset(PAD + 6, top)
++	said.Size = UDim2.fromOffset(inner - 12, tall)
++	top += tall + 2
++	list.Position = UDim2.fromOffset(PAD, top)
++	list.Size = UDim2.new(1, -PAD * 2, 1, -top - PAD)
++	return inner - PANEL.ScrollBarWidth - 3
++end
++
++function draw()
++	state.dirty = false
++	local wide = layout()
++	-- What a controller stands on goes with the row and comes again with it.
++	local on = GuiService.SelectedObject
++	local stood: string? = nil
++	if on and on:IsDescendantOf(list) then
++		stood = state.row or ""
++		for key, press in presses do
++			stood = if press == on then key else stood
++		end
++	end
++	if state.strip then
++		state.strip:destroy()
++		state.strip = nil
++	end
++	table.clear(presses)
++	for _, child in list:GetChildren() do
++		child:Destroy()
++	end
++
++	findWord.Text = if state.finding then "LOOKING" else "FIND"
++	local y = 2
++	local page = state.page
++	if state.found then
++		local found = state.found
++		local banned = typeof(found.ends) == "number"
++		y = heading("FOUND", y, wide)
++		y = drawRow(
++			"found " .. found.id,
++			found,
++			if banned
++				then endsWords(found.ends)
++				elseif found.out then "REMOVED"
++				elseif found.here then "ON THIS SERVER"
++				else "NOT ON THIS SERVER",
++			if banned or found.out then COLOR.Warning else COLOR.TextSecondary,
++			-- LET BACK IN for whoever is not here: a ban may never have got onto the list.
++			{ remove = found.here == true, ban = not banned, back = found.here ~= true },
++			y,
++			wide
++		) + 4
++	end
++
++	local gone = if page and typeof(page.left) == "table" then page.left else {}
++	y = heading("LEFT THIS SERVER IN THE LAST HALF HOUR", y, wide)
++	if page and page.studio == true then
++		y = remark("In Studio nobody can be banned. The published game can.", y, wide, COLOR.Warning)
++	end
++	local noted = false
++	for _, one in gone do
++		if typeof(one) == "table" and typeof(one.id) == "number" then
++			local out = one.out == true
++			noted = noted or BouncerConfig.words(one.notes) ~= ""
++			y = drawRow(
++				"left " .. one.id,
++				one,
++				if out then "REMOVED" else agoWords((tonumber(one.ago) or 0) + os.clock() - state.pageAt),
++				if out then COLOR.Warning else COLOR.TextSecondary,
++				{ remove = not out, back = out, ban = true },
++				y,
++				wide
++			)
++		end
++	end
++	if not page then
++		y = remark(
++			if state.silent then "No answer came. Close this page and open it again." else "Looking.",
++			y,
++			wide,
++			if state.silent then COLOR.Warning else nil
++		)
++	elseif #gone == 0 then
++		y = remark("Nobody has left.", y, wide)
++	elseif noted then
++		y = remark(
++			"A bad connection can look like this once or twice. Many times is something else.",
++			y,
++			wide
++		)
++	end
++
++	y = heading("BANNED FROM THE GAME", y + 4, wide)
++	local bans = if page and typeof(page.bans) == "table" then page.bans else nil
++	if page and page.failed == true then
++		y = remark(
++			"The list could not be read just now. The bans hold all the same. Type a name to let somebody back in.",
++			y,
++			wide,
++			COLOR.Warning
++		)
++	elseif not bans then
++		y = remark("Looking.", y, wide)
++	elseif #bans == 0 then
++		y = remark("Nobody is banned.", y, wide)
++	end
++	for _, one in bans or {} do
++		if typeof(one) == "table" and typeof(one.id) == "number" and typeof(one.ends) == "number" then
++			y = drawRow(
++				"ban " .. one.id,
++				one,
++				endsWords(one.ends),
++				COLOR.TextSecondary,
++				{ back = true },
++				y,
++				wide
++			)
++		end
++	end
++	list.CanvasSize = UDim2.fromOffset(0, y + 4)
++
++	if stood then
++		-- Its first button, if the row is open; else the name; else the box, which is always there.
++		local strip = state.strip
++		local target = presses[stood]
++		if strip and stood == state.row and on and on.Name ~= "Press" then
++			target = strip:first() or target
++		end
++		GamepadFocus.capture(target or field)
++	end
++end
++
++-- ── asking ──────────────────────────────────────────────────────────────────
++
++local function lookFor()
++	if state.finding or holds() then
++		return
++	end
++	local typed = field.Text
++	if string.gsub(typed, "%s", "") == "" then
++		say("TYPE A NAME FIRST. IT IS THE ONE WITH THE @.", COLOR.TextSecondary)
++		return
++	end
++	UiSound.play(AudioConfig.UI.MenuConfirm)
++	state.finding = os.clock()
++	state.found = nil
++	Remotes.Event.BouncerAct:FireServer({ what = "Find", name = string.sub(typed, 1, 64) })
++	say("")
++end
++
++local function onNews(news: any)
++	if not state.open or typeof(news) ~= "table" then
++		return
++	end
++	if news.kind == "Page" then
++		state.page, state.pageAt = news, os.clock()
++		state.asked, state.silent = nil, false
++		state.dirty = true
++	elseif news.kind == "Found" then
++		state.finding = nil
++		if typeof(news.id) == "number" then
++			state.found = news
++			-- Open at once: whoever types a name wants to do something about it.
++			state.row = "found " .. news.id
++			list.CanvasPosition = Vector2.zero
++			UiSound.play(AudioConfig.UI.MenuConfirm)
++		else
++			UiSound.play(AudioConfig.UI.MenuBack)
++			say(tostring(news.line or ""), COLOR.Warning)
++		end
++		state.dirty = true
++	end
++end
++
++-- ── coming and going ────────────────────────────────────────────────────────
++
++local function setSuppressed(value: boolean)
++	if state.suppressed == value then
++		return
++	end
++	state.suppressed = value
++	if not value and (ask("MainMenuController", "isOpen") == true or Covering.anyOpen()) then
++		return
++	end
++	ask("InputController", "setEnabled", not value)
++	ask("CrosshairController", "setVisible", not value)
++	ask("PromptController", "setEnabled", not value)
++	ask("TouchController", "setVisible", not value)
++end
++
++function BouncerPage:isOpen(): boolean
++	return state.open
++end
++
++function BouncerPage:open()
++	if state.open or not gui or not GameConfig.isOwner(player) or Covering.anyOpen() then
++		return
++	end
++	for _, name in { "CutsceneController", "ExitController", "IntroController" } do
++		if ask(name, "isRunning") == true then
++			return
++		end
++	end
++	state.open = true
++	state.page, state.found, state.row, state.finding = nil, nil, nil, nil
++	state.asked, state.silent = os.clock(), false
++	field.Text = ""
++	said.Text = ""
++	gui.Enabled = true
++	list.CanvasPosition = Vector2.zero
++	setSuppressed(ask("MainMenuController", "isOpen") ~= true)
++	FreeCursor.take(restore)
++	UiSound.play(AudioConfig.UI.MenuConfirm)
++	Remotes.Event.BouncerAct:FireServer({ what = "Page" })
++	draw()
++	GamepadFocus.capture(field)
++end
++
++function BouncerPage:close()
++	if not state.open then
++		return
++	end
++	state.open = false
++	gui.Enabled = false
++	if UserInputService:GetFocusedTextBox() == field then
++		field:ReleaseFocus()
++	end
++	if state.strip then
++		state.strip:destroy()
++		state.strip = nil
++	end
++	table.clear(presses)
++	-- Two hundred names are not kept for a page that is shut.
++	for _, child in list:GetChildren() do
++		child:Destroy()
++	end
++	GamepadFocus.release(field)
++	FreeCursor.giveBack(restore)
++	setSuppressed(false)
++	if ask("MainMenuController", "isOpen") == true then
++		ask("MainMenuController", "reassertSuppression")
++	end
++	UiSound.play(AudioConfig.UI.MenuBack)
++end
++
++-- Its own way out, back to the names it was opened from. The menu or a film that takes the screen only closes it.
++local function leave()
++	BouncerPage:close()
++	ask("PlayerListController", "open")
++end
++
++-- ── lifecycle ───────────────────────────────────────────────────────────────
++
++local function build()
++	gui = Instance.new("ScreenGui")
++	gui.Name = "FL_BouncerPage"
++	gui.ResetOnSpawn = false
++	gui.IgnoreGuiInset = true
++	gui.DisplayOrder = UITheme.DisplayOrder.Settings
++	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
++	gui.Enabled = false
++	gui.Parent = player:WaitForChild("PlayerGui")
++	trove:add(gui)
++
++	local layer = ScaleLayer.new(gui, "Scaled")
++	chrome = Widgets.panel(layer, trove, "REMOVED AND BANNED", leave, { whole = true })
++	panel = chrome.frame
++	panel.Active = true
++
++	local box = Widgets.frame(panel, "Field", COLOR.PanelRaised, PANEL.ActionFill)
++	Widgets.edge(box, SHAPE.Row)
++	field = Instance.new("TextBox")
++	field.Name = "Input"
++	field.BackgroundTransparency = 1
++	field.Position = UDim2.fromOffset(PAD, 0)
++	field.Size = UDim2.new(1, -PAD * 2, 1, 0)
++	field.Font = FONT.Numeric
++	field.TextSize = TEXT.Large
++	field.TextColor3 = COLOR.TextPrimary
++	field.PlaceholderColor3 = COLOR.TextDim
++	-- A new TextBox holds the word "TextBox".
++	field.Text = ""
++	field.TextXAlignment = Enum.TextXAlignment.Left
++	field.TextTruncate = Enum.TextTruncate.AtEnd
++	field.ClearTextOnFocus = false
++	field.Parent = box
++	GamepadFocus.field(field)
++
++	findButton = Widgets.button(panel, "Find")
++	findButton.BackgroundColor3 = COLOR.PanelRaised
++	findButton.BackgroundTransparency = PANEL.ActionFill
++	Widgets.edge(findButton, SHAPE.Row, COLOR.BorderBright)
++	findWord = Widgets.label(findButton, "Label", FONT.Heading, TEXT.Body, COLOR.TextPrimary)
++	findWord.Size = UDim2.fromScale(1, 1)
++	findWord.TextXAlignment = Enum.TextXAlignment.Center
++
++	said = Widgets.label(panel, "Said", FONT.Heading, TEXT.Small, COLOR.TextSecondary)
++	said.TextWrapped = true
++	list = Widgets.scroller(panel, "List")
++
++	trove:connect(findButton.Activated, lookFor)
++	trove:connect(field.FocusLost, function(enter: boolean)
++		if state.open and enter then
++			GamepadFocus.capture(findButton)
++			lookFor()
++		end
++	end)
++	trove:add(WayBack.on(gui, function()
++		if state.row then
++			openRow(state.row)
++		else
++			leave()
++		end
++	end))
++end
++
++function BouncerPage:init()
++	-- Nobody else has the screen at all.
++	if BouncerConfig.Enabled and GameConfig.isOwner(player) then
++		build()
++	end
++end
++
++function BouncerPage:start()
++	if not gui then
++		return
++	end
++	trove:connect(Remotes.Event.BouncerNews.OnClientEvent, onNews)
++	trove:add(TouchLayout.onChanged(function()
++		state.dirty = true
++	end))
++	trove:connect(RunService.Heartbeat, function()
++		if not state.open then
++			return
++		end
++		local now = os.clock()
++		if state.asked and now - state.asked > NO_ANSWER then
++			state.asked, state.silent, state.dirty = nil, true, true
++		end
++		if state.finding and now - state.finding > NO_ANSWER then
++			state.finding = nil
++			say("NO ANSWER CAME. TRY AGAIN.", COLOR.Warning)
++		end
++		if ask("CutsceneController", "isRunning") == true then
++			BouncerPage:close()
++		elseif state.dirty and not holds() then
++			draw()
++		end
++	end)
++end
++
++function BouncerPage:destroy()
++	BouncerPage:close()
++	trove:destroy()
++end
++
++Registry.register("BouncerPage", BouncerPage)
++
++return BouncerPage
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/Covering.lua /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/client/UI/Covering.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/Covering.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/client/UI/Covering.lua	2026-12-29 06:42:02.585523989 +0000
+@@ -77,6 +77,7 @@
+ 	"BriefController",
+ 	"GunsmithController",
+ 	"PlayerListController",
++	"BouncerPage",
+ 	-- Its page to write on, not Wally's question on the menu; and the page where the owner reads those.
+ 	"FeedbackController",
+ 	"FeedbackPage",
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/MainMenuController.lua /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/client/UI/MainMenuController.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/MainMenuController.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/client/UI/MainMenuController.lua	2026-12-29 06:42:02.602017266 +0000
+@@ -1711,6 +1711,7 @@
+ 		callController("BriefController", "close")
+ 	end
+ 	callController("FeedbackPage", "close")
++	callController("BouncerPage", "close")
+ 	--[[ And the PLAY panel, and whatever the row at the foot has up. Left up,
+ 	     they cover the round the menu has just made way for: LOADOUTS and four
+ 	     others stayed over a player's own body while the controls under them
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/PauseController.lua /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/client/UI/PauseController.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/PauseController.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/client/UI/PauseController.lua	2026-12-29 06:42:02.589607233 +0000
+@@ -219,6 +219,7 @@
+ 	BriefController = "FL_Brief",
+ 	GunsmithController = "FL_Gunsmith",
+ 	PlayerListController = "FL_PlayerList",
++	BouncerPage = "FL_BouncerPage",
+ 	FeedbackController = "FL_Feedback",
+ 	FeedbackPage = "FL_FeedbackPage",
+ }
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/PlayerListController.lua /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/client/UI/PlayerListController.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/UI/PlayerListController.lua	2026-12-28 22:17:48.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/client/UI/PlayerListController.lua	2026-12-29 06:39:51.635755179 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/client/UI/PlayerListController.lua	2026-12-29 06:46:38.374675917 +0000
 @@ -29,9 +29,16 @@
  	(PlayController:invite). On your own row the way to the cards. Nothing here can be used to bother somebody:
  	there is nothing that could be sent twice, and nothing that says a word to them.
@@ -454,20 +1180,22 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  local Covering = require(script.Parent.Covering)
  local FreeCursor = require(script.Parent.FreeCursor)
  local GamepadFocus = require(script.Parent.GamepadFocus)
-@@ -102,6 +112,12 @@
+@@ -102,6 +112,14 @@
  local ALONE = 84
  local BADGE = 40
  local BADGE_SMALL = 28
 +-- For an owner: what was noticed, under a card; the second strip of buttons; and the line at the head.
-+local NOTED = 24
-+local BOUNCE = PANEL.RowHeightTouch + GAP
++local NOTED = 26
++-- (And clear air over it: what is above asks nobody twice.)
++local BOUNCE_GAP = 8
++local BOUNCE = PANEL.RowHeightTouch + BOUNCE_GAP
 +local BOUNCE_HEAD = PANEL.RowHeightTouch
 +-- How long an answer stands at the head, in seconds.
 +local SAID = 12
  -- With less than this beside the card, the badges and the words share one column.
  local ROOMY = 330
  
-@@ -153,6 +169,11 @@
+@@ -153,6 +171,11 @@
  	own: TextButton,
  	nothing: TextLabel,
  	links: { () -> () },
@@ -479,7 +1207,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  }
  local rows: { [Player]: Row } = {}
  
-@@ -176,6 +197,16 @@
+@@ -176,6 +199,16 @@
  	rowTall = ROW,
  	-- Whether Roblox told us about friends made since.
  	hearsFriends = false,
@@ -496,7 +1224,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  }
  
  -- By UserId: true for a friend, false for none, nil for not known yet.
-@@ -243,6 +274,25 @@
+@@ -243,6 +276,25 @@
  	return other ~= player and party.inParty == true and table.find(party.members, other.Name) ~= nil
  end
  
@@ -522,7 +1250,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  -- ── what somebody is doing ──────────────────────────────────────────────────
  
  type Standing = { group: number, word: string, color: Color3, kills: number, line: string }
-@@ -312,6 +362,7 @@
+@@ -312,6 +364,7 @@
  local refresh: () -> ()
  local placeCorner: () -> ()
  local drawRow: (row: Row) -> ()
@@ -530,7 +1258,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  
  local function isGuest(other: Player): boolean
  	return other.UserId <= 0
-@@ -375,6 +426,7 @@
+@@ -375,6 +428,7 @@
  local function mayInvite(other: Player): boolean
  	local party = partyNow()
  	return other ~= player
@@ -538,7 +1266,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		and menuIsOpen()
  		and Registry.find("PlayController") ~= nil
  		and not inMyParty(other)
-@@ -383,7 +435,7 @@
+@@ -383,7 +437,7 @@
  end
  
  local function mayBefriend(other: Player): boolean
@@ -547,7 +1275,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  end
  
  -- Whether there is a page to change one's card on at all: both switches, INVENTORY's and the cards' own.
-@@ -398,11 +450,15 @@
+@@ -398,11 +452,15 @@
  	local row = state.menuOf and rows[state.menuOf]
  	state.menuOf = nil
  	if row then
@@ -563,7 +1291,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  end
  
  local function openMenu(row: Row)
-@@ -412,13 +468,23 @@
+@@ -412,13 +470,23 @@
  		UiSound.play(AudioConfig.UI.MenuBack)
  		return
  	end
@@ -588,7 +1316,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		if button.Visible and button.Active then
  			GamepadFocus.capture(button)
  			break
-@@ -520,7 +586,25 @@
+@@ -520,7 +588,25 @@
  		own = own,
  		nothing = nothing,
  		links = {},
@@ -614,7 +1342,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  
  	-- For as long as the row is there. Its instances take their own connections with them as they are destroyed.
  	press.Activated:Connect(function()
-@@ -680,9 +764,34 @@
+@@ -680,9 +766,34 @@
  		TouchLayout.fitText(row.line.Text, FONT.Body, wordWide, if roomy then TEXT.Small else TEXT.Tiny, 9)
  
  	local open = state.menuOf == row.who
@@ -632,7 +1360,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		row.noted.Position = UDim2.fromOffset(ROW_AIR + 6, tall - 3)
 +		row.noted.Size = UDim2.fromOffset(wide - ROW_AIR * 2 - 12, NOTED)
 +		row.noted.TextSize =
-+			TouchLayout.fitText(words, FONT.Heading, wide - ROW_AIR * 2 - 12, TEXT.Small, TEXT.Tiny)
++			TouchLayout.fitText(words, FONT.Heading, wide - ROW_AIR * 2 - 12, TEXT.Body, TEXT.Tiny)
 +		row.noted.Text = TouchLayout.cutText(words, FONT.Heading, row.noted.TextSize, wide - ROW_AIR * 2 - 12)
 +		tall += row.strip
 +	end
@@ -644,13 +1372,13 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		UDim2.fromOffset(wide, tall + (if open then ACTIONS else 0) + (if bounces then BOUNCE else 0))
 +	if row.bounce then
 +		row.bounce.frame.Visible = bounces
-+		row.bounce.frame.Position = UDim2.fromOffset(ROW_AIR + 3, tall + ACTIONS - GAP)
++		row.bounce.frame.Position = UDim2.fromOffset(ROW_AIR + 3, tall + ACTIONS - GAP - 2 + BOUNCE_GAP)
 +		row.bounce:resize(wide - ROW_AIR * 2 - 6, PANEL.RowHeightTouch)
 +	end
  	if open then
  		row.actions.Position = UDim2.fromOffset(ROW_AIR + 3, tall + GAP - 2)
  		row.actions.Size = UDim2.fromOffset(wide - ROW_AIR * 2 - 6, ACTIONS - GAP * 2)
-@@ -707,6 +816,9 @@
+@@ -707,6 +818,9 @@
  	local friend = friends[other.UserId] == true
  	row.card:show(NameCard.of(other))
  	drawBadges(row)
@@ -660,7 +1388,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	row.status.Text = now.word
  	row.status.TextColor3 = now.color
  	row.line.Text = now.line
-@@ -747,6 +859,7 @@
+@@ -747,6 +861,7 @@
  			then "THIS IS HOW THE OTHERS SEE YOU." .. (if CAN_DRESS
  				then " YOUR CARD IS CHANGED IN THE MENU."
  				else "")
@@ -668,7 +1396,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  			elseif isGuest(other) then "A GUEST. THERE IS NOTHING TO ADD HERE."
  			elseif group == GROUP.Party then "YOUR FRIEND, AND IN YOUR PARTY."
  			else "YOU ARE FRIENDS ALREADY."
-@@ -782,6 +895,9 @@
+@@ -782,6 +897,9 @@
  		pcall(plate.destroy, plate)
  	end
  	row.card:destroy()
@@ -678,7 +1406,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	row.frame:Destroy()
  	-- A controller with nothing selected cannot do anything at all.
  	if stood and state.open then
-@@ -817,6 +933,22 @@
+@@ -817,6 +935,22 @@
  	end
  end
  
@@ -701,7 +1429,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  --[[ Asks for another look at the order. It comes at once where the last one is long enough ago, and at the end of
       that time where it is not, once for however many asked. Never under an open row. ]]
  local function sortSoon()
-@@ -835,8 +967,10 @@
+@@ -835,8 +969,10 @@
  
  local function headCount(): number
  	local count = 0
@@ -714,7 +1442,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	end
  	return count
  end
-@@ -845,8 +979,17 @@
+@@ -845,8 +981,17 @@
       for thirty look lost. ]]
  local function fitHeight()
  	local _, height = SafeArea.usable(gui)
@@ -733,7 +1461,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	if alone.frame.Visible then
  		need += ALONE + GAP
  	end
-@@ -864,8 +1007,13 @@
+@@ -864,8 +1009,13 @@
  		then "HOLD " .. Glyph.forAction("PlayerList", how) .. " FOR A LOOK, PRESS IT TO KEEP THIS OPEN"
  		elseif how == "Gamepad" then "VIEW + ▼"
  		else ""
@@ -748,7 +1476,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	fitHeight()
  end
  
-@@ -873,7 +1021,13 @@
+@@ -873,7 +1023,13 @@
  local function layout()
  	local width, height = SafeArea.usable(gui)
  	local wide = math.min(PANEL_WIDTH, width - LAYOUT.ScreenMargin * 2)
@@ -763,7 +1491,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	local touch = scheme() == "Touch"
  	Widgets.thumbClose(chrome.close, touch)
  
-@@ -884,8 +1038,9 @@
+@@ -884,8 +1040,9 @@
  	hintLabel.Size = UDim2.fromOffset(inner * 0.6 - 2, HEAD_LINE)
  	hintLabel.Visible = inner > 460
  
@@ -775,7 +1503,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	state.wide = inner - Widgets.LineRoom * 2 - PANEL.ScrollBarWidth - 3
  	state.rowTall = if state.wide < 480
  		then math.max(ROW_NARROW, PANEL.RowHeightTouch)
-@@ -964,6 +1119,10 @@
+@@ -964,6 +1121,10 @@
  		return
  	end
  	local row = makeRow(other)
@@ -786,7 +1514,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	rows[other] = row
  	hear(row)
  	learnFriend(other)
-@@ -980,6 +1139,90 @@
+@@ -980,6 +1141,97 @@
  	drawHead()
  end
  
@@ -808,7 +1536,14 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		if typeof(news) ~= "table" or news.kind ~= "Here" or typeof(news.list) ~= "table" then
 +			return
 +		end
++		local before = table.clone(bouncer.noted)
 +		table.clear(bouncer.noted)
++		for other, row in rows do
++			-- The server speaks of those who are here. Who has left under an open row keeps what stood there.
++			if row.gone then
++				bouncer.noted[other.UserId] = before[other.UserId]
++			end
++		end
 +		for _, one in news.list do
 +			if typeof(one) == "table" and typeof(one.id) == "number" then
 +				bouncer.noted[one.id] = one.notes
@@ -838,7 +1573,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	said.Position = UDim2.fromOffset(LAYOUT.PanelPadding + wide + 14, top)
 +	said.Size = UDim2.fromOffset(room, BOUNCE_HEAD)
 +	-- As many lines as there is height for, smaller before one is cut.
-+	local size = TEXT.Small
++	local size = TEXT.Body
 +	while
 +		size > 9 and TouchLayout.textRows(said.Text, size, FONT.Heading, room) * size * 1.25 > BOUNCE_HEAD
 +	do
@@ -877,7 +1612,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  -- ── opening and closing ─────────────────────────────────────────────────────
  
  --[[ The four things every other panel takes, and gives back by the same rules: not while PAUSED is over this one,
-@@ -1052,6 +1295,7 @@
+@@ -1052,6 +1304,7 @@
  	list.CanvasPosition = Vector2.zero
  	sortRows()
  	placeCorner()
@@ -885,7 +1620,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	if peek then
  		refresh()
  	else
-@@ -1091,6 +1335,7 @@
+@@ -1091,6 +1344,7 @@
  	if state.menuOf then
  		closeMenu()
  	end
@@ -893,7 +1628,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	placeCorner()
  	if peek then
  		return
-@@ -1240,6 +1485,10 @@
+@@ -1240,6 +1494,10 @@
  	Widgets.list(list, GAP)
  	Widgets.lineRoom(list)
  
@@ -904,7 +1639,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	-- Under your own row, when it is the only one.
  	local frame = Widgets.frame(list, "Alone", COLOR.Panel, 1)
  	frame.LayoutOrder = 900
-@@ -1419,7 +1668,14 @@
+@@ -1419,7 +1677,14 @@
  	--[[ Rows go with their people whether or not anybody is looking: a card for somebody who is not here any more has
  	     no business staying. ]]
  	trove:connect(Players.PlayerRemoving, function(other: Player)
@@ -920,6 +1655,18 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		if state.open then
  			drawHead()
  			sortSoon()
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/init.client.lua /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/client/init.client.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/client/init.client.lua	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/client/init.client.lua	2026-12-29 06:42:02.597567919 +0000
+@@ -267,6 +267,8 @@
+ 	"UI/LeaderboardController",
+ 	-- WHO IS HERE, in the place of Roblox's own list. It asks PlayController about the party when it is looked at.
+ 	"UI/PlayerListController",
++	-- REMOVED AND BANNED, which the list opens for an owner of the game.
++	"UI/BouncerPage",
+ 	-- The PLAY flow: quick play, private lobbies, and the server browser. Loaded
+ 	-- with the other panels and before the menu that opens it.
+ 	"UI/PlayController",
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/TestSwitches.lua /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/server/Round/TestSwitches.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Round/TestSwitches.lua	2026-12-28 22:17:48.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/src/server/Round/TestSwitches.lua	2026-12-29 06:34:43.013234375 +0000
@@ -1935,10 +2682,22 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	-- ── Abilities ───────────────────────────────────────────────────────────
  	--[[ Permanent unlocks, equipped before a match and activated during one.
  	     What is EQUIPPED and how long each slot has left ride Attributes.Player,
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/core/types.luau /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/core/types.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/core/types.luau	2026-12-28 22:17:48.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/core/types.luau	2026-12-29 06:43:10.343766990 +0000
+@@ -1586,6 +1586,8 @@
+ 		HH = string.format("%02d", d.hour),
+ 		mm = string.format("%02d", d.min),
+ 		ss = string.format("%02d", d.sec),
++		-- The hour as whoever reads it has it: here an American.
++		LT = string.format("%d:%02d %s", (d.hour + 11) % 12 + 1, d.min, if d.hour < 12 then "AM" else "PM"),
+ 	}
+ 	return (string.gsub(format, "%a+", parts))
+ end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/bouncer_ban.luau /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenarios/bouncer_ban.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/bouncer_ban.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenarios/bouncer_ban.luau	2026-12-29 06:36:32.002848345 +0000
-@@ -0,0 +1,301 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenarios/bouncer_ban.luau	2026-12-29 06:43:09.995766970 +0000
+@@ -0,0 +1,333 @@
 +--[[
 +	bouncer_ban — REMOVE, BAN and LET BACK IN on the server (Security/BouncerService): who is out and for how long, what
 +	Roblox is asked for, what is kept of it and what the page says; brothers and sisters after a day's ban and after one
@@ -2002,7 +2761,11 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		-- ── REMOVE ──
 +		local done = B.act(owner, { what = "Remove", id = ana.userId }, "Done")
 +		S.wait(1)
-+		S.expect(done and done.ok and done.line == "ANA IS OUT OF THIS SERVER.", "REMOVE says '%s'", done and done.line)
++		S.expect(
++			done and done.ok and done.line == "ANA IS OUT OF THIS SERVER.",
++			"REMOVE says '%s'",
++			done and done.line
++		)
 +		S.expect(ana.gone and ana.kicked == Config.Told, "Ana was sent away with '%s'", tostring(ana.kicked))
 +		S.expect(service:isOut(ana.userId) and not service:isOut(ben.userId), "isOut")
 +		S.expect(#E.banCalls == 0, "Roblox was asked for a ban")
@@ -2024,10 +2787,21 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		-- ── BAN for a day, a week and for good ──
 +		done = B.act(owner, { what = "Ban", id = ben.userId, span = "Day" }, "Done")
 +		S.wait(1)
-+		S.expect(done and done.ok and done.line == "BEN IS BANNED FOR 1 DAY.", "BAN says '%s'", done and done.line)
-+		S.expect(ben.gone and ben.kicked == Config.span("Day").told, "Ben is out, with '%s'", tostring(ben.kicked))
++		S.expect(
++			done and done.ok and done.line == "BEN IS BANNED FOR 1 DAY.",
++			"BAN says '%s'",
++			done and done.line
++		)
++		S.expect(
++			ben.gone and ben.kicked == Config.span("Day").told,
++			"Ben is out, with '%s'",
++			tostring(ben.kicked)
++		)
 +		local call = lastCall()
-+		S.expect(call.how.duration == 86400 and call.how.universe and call.how.sparesOthers, "a day, everywhere")
++		S.expect(
++			call.how.duration == 86400 and call.how.universe and call.how.sparesOthers,
++			"a day, everywhere"
++		)
 +		S.expect(
 +			string.find(call.how.private, "TOO FAST ×2, UP TO 3.1 TIMES", 1, true) ~= nil
 +				and not string.find(call.how.private, "Ben", 1, true)
@@ -2059,13 +2833,19 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		S.wait(1)
 +		page = B.page(owner)
 +		row = B.row(page.left, dan.userId)
-+		S.expect(row and not row.out and Config.words(row.notes) == "JUMPED ACROSS THE MAP", "Dan has just left")
++		S.expect(
++			row and not row.out and Config.words(row.notes) == "JUMPED ACROSS THE MAP",
++			"Dan has just left"
++		)
 +		done = B.act(owner, { what = "Ban", id = dan.userId, span = "Good" }, "Done")
 +		S.expect(done.ok and done.line == "DAN IS BANNED FOR GOOD.", "'%s'", done.line)
 +		call = lastCall()
 +		S.expect(call.id == dan.userId and call.how.duration == -1 and not call.how.sparesOthers, "for good")
 +		S.expect(string.find(call.how.private, "JUMPED", 1, true) ~= nil, "what stood in the book is lost")
-+		S.expect(S.join("Dan2", { others = { dan.userId } }).refused ~= nil, "a second account of Dan's got in")
++		S.expect(
++			S.join("Dan2", { others = { dan.userId } }).refused ~= nil,
++			"a second account of Dan's got in"
++		)
 +		S.wait(2)
 +		page = B.page(owner)
 +		S.expect(#page.left == 0 and #page.bans == 3, "%d left and %d banned", #page.left, #page.bans)
@@ -2083,7 +2863,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			S.expect(found.id == nil and string.find(found.line, "3 TO 20", 1, true), "'%s' is a name", bad)
 +		end
 +		S.wait(8)
-+		S.expect(B.act(owner, { what = "Find", name = "spacecase201" }, "Found").line == "THAT IS YOU.", "that is you")
++		S.expect(
++			B.act(owner, { what = "Find", name = "spacecase201" }, "Found").line == "THAT IS YOU.",
++			"that is you"
++		)
 +		E.usersDown = true
 +		found = B.act(owner, { what = "Find", name = "Ana" }, "Found")
 +		S.expect(found.id == nil and string.find(found.line, "DID NOT ANSWER"), "'%s'", tostring(found.line))
@@ -2155,7 +2938,11 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			done = B.act(owner, { what = "Ban", id = flo.userId, span = "Week" }, "Done")
 +			S.wait(1)
 +			S.expect(not done.ok and #done.line < 160 and flo.gone, "%s: '%s'", how, done.line)
-+			S.expect(string.find(done.line, if string.find(how, "429") then "BUSY" else "TRY AGAIN"), "%s", done.line)
++			S.expect(
++				string.find(done.line, if string.find(how, "429") then "BUSY" else "TRY AGAIN"),
++				"%s",
++				done.line
++			)
 +			E.banDown = false
 +			S.expect(B.act(owner, { what = "Back", id = flo.userId }, "Done").ok, "Flo may come back")
 +			S.wait(5)
@@ -2235,7 +3022,11 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		-- Nothing of any of this is in a profile or on a player.
 +		for _, player in S.G.services.Players:GetPlayers() do
 +			for name in player:GetAttributes() do
-+				S.expect(not string.find(name, "Bounce") and not string.find(name, "Watch"), "attribute %s", name)
++				S.expect(
++					not string.find(name, "Bounce") and not string.find(name, "Watch"),
++					"attribute %s",
++					name
++				)
 +			end
 +		end
 +	end,
@@ -2312,8 +3103,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/bouncer_round.luau /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenarios/bouncer_round.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/bouncer_round.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenarios/bouncer_round.luau	2026-12-29 06:37:07.331745412 +0000
-@@ -0,0 +1,150 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenarios/bouncer_round.luau	2026-12-29 06:43:09.899766964 +0000
+@@ -0,0 +1,169 @@
 +--[[
 +	bouncer_round — somebody is removed at the worst moment, and it is the same as if they had closed the game: in a
 +	party, in the vote for the map, in the middle of a wave, with the golden gun in their hands, and as the last one of
@@ -2372,7 +3163,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			owner.fire("CastMapVote", id)
 +			S.wait(0.5)
 +			local tally = owner.last.MapVoteUpdated[1]
-+			seen.votes = string.format("%s for one, %s for the other, of %d", tostring(tally.tally[id]), tostring(tally.tally[other]), tally.voters)
++			seen.votes = string.format(
++				"%s for one, %s for the other, of %d",
++				tostring(tally.tally[id]),
++				tostring(tally.tally[other]),
++				tally.voters
++			)
 +			local four = { owner, ana, ben, cat }
 +			for _, c in { ana, ben, cat } do
 +				c.fire("CastMapVote", id)
@@ -2444,7 +3240,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			-- Whoever left may come back, whoever was removed may not.
 +			local back = S.join("Cat")
 +			S.wait(2)
-+			S.expect(back.gone == (how == "is removed"), "%s: Cat comes back: %s", how, tostring(not back.gone))
++			S.expect(
++				back.gone == (how == "is removed"),
++				"%s: Cat comes back: %s",
++				how,
++				tostring(not back.gone)
++			)
 +			if how == "is removed" then
 +				S.leave(ben)
 +				S.leave(owner)
@@ -2459,15 +3260,24 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		local removed = evening("is removed")
 +		for name, value in left do
 +			S.log("%-8s %s / %s", name, tostring(value), tostring(removed[name]))
-+			S.expect(removed[name] == value, "%s: %s after leaving, %s after REMOVE", name, tostring(value), tostring(removed[name]))
++			S.expect(
++				removed[name] == value,
++				"%s: %s after leaving, %s after REMOVE",
++				name,
++				tostring(value),
++				tostring(removed[name])
++			)
 +		end
-+		S.expect(left.gold and left.body and left.running == "InProgress" and left.before == "InProgress", "the evening is not what it was meant to be")
++		S.expect(
++			left.gold and left.body and left.running == "InProgress" and left.before == "InProgress",
++			"the evening is not what it was meant to be"
++		)
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/bouncer_strangers.luau /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenarios/bouncer_strangers.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/bouncer_strangers.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenarios/bouncer_strangers.luau	2026-12-29 06:37:07.338742709 +0000
-@@ -0,0 +1,125 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenarios/bouncer_strangers.luau	2026-12-29 06:43:09.927766966 +0000
+@@ -0,0 +1,129 @@
 +--[[
 +	bouncer_strangers — whoever is no owner of the game, with a client of their own making, against REMOVE and BAN: every
 +	act there is and nonsense, two hundred of them, and nothing is answered and nobody is out. Nothing of it reaches
@@ -2568,7 +3378,11 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		S.wait(6)
 +		S.expect(ben.gone and heard == 0, "Ben is out and nobody was told")
 +		if studio then
-+			S.expect(not done.ok and string.find(done.line, "STUDIO", 1, true), "Studio says so: %s", done.line)
++			S.expect(
++				not done.ok and string.find(done.line, "STUDIO", 1, true),
++				"Studio says so: %s",
++				done.line
++			)
 +			S.expect(#E.banCalls == 0 and next(E.data["FL_Bans_v1"] or {}) == nil, "Studio wrote something")
 +			local page = B.page(owner)
 +			S.expect(page.studio and #page.left == 1 and page.left[1].out, "the page in Studio")
@@ -2593,9 +3407,763 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		S.expect(heard == 0, "a note went to a stranger")
 +	end,
 +}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/bouncer_list.luau /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenes/bouncer_list.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/bouncer_list.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenes/bouncer_list.luau	2026-12-29 06:43:09.911766965 +0000
+@@ -0,0 +1,372 @@
++--[[
++	bouncer_list — REMOVE and BAN on a name in WHO IS HERE, on an owner's screen (run with boot=0). What the server has
++	noticed stands under a name; every question is asked, answered with NO, left alone, and answered with yes; two quick
++	presses never act; nothing moves while a row is open, though people come and go; the one whose row is open leaves
++	and can still be banned; what came of it is read at the head.
++
++	    who=stranger   somebody who is no owner: none of it is there, and nothing of it is sent
++	    round=1        a round is on, with the key held for a look on a computer
++]]
++
++local Config = require(moduleAt("shared/Config/GameConfig"))
++local Bouncer = require(moduleAt("shared/Config/BouncerConfig"))
++local stranger = CFG.extra.who == "stranger"
++if not stranger then
++	me._p.UserId = Config.Owners[1]
++	me._p.Name, me.DisplayName = "spacecase201", "spacecase201"
++end
++boot()
++Registry = require(moduleAt("shared/Util/Registry"))
++Attributes = require(moduleAt("shared/Net/Attributes"))
++PA = Attributes.Player
++local GA = Attributes.Game
++local List = Registry.find("PlayerListController")
++menu({ rounds = 30 })
++
++local NAMES = {
++	{ "marcus_1", "Marcus" },
++	{ "NightOwl", "NightOwl" },
++	{ "xX_JumpingJack_9_Xx", "JumpingJackTheThird" },
++	{ "Zoe", "Zoe" },
++	{ "Bill", "Bill" },
++	{ "Rochelle", "Rochelle" },
++}
++local people = {}
++for index, name in NAMES do
++	local who = E.addPlayer(name[1], 2000 + index, name[2])
++	who:SetAttribute(PA.Level, index * 11)
++	who:SetAttribute(PA.WornCard, ({ "CardStreetSign", "CardNeon", "", "CardMovieTicket" })[index % 4 + 1])
++	who:SetAttribute(PA.WornBadges, if index % 2 == 0 then "FirstNight,FirstLight,AlphaSurvivor" else "")
++	table.insert(people, who)
++end
++if CFG.extra.round then
++	workspace:SetAttribute(GA.Mode, "Classic")
++	workspace:SetAttribute(GA.RoundState, "InProgress")
++	for index, who in people do
++		who:SetAttribute(PA.State, "Healthy")
++		who:SetAttribute(PA.LeftMatch, false)
++		who:SetAttribute(PA.RoundKills, 40 - index)
++	end
++end
++run(1)
++
++local function acts(): { any }
++	local out = {}
++	for _, one in sent do
++		if one.name == "BouncerAct" then
++			table.insert(out, one.args[1])
++		end
++	end
++	return out
++end
++local function did(): { any }
++	local out = {}
++	for _, act in acts() do
++		if act.what ~= "Look" and act.what ~= "Away" and act.what ~= "Page" then
++			table.insert(out, act)
++		end
++	end
++	return out
++end
++
++List:open()
++run(1)
++local screen = gui("FL_PlayerList")
++local list = screen:FindFirstChild("List", true)
++local function row(who): any
++	for _, frame in list:GetChildren() do
++		if frame.Name == "Row" then
++			local name = frame:FindFirstChild("Name", true)
++			if name and string.upper(name.ContentText) == string.upper(who.DisplayName) then
++				return frame
++			end
++		end
++	end
++	return nil
++end
++
++if stranger then
++	tap(row(people[1]):FindFirstChild("Press"))
++	run(1)
++	for _, each in screen:GetDescendants() do
++		expect(
++			each.Name ~= "Bouncer" and each.Name ~= "Noted" and each.Name ~= "Said",
++			"a stranger has %s",
++			pathOf(each)
++		)
++	end
++	expect(playerGui:FindFirstChild("FL_BouncerPage") == nil, "a stranger has the page")
++	hear(
++		"BouncerNews",
++		{ kind = "Here", list = { { id = 2001, notes = { { kind = "Air", count = 1, worst = 1 } } } } }
++	)
++	run(0.5)
++	for _, each in words(screen) do
++		expect(not string.find(each.text, "FLEW", 1, true), "a stranger reads '%s'", each.text)
++	end
++	expect(#acts() == 0, "a stranger's client sent %d acts", #acts())
++	SHOT("stranger")
++	List:close()
++	run(0.5)
++	return
++end
++
++expect(#acts() == 1 and acts()[1].what == "Look", "the server is told that an owner looks")
++hear("BouncerNews", {
++	kind = "Here",
++	list = {
++		{ id = 2002, notes = { { kind = "Fast", count = 3, worst = 3.14 } } },
++		{
++			id = 2003,
++			notes = {
++				{ kind = "Air", count = 2, worst = 1 },
++				{ kind = "Far", count = 1, worst = 1 },
++				{ kind = "Fast", count = 12, worst = 2.4 },
++				{ kind = "Wall", count = 4, worst = 1 },
++				{ kind = "Shots", count = 31, worst = 1.7 },
++				{ kind = "Nonsense", count = 2, worst = 1 },
++			},
++		},
++	},
++})
++run(0.6)
++SHOT("list")
++checkGlass(screen, "the list")
++checkFingers(screen, "the list")
++
++local function strip(who)
++	return row(who):FindFirstChild("Bouncer")
++end
++local function shownButtons(who): { any }
++	local out = {}
++	for index = 1, 4 do
++		local button = strip(who):FindFirstChild("Bounce" .. index)
++		if button.Visible then
++			table.insert(out, button)
++		end
++	end
++	return out
++end
++local function said(who): string
++	local out = {}
++	for _, button in shownButtons(who) do
++		table.insert(out, button.Label.Text)
++	end
++	return table.concat(out, " | ")
++end
++local function tidy(tag: string)
++	checkGlass(screen, tag)
++	checkFingers(screen, tag)
++	for _, each in spills(screen) do
++		if not string.find(pathOf(each.object), "NameCard", 1, true) then
++			fail("%s: '%s' is %.0f wide in %.0f", tag, each.text, each.wide, each.room)
++		end
++	end
++end
++-- Where every row is, to be compared with later.
++local function places(): { [any]: number }
++	local out = {}
++	for _, frame in list:GetChildren() do
++		if frame.Name == "Row" then
++			local _, y = absolute(frame)
++			out[frame] = y
++		end
++	end
++	return out
++end
++local function still(before, tag: string)
++	for frame, y in places() do
++		if before[frame] then
++			expect(math.abs(before[frame] - y) < 0.5, "%s: a row moved by %.1f", tag, y - before[frame])
++		end
++	end
++end
++
++-- ── nobody but them, and not oneself ──
++tap(row(me):FindFirstChild("Press"))
++run(1)
++expect(strip(me) == nil, "an owner may ban themselves")
++tap(row(me):FindFirstChild("Press"))
++run(1)
++
++-- ── REMOVE, asked and left alone ──
++local jack = people[3]
++tap(row(jack):FindFirstChild("Press"))
++run(1)
++SHOT("open")
++tidy("an open row")
++local rest = said(jack)
++expect(
++	string.find(rest, "^REMOVE") ~= nil and string.find(rest, "| BAN$") ~= nil,
++	"the two buttons: %s",
++	rest
++)
++local before = places()
++tap(shownButtons(jack)[1])
++run(0.1)
++expect(
++	string.find(said(jack), "SURE? REMOVE", 1, true) or string.find(said(jack), "SURE?", 1, true),
++	"%s",
++	said(jack)
++)
++-- The second of two quick taps.
++tap(shownButtons(jack)[1])
++run(0.8)
++expect(#did() == 0, "two quick taps removed somebody")
++SHOT("sure")
++tidy("SURE?")
++still(before, "a question")
++run(Bouncer.SureFor)
++expect(said(jack) == rest, "a question that is not answered goes: %s", said(jack))
++
++-- ── people come and go while it is open ──
++local bill = people[5]
++tap(shownButtons(jack)[1])
++run(0.8)
++before = places()
++bill.Parent = nil
++E.emit(E.service("Players"), "PlayerRemoving", bill)
++bill:Destroy()
++local late = E.addPlayer("LateOne", 2050, "LateOne")
++late:SetAttribute(PA.Level, 3)
++hear(
++	"BouncerNews",
++	{ kind = "Here", list = { { id = 2001, notes = { { kind = "Air", count = 1, worst = 1 } } } } }
++)
++run(1.5)
++still(before, "somebody came and somebody went")
++expect(row(bill) ~= nil, "whoever went keeps their place")
++expect(string.find(said(jack), "SURE?", 1, true), "and the question stands: %s", said(jack))
++SHOT("comego")
++-- NO.
++local shownNow = shownButtons(jack)
++expect(shownNow[#shownNow].Label.Text == "NO", "NO is the last")
++tap(shownNow[#shownNow])
++run(1)
++expect(said(jack) == rest and #did() == 0, "NO does nothing")
++
++-- ── BAN ──
++shownNow = shownButtons(jack)
++tap(shownNow[2])
++run(0.8)
++expect(said(jack) == "1 DAY | 7 DAYS | FOR GOOD | NO", "for how long: %s", said(jack))
++SHOT("howlong")
++tidy("for how long")
++tap(shownButtons(jack)[2])
++run(0.8)
++expect(string.find(said(jack), "FOR 7 DAYS", 1, true), "sure: %s", said(jack))
++SHOT("sureban")
++tidy("SURE? BAN")
++-- They leave with the question up, and are banned all the same.
++before = places()
++jack.Parent = nil
++E.emit(E.service("Players"), "PlayerRemoving", jack)
++jack:Destroy()
++run(0.6)
++still(before, "the one it is about has left")
++expect(string.find(said(jack), "FOR 7 DAYS", 1, true), "the question is gone with them")
++SHOT("leftopen")
++tap(shownButtons(jack)[1])
++run(0.4)
++local act = did()[1]
++expect(#did() == 1 and act.what == "Ban" and act.id == 2003 and act.span == "Week", "one ban is sent")
++expect(strip(jack).Saying.Visible, "and it says that it is on its way")
++hear(
++	"BouncerNews",
++	{ kind = "Done", what = "Ban", id = 2003, ok = true, line = "JUMPINGJACKTHETHIRD IS BANNED FOR 7 DAYS." }
++)
++run(1)
++expect(row(jack) == nil and row(bill) == nil, "both who have left are gone from the list")
++expect(
++	screen:FindFirstChild("Said", true).Text == "JUMPINGJACKTHETHIRD IS BANNED FOR 7 DAYS.",
++	"what came of it"
++)
++SHOT("banned")
++tidy("what came of it")
++
++-- ── REMOVE, and Roblox's word when a ban is not taken: the longest line there is ──
++local owl = people[2]
++tap(row(owl):FindFirstChild("Press"))
++run(1)
++tap(shownButtons(owl)[1])
++run(0.8)
++tap(shownButtons(owl)[1])
++run(0.4)
++act = did()[2]
++expect(#did() == 2 and act.what == "Remove" and act.id == 2002, "one REMOVE is sent, for the right one")
++hear("BouncerNews", {
++	kind = "Done",
++	what = "Ban",
++	id = 2002,
++	ok = false,
++	line = "ROBLOX TOOK NO BAN. TRY AGAIN, AND LOOK WHETHER PLAYERS > BANNINGENABLED IS ON IN STUDIO. THEY ARE OUT OF THIS SERVER.",
++})
++owl.Parent = nil
++E.emit(E.service("Players"), "PlayerRemoving", owl)
++owl:Destroy()
++run(1)
++expect(row(owl) == nil, "they are gone")
++SHOT("refused")
++tidy("Roblox refused")
++
++-- ── another name is pressed while a question is up ──
++local marcus, zoe = people[1], people[4]
++tap(row(marcus):FindFirstChild("Press"))
++run(1)
++tap(shownButtons(marcus)[1])
++run(0.8)
++expect(string.find(said(marcus), "SURE?", 1, true), "%s", said(marcus))
++tap(row(zoe):FindFirstChild("Press"))
++run(1)
++expect(not strip(marcus).Visible and strip(zoe).Visible, "the other row is open now")
++expect(string.find(said(zoe), "^REMOVE"), "with nothing asked: %s", said(zoe))
++tap(row(marcus):FindFirstChild("Press"))
++run(1)
++expect(string.find(said(marcus), "^REMOVE"), "and the old question is gone: %s", said(marcus))
++if DEVICE.pad then
++	-- The way back shuts the row first.
++	key(Enum.KeyCode.ButtonB)
++	run(0.5)
++	expect(List:isOpen() and not strip(marcus).Visible, "B shuts the row and not the page")
++	local on = E.service("GuiService").SelectedObject
++	expect(on and on:IsDescendantOf(screen), "a controller stands somewhere")
++end
++
++-- ── a look with the key held ──
++if CFG.extra.round and not DEVICE.touch then
++	List:close()
++	run(0.5)
++	input.keyDown(Enum.KeyCode.Tab)
++	run(0.8)
++	expect(List:leavesControls(), "it is a look")
++	SHOT("peek")
++	expect(
++		not screen:FindFirstChild("Bouncer", true).Visible
++			or screen:FindFirstChild("Press", true).Visible == false,
++		"nothing to press"
++	)
++	input.keyUp(Enum.KeyCode.Tab)
++	run(0.5)
++	List:open()
++	run(0.5)
++end
++
++-- ── the way to the page, and back ──
++tap(screen:FindFirstChild("Panel", true):FindFirstChild("Bouncer"))
++run(0.6)
++local Page = Registry.find("BouncerPage")
++expect(Page:isOpen() and not List:isOpen(), "REMOVED AND BANNED opens in its place")
++expect(acts()[#acts()].what == "Page" and acts()[#acts() - 1].what == "Away", "and the server hears both")
++if DEVICE.pad then
++	key(Enum.KeyCode.ButtonB)
++else
++	tap(gui("FL_BouncerPage"):FindFirstChild("Close", true))
++end
++run(0.8)
++expect(List:isOpen() and not Page:isOpen(), "and CLOSE leads back to the names")
++List:close()
++run(0.6)
++expect(#did() == 2, "nothing else was done, %d", #did())
++for _, line in ERRORS do
++	print("ERROR", line)
++end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/bouncer_page.luau /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenes/bouncer_page.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenes/bouncer_page.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/scenes/bouncer_page.luau	2026-12-29 06:48:55.149473171 +0000
+@@ -0,0 +1,374 @@
++--[[
++	bouncer_page — REMOVED AND BANNED, the owner's page (run with boot=0): empty, with those who have just left and those
++	who are banned, with two hundred bans, with a list that could not be read, in Studio, and with no answer at all. A
++	name is typed and found, or not; everything asks before it does anything; nothing moves while it asks, though the
++	server sends the page anew; and a stranger who has somehow opened it has nothing.
++]]
++
++local Config = require(moduleAt("shared/Config/GameConfig"))
++me._p.UserId = Config.Owners[1]
++me._p.Name, me.DisplayName = "spacecase201", "spacecase201"
++boot()
++Registry = require(moduleAt("shared/Util/Registry"))
++Attributes = require(moduleAt("shared/Net/Attributes"))
++PA = Attributes.Player
++menu({ rounds = 30 })
++run(1)
++local Page = Registry.find("BouncerPage")
++local DAY = 86400
++
++local function acts(what: string?): { any }
++	local out = {}
++	for _, one in sent do
++		if one.name == "BouncerAct" and (what == nil or one.args[1].what == what) then
++			table.insert(out, one.args[1])
++		end
++	end
++	return out
++end
++
++Page:open()
++run(0.8)
++local screen = gui("FL_BouncerPage")
++expect(Page:isOpen() and #acts("Page") == 1, "it opens and asks")
++local list = screen:FindFirstChild("List", true)
++local function has(text: string): boolean
++	-- (Also what is under the foot of the list, on a phone most of it.)
++	for _, each in screen:GetDescendants() do
++		if each:IsA("TextLabel") and string.find(each.Text, text, 1, true) then
++			return true
++		end
++	end
++	return false
++end
++local function tidy(tag: string)
++	checkGlass(screen, tag)
++	checkFingers(screen, tag)
++	for _, each in spills(screen) do
++		fail("%s: '%s' is %.0f wide in %.0f", tag, each.text, each.wide, each.room)
++	end
++end
++expect(has("Looking."), "it says that it is asking")
++SHOT("asking")
++
++hear("BouncerNews", { kind = "Page", left = {}, bans = {}, failed = false, studio = false })
++run(0.5)
++expect(has("Nobody has left.") and has("Nobody is banned."), "an empty page says so")
++SHOT("empty")
++tidy("empty")
++
++local function full(more: any?)
++	local news = {
++		kind = "Page",
++		failed = false,
++		studio = false,
++		left = {
++			{ id = 2001, name = "marcus_1", display = "Marcus", ago = 20, out = false, notes = {} },
++			{
++				id = 2003,
++				name = "xX_JumpingJack_9_Xx",
++				display = "JumpingJackTheThird",
++				ago = 340,
++				out = false,
++				notes = {
++					{ kind = "Air", count = 2, worst = 1 },
++					{ kind = "Far", count = 1, worst = 1 },
++					{ kind = "Fast", count = 12, worst = 2.4 },
++					{ kind = "Wall", count = 4, worst = 1 },
++				},
++			},
++			{
++				id = 2004,
++				name = "WWWWWWWWWWWWWWWWWWWW",
++				display = "WWWWWWWWWWWWWWWWWWWM",
++				ago = 1500,
++				out = true,
++				notes = {},
++			},
++		},
++		bans = {
++			{
++				id = 3001,
++				name = "OldBen",
++				display = "OldBen",
++				at = os.time() - 100,
++				ends = os.time() + 6 * DAY + 5000,
++			},
++			{ id = 3002, at = os.time() - 5000, ends = -1 },
++			{
++				id = 3003,
++				name = "SomebodyElse_1",
++				display = "Somebody",
++				at = os.time() - 9000,
++				ends = os.time() + 4000,
++			},
++		},
++	}
++	for key, value in more or {} do
++		news[key] = value
++	end
++	return news
++end
++hear("BouncerNews", full())
++run(0.5)
++SHOT("page")
++tidy("the page")
++expect(has("USER 3002"), "a name that has not come yet is a number")
++expect(has("BANNED FOR GOOD") and has("LEFT 5 MINUTES AGO") and has("LEFT JUST NOW"), "the words")
++
++local function rowOf(name: string): any
++	for _, frame in list:GetChildren() do
++		if frame.Name == "Row" and frame:FindFirstChild("Name") then
++			if string.find(frame:FindFirstChild("Name").Text, name, 1, true) == 1 then
++				return frame
++			end
++		end
++	end
++	return nil
++end
++local function strip(): any
++	return list:FindFirstChild("Bouncer", true)
++end
++local function shownButtons(): { any }
++	local out = {}
++	for index = 1, 4 do
++		local button = strip():FindFirstChild("Bounce" .. index)
++		if button.Visible then
++			table.insert(out, button)
++		end
++	end
++	return out
++end
++local function said(): string
++	local out = {}
++	for _, button in shownButtons() do
++		table.insert(out, button.Label.Text)
++	end
++	return table.concat(out, " | ")
++end
++local function places(): { [string]: number }
++	local out = {}
++	for _, frame in list:GetChildren() do
++		if frame.Name == "Row" then
++			local _, y = absolute(frame)
++			out[frame:FindFirstChild("Name").Text] = y
++		end
++	end
++	return out
++end
++
++-- ── who has just left is banned ──
++tap(rowOf("JUMPING").Press)
++run(1)
++expect(string.find(said(), "^REMOVE") and string.find(said(), "| BAN$"), "the two buttons: %s", said())
++SHOT("open")
++tidy("an open row")
++tap(shownButtons()[2])
++run(0.8)
++tap(shownButtons()[3])
++run(0.1)
++tap(shownButtons()[1])
++run(0.7)
++expect(#acts("Ban") == 0, "two quick taps banned somebody")
++expect(string.find(said(), "SURE? BAN", 1, true) and string.find(said(), "FOR GOOD", 1, true), "%s", said())
++SHOT("sure")
++tidy("SURE?")
++-- The page comes anew meanwhile, with somebody more on top.
++local before = places()
++local news = full()
++table.insert(
++	news.left,
++	1,
++	{ id = 2009, name = "Newest", display = "Newest", ago = 0, out = false, notes = {} }
++)
++news.bans[2].name, news.bans[2].display = "Named", "Named"
++hear("BouncerNews", news)
++run(0.5)
++for name, y in places() do
++	expect(before[name] and math.abs(before[name] - y) < 0.5, "%s moved under a question", name)
++end
++tap(shownButtons()[1])
++run(0.4)
++expect(
++	#acts("Ban") == 1 and acts("Ban")[1].id == 2003 and acts("Ban")[1].span == "Good",
++	"the right one is banned"
++)
++hear(
++	"BouncerNews",
++	{ kind = "Done", what = "Ban", id = 2003, ok = true, line = "JUMPINGJACKTHETHIRD IS BANNED FOR GOOD." }
++)
++run(0.3)
++expect(has("IS BANNED FOR GOOD.") and #acts("Page") == 2, "it says so and asks for the page again")
++table.remove(news.left, 3)
++table.insert(
++	news.bans,
++	1,
++	{ id = 2003, name = "xX_JumpingJack_9_Xx", display = "JumpingJackTheThird", at = os.time(), ends = -1 }
++)
++hear("BouncerNews", news)
++run(0.5)
++expect(has("NEWEST") and has("NAMED") and not has("USER 3002"), "and what came meanwhile is there now")
++SHOT("done")
++tidy("done")
++
++-- ── let back in ──
++tap(rowOf("WWWW").Press)
++run(1)
++expect(string.find(said(), "LET BACK IN | BAN", 1, true), "who was removed: %s", said())
++SHOT("removed")
++tidy("removed")
++tap(rowOf("OLDBEN").Press)
++run(1)
++expect(said() == "LET BACK IN", "who is banned: %s", said())
++tap(shownButtons()[1])
++run(0.8)
++expect(string.find(said(), "SURE? LET OLDBEN BACK IN", 1, true), "%s", said())
++SHOT("back")
++tidy("let back in")
++tap(shownButtons()[1])
++run(0.3)
++expect(#acts("Back") == 1 and acts("Back")[1].id == 3001, "the right one comes back")
++hear(
++	"BouncerNews",
++	{
++		kind = "Done",
++		what = "Back",
++		id = 3001,
++		ok = false,
++		line = "ROBLOX DID NOT LIFT THE BAN. PLAYERS > BANNINGENABLED HAS TO BE ON IN STUDIO.",
++	}
++)
++hear("BouncerNews", news)
++run(0.6)
++expect(has("DID NOT LIFT"), "and what Roblox said is there")
++expect(said() == "LET BACK IN", "with the row still open")
++
++-- ── a name is typed ──
++local field = screen:FindFirstChild("Input", true)
++local find = screen:FindFirstChild("Find", true)
++tap(find)
++run(0.4)
++expect(#acts("Find") == 0 and has("TYPE A NAME FIRST"), "nothing is not a name")
++field.Text = "nobody_1"
++tap(find)
++run(0.3)
++expect(#acts("Find") == 1 and acts("Find")[1].name == "nobody_1" and has("LOOKING"), "it is asked")
++tap(find)
++run(0.2)
++expect(#acts("Find") == 1, "and once")
++hear("BouncerNews", { kind = "Found", line = "NOBODY ON ROBLOX HAS THAT NAME. IT IS THE ONE WITH THE @." })
++run(0.4)
++expect(has("NOBODY ON ROBLOX"), "nobody has it")
++SHOT("nobody")
++tidy("nobody")
++field.Text = "stranger_1"
++tap(find)
++run(0.3)
++hear(
++	"BouncerNews",
++	{ kind = "Found", id = 777001, name = "Stranger_1", display = "Stranger", here = false, out = false }
++)
++run(1)
++expect(has("NOT ON THIS SERVER") and said() == "LET BACK IN | BAN", "somebody who is not here: %s", said())
++SHOT("found")
++tidy("found")
++hear("BouncerNews", news)
++run(0.3)
++expect(has("STRANGER"), "a new page leaves who was found there")
++
++-- ── two hundred, a list that could not be read, Studio, and nonsense ──
++local many = {}
++for index = 1, 200 do
++	many[index] =
++		{ id = 5000 + index, name = "Banned_" .. index, display = "Banned_" .. index, at = 0, ends = -1 }
++end
++hear("BouncerNews", full({ bans = many }))
++run(0.5)
++list.CanvasPosition = Vector2.new(0, 99999)
++run(0.4)
++expect(rowOf("BANNED_200") ~= nil, "the last of two hundred")
++SHOT("many")
++tap(rowOf("BANNED_200").Press)
++run(1)
++expect(said() == "LET BACK IN", "and it opens")
++tidy("many")
++hear("BouncerNews", full({ failed = true, bans = {} }))
++run(0.4)
++expect(has("could not be read"), "a store that is down")
++hear("BouncerNews", full({ studio = true, bans = {} }))
++run(0.4)
++expect(has("In Studio nobody can be banned"), "Studio says so")
++list.CanvasPosition = Vector2.zero
++run(0.2)
++SHOT("studio")
++tidy("studio")
++for _, bad in
++	{
++		{ kind = "Page" },
++		{ kind = "Page", left = "x", bans = 5 },
++		{
++			kind = "Page",
++			left = { 5, { id = "x" }, { id = 5, notes = { 3, { kind = 4 } } } },
++			bans = { {}, { id = 1 } },
++		},
++		{ kind = "Found" },
++		{ kind = "Done" },
++		{ kind = "Here", list = { 4, {} } },
++		"news",
++	}
++do
++	hear("BouncerNews", bad)
++	run(0.2)
++end
++
++-- ── the way out ──
++if DEVICE.pad then
++	key(Enum.KeyCode.ButtonB)
++	run(0.6)
++	if Page:isOpen() then -- (a row was open)
++		key(Enum.KeyCode.ButtonB)
++		run(0.6)
++	end
++else
++	tap(screen:FindFirstChild("Close", true))
++	run(0.6)
++end
++expect(
++	not Page:isOpen() and Registry.find("PlayerListController"):isOpen(),
++	"CLOSE leads back to WHO IS HERE"
++)
++expect(#list:GetChildren() == 0, "nothing is kept for a page that is shut")
++Registry.find("PlayerListController"):close()
++run(0.5)
++-- No answer.
++Page:open()
++run(15)
++expect(has("No answer came"), "silence is said")
++-- The round begins: the page goes with the menu, and does not bring the list over the round.
++Registry.find("MainMenuController"):close()
++run(0.6)
++expect(not Page:isOpen() and not Registry.find("PlayerListController"):isOpen(), "the round has the screen")
++
++-- ── in the middle of a round ──
++round({ wave = 3 })
++run(1)
++Registry.find("PlayerListController"):open()
++run(0.6)
++if gui("FL_PlayerList").Enabled then
++	tap(gui("FL_PlayerList"):FindFirstChild("Panel", true):FindFirstChild("Bouncer"))
++	run(0.6)
++	expect(Page:isOpen(), "it opens in a round")
++	SHOT("round")
++	Page:close()
++	run(0.5)
++	expect(Registry.find("InputController"):isEnabled() ~= false, "and the controls are back")
++end
++
++-- ── somebody who is no owner ──
++me._p.UserId = 1001
++Page:open()
++run(0.5)
++expect(not Page:isOpen(), "a stranger can open it")
++for _, line in ERRORS do
++	print("ERROR", line)
++end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/server/engine.luau /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/server/engine.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/server/engine.luau	2026-12-28 22:17:48.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/server/engine.luau	2026-12-29 06:34:52.608642725 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/bouncer//tree/tests/rig/server/engine.luau	2026-12-29 06:43:10.131766978 +0000
 @@ -231,6 +231,57 @@
  		end
  		return newBody("Player", T.CFrame.new(0, 3, 0), copyDescription(from))
@@ -2733,13 +4301,21 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	]]
  	function G.join(name: string, options: any?): any
  		options = options or {}
-@@ -538,6 +644,10 @@
+@@ -538,6 +644,18 @@
  		X.idOf = X.idOf or {}
  		X.idOf[name] = id
  		X.names[id] = name
 +		local banned = banOf(id, options.others)
 +		if banned then
-+			return { gone = true, refused = banned.told, name = name, userId = id, last = {}, count = {}, at = {} }
++			return {
++				gone = true,
++				refused = banned.told,
++				name = name,
++				userId = id,
++				last = {},
++				count = {},
++				at = {},
++			}
 +		end
  		local player = I.make("Player", nil, name)
  		I.put(player, "UserId", id)

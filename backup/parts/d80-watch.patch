@@ -308,8 +308,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		)
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/MoveWatch.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/MoveWatch.lua	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua	2026-12-29 06:38:39.238502489 +0000
-@@ -0,0 +1,820 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua	2026-12-29 06:49:21.737502203 +0000
+@@ -0,0 +1,858 @@
 +--!nonstrict
 +--[[
 +	MoveWatch — whether a body goes where legs could have taken it.
@@ -339,6 +339,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	them. So nothing here is measured from one look to the next. What somebody may have gone is reckoned from when their
 +	body last came to where it stood, and a whole way over six seconds. Two things tell the one from the other: whether
 +	other messages came from that player meanwhile (a dead line sends none), and whether it goes on and on.
++	Meanwhile the server may leave the body where it was last heard of, or think it on in the way it went, through walls
++	and into the air, until the next word comes and it leaps to where it is. So a body that stands or drifts straight on
++	proves nothing by it. Only when it does something new, which is not a leap, is its line known to be alive, and what it
++	did before that is held against it then and not sooner.
 +	And when the server itself is late, everybody starts anew.
 +
 +	── WHAT GETS AWAY ──────────────────────────────────────────────────────────
@@ -368,7 +372,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +local Watchbook = require(script.Parent.Watchbook)
 +local WatchRules = require(script.Parent.WatchRules)
 +
-+local FAST, FAR, HEARD, AIR, WALL = WatchRules.Fast, WatchRules.Far, WatchRules.Heard, WatchRules.Air, WatchRules.Wall
++local FAST, FAR, HEARD, AIR, WALL =
++	WatchRules.Fast, WatchRules.Far, WatchRules.Heard, WatchRules.Air, WatchRules.Wall
 +local KINDS = Watchbook.Kinds
 +local PA = Attributes.Player
 +local STATE = Enums.SurvivorState
@@ -408,6 +413,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	way: number,
 +	may: number,
 +	quick: number,
++	-- Whether it did something of its own in it (see A LINE THAT HANGS).
++	new: boolean,
 +}
 +
 +type Watch = {
@@ -424,6 +431,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	at: Vector3,
 +	movedAt: number,
 +	credit: number,
++	-- Which way it went in the last look, in studs a second, and when that was last another way than before.
++	went: Vector3,
++	newAt: number,
 +	-- Where it was when somebody else took it, and when.
 +	before: Vector3?,
 +	beforeAt: number,
@@ -434,7 +444,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	peak: number,
 +	peakTill: number,
 +	slidTill: number,
-+	-- Seconds in the air: moving there, and hanging there without moving at all.
++	-- Seconds in the air: moving there, and hanging there or drifting straight on.
 +	air: number,
 +	hung: number,
 +	floor: boolean,
@@ -442,8 +452,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	-- Since when the line has been even.
 +	evenFrom: number,
 +	flungAt: number,
-+	-- Through a wall, a look ago: from where, and to where.
-+	past: { from: Vector3, how: number }?,
++	-- Through a wall a moment ago: from where, and when.
++	past: { from: Vector3, t: number }?,
++	-- In the middle of a wall: from where they came into it, and when.
++	within: { from: Vector3, t: number }?,
 +	-- The last place where they stood on a floor with nothing against them.
 +	good: CFrame?,
 +}
@@ -495,8 +507,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	w.way, w.may, w.quick = 0, 0, 0
 +	w.credit = math.min(now - w.movedAt, FAST.Window)
 +	w.air, w.hung = 0, 0
-+	w.past = nil
-+	table.insert(w.looks, { t = now, at = at, way = 0, may = 0, quick = 0 })
++	w.past, w.within = nil, nil
++	w.newAt = now
++	table.insert(w.looks, { t = now, at = at, way = 0, may = 0, quick = 0, new = false })
 +end
 +
 +local function lookAgo(w: Watch, now: number, seconds: number): Look
@@ -512,7 +525,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +--[[ Somebody else has it, or had it until now. ]]
 +local function letBe(w: Watch, at: Vector3, now: number, seconds: number, thrown: boolean)
 +	if now >= w.excusedTill and not w.thrown then
-+		w.before, w.beforeAt = w.at, w.movedAt
++		w.before, w.beforeAt = w.at, math.max(w.movedAt, now - WatchRules.BeforeAt)
 +	end
 +	w.excusedTill = math.max(w.excusedTill, now + seconds)
 +	if thrown then
@@ -545,12 +558,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	return ok and owner == w.player
 +end
 +
-+--[[ How long ago the server last had a sign of life of them while their body stood still, or nil when there was none:
-+     then the line may have hung as long as the body stood. ]]
-+local function quietFor(w: Watch, now: number): number?
++--[[ How long ago the server last had a sign of life of them while their body did nothing new, which is since `since`; or
++     nil when there was none: then the line may have hung for all of that. ]]
++local function quietFor(w: Watch, since: number, now: number): number?
 +	local first, last = nil, nil
 +	for _, t in w.heard do
-+		if t > w.movedAt and t < now - HEARD.NotLast then
++		if t > since and t < now - HEARD.NotLast then
 +			first = first or t
 +			last = t
 +		end
@@ -660,27 +673,31 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	return false
 +end
 +
-+--[[ Whether the way from the last place to this one goes through the map. ]]
-+local function pastWall(w: Watch, from: Vector3, to: Vector3, speed: number, gap: number): boolean
++--[[ Whether the way from the last place to this one goes through the map; and whether it ends in the middle of something,
++     which is no answer yet: then it is asked again from the same place at the next look. ]]
++local function pastWall(w: Watch, from: Vector3, to: Vector3, speed: number, gap: number): (boolean, boolean)
 +	local way = to - from
 +	local far = flatly(way)
 +	if far < WALL.Least or way.Y > WALL.Rise + far or way.Y < WALL.Drop then
-+		return false
++		return false, false
 +	end
 +	local maps = Registry.find("MapService")
 +	local map = maps and maps:getCurrentRoot()
 +	if not map then
-+		return false
++		return false, false
 +	end
 +	wallParams.FilterDescendantsInstances = { map }
 +	wallParams.CollisionGroup = w.root.CollisionGroup
 +	local hit = Workspace:Raycast(from, way, wallParams)
-+	-- Both ways: a look that begins inside a thing does not see it, and whoever stands in one has not come through it.
-+	if not hit or not hit.Instance.Anchored or clear(to, from) then
-+		return false
++	if not hit or not hit.Instance.Anchored then
++		return false, false
++	end
++	-- Both ways: a look that begins inside a thing does not see it, and whoever is in one has not come through it.
++	if clear(to, from) then
++		return false, true
 +	end
 +	local most = math.min(speed * FAR.Share * (gap + WALL.Late) + WALL.Spare, WALL.Longest)
-+	return not wayRound(from, to, math.max(most, far + WALL.Spare))
++	return not wayRound(from, to, math.max(most, far + WALL.Spare)), false
 +end
 +
 +-- ── what is done about it ───────────────────────────────────────────────────
@@ -742,7 +759,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +--[[ Whether they could have come here on foot, from anywhere they were in these last seconds. Nil when they could, and
 +     otherwise how many times too far it is. ]]
 +local function tooFar(w: Watch, to: Vector3, speed: number, now: number): number?
-+	local quiet = quietFor(w, now)
++	local quiet = quietFor(w, w.movedAt, now)
 +	local most = if quiet then quiet + HEARD.Spare else math.huge
 +	local ok, ping = pcall(w.player.GetNetworkPing, w.player)
 +	local spare = FAR.Spare + speed * math.clamp(if ok then ping else 0, 0, 1)
@@ -762,10 +779,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		end
 +	end
 +	-- Where somebody else took them from: their machine may not have heard of it yet.
-+	if w.before and now - w.beforeAt < WatchRules.Remember + 60 and now - w.excusedTill < WatchRules.Remember then
-+		if from(w.before, w.beforeAt) then
-+			return nil
-+		end
++	if w.before and now - w.excusedTill < WatchRules.BeforeLasts and from(w.before, w.beforeAt) then
++		return nil
 +	end
 +	return best
 +end
@@ -832,21 +847,41 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		step = 0
 +	end
 +
++	--[[ Something new: another way or another speed than in the look before. A body that stands, and one that drifts
++	     straight on at one speed, may be what the server makes of a line that hangs. A leap may be the end of one. ]]
++	local went = gone / dt
++	local leapt = gone.Magnitude > speed * FAR.Share * dt + WALL.Leap
++	local new = moved and not leapt and (went - w.went).Magnitude > math.max(went.Magnitude * 0.02, 0.3)
++	w.went = went
++	if new then
++		w.newAt = now
++	end
++
 +	-- Wall
-+	if gap > WALL.Gap and moved then
++	if (moved and gap > WALL.Gap and not quietFor(w, w.movedAt, now)) or leapt then
 +		w.evenFrom = now + WALL.Even
 +	end
 +	local past = w.past
-+	w.past = nil
 +	if past then
-+		-- Still there a look later, and not back again by the way they came?
-+		if not clear(past.from, at) then
-+			start(w, at, now)
-+			notice(w, KINDS.Wall, past.how, now)
-+			return
++		--[[ Still behind it a moment later, on a line that is alive? A body the server had only thought on leaps back to
++		     where it is as soon as the next word of it comes in. ]]
++		if leapt or now - past.t > WALL.Forget then
++			w.past = nil
++		elseif now - past.t >= WALL.Sure and w.newAt > past.t then
++			w.past = nil
++			if not clear(past.from, at) then
++				start(w, at, now)
++				notice(w, KINDS.Wall, 1, now)
++				return
++			end
 +		end
-+	elseif moved and step > 0 and now >= w.evenFrom and pastWall(w, last.at, at, speed, gap) then
-+		w.past = { from = last.at, how = 1 }
++	elseif
++		moved
++		and step > 0
++		and now >= w.evenFrom
++		and pastWall(w, last.at, at, speed, math.min(gap, WALL.Gap))
++	then
++		w.past = { from = last.at, t = now }
 +	end
 +
 +	-- the sums
@@ -860,7 +895,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		w.at, w.movedAt = at, now
 +	end
 +	local looks = w.looks
-+	table.insert(looks, { t = now, at = at, way = w.way, may = w.may, quick = w.quick })
++	table.insert(looks, { t = now, at = at, way = w.way, may = w.may, quick = w.quick, new = new })
 +	while #looks > 2 and now - looks[1].t > WatchRules.Remember do
 +		table.remove(looks, 1)
 +	end
@@ -886,29 +921,29 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	-- Air
 +	if w.floor then
 +		w.air, w.hung = 0, 0
-+	elseif moved then
++	elseif new or leapt then
 +		w.air += math.min(dt, 0.3)
 +		w.hung = 0
 +	else
 +		w.hung += dt
 +	end
-+	if w.air >= AIR.Most and moved then
++	if w.air >= AIR.Most and new then
 +		local second = lookAgo(w, now, 1)
-+		-- (Of the places in that second enough are new ones: on a line that jerks this says nothing.)
-+		local places = 0
-+		for index = #looks, 2, -1 do
++		-- (Enough of that second is their own doing: of a line that jerks this says nothing.)
++		local doings = 0
++		for index = #looks, 1, -1 do
 +			if looks[index].t < second.t then
 +				break
-+			elseif looks[index].at ~= looks[index - 1].at then
-+				places += 1
++			elseif looks[index].new then
++				doings += 1
 +			end
 +		end
-+		if places >= 4 and second.at.Y - at.Y < AIR.Fall and not inWater(at) then
++		if doings >= AIR.Doings and second.at.Y - at.Y < AIR.Fall and not inWater(at) then
 +			notice(w, KINDS.Air, w.air / AIR.Most, now)
 +			return
 +		end
 +	elseif w.hung >= AIR.Still then
-+		local quiet = quietFor(w, now)
++		local quiet = quietFor(w, w.newAt, now)
 +		if (quiet and quiet < AIR.Still) or w.hung >= AIR.Silent then
 +			if not inWater(at) then
 +				notice(w, KINDS.Air, w.hung / AIR.Still, now)
@@ -958,6 +993,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		at = at,
 +		movedAt = now,
 +		credit = 0,
++		went = Vector3.zero,
++		newAt = now,
 +		before = nil,
 +		beforeAt = 0,
 +		excusedTill = now + WatchRules.NewBody,
@@ -974,6 +1011,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		evenFrom = 0,
 +		flungAt = -math.huge,
 +		past = nil,
++		within = nil,
 +		good = nil,
 +	}
 +	start(fresh, at, now)
@@ -1132,8 +1170,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +return MoveWatch
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/WatchRules.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/WatchRules.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/WatchRules.lua	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/WatchRules.lua	2026-12-29 06:39:27.474446033 +0000
-@@ -0,0 +1,148 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/WatchRules.lua	2026-12-29 06:49:21.741495764 +0000
+@@ -0,0 +1,161 @@
 +--!strict
 +--[[
 +	WatchRules — the numbers of Security/MoveWatch, which looks at how the bodies of players move.
@@ -1176,6 +1214,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +--[[ After somebody else had the body (thrown, carried, seated, held at a ledge, put down): so long until it is theirs
 +     beyond doubt. Their own machine hears of the change a moment later than this server does. ]]
 +WatchRules.Rest = 0.75
++--[[ And for so long after that it may still turn up near where it was taken from, as if it had not heard, with so much
++     of the time it stood there to its credit. ]]
++WatchRules.BeforeLasts = 3
++WatchRules.BeforeAt = 2
 +-- A body that has just been made: the map may still be on its way to them (SurvivorService's _holdUntilReady).
 +WatchRules.NewBody = 3
 +--[[ Whoever was thrown goes on through the air at the speed they were thrown with. Until they have had a floor under
@@ -1241,11 +1283,13 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +
 +--[[ In the air is: nothing solid within a body's length under them and none beside them, so whoever climbs, leans or
 +     stands on an edge is not. After `Most` seconds of that everybody is coming down, however hard they jumped: in the
-+     last second by a good deal more than `Fall` studs. A body that hangs there without moving at all is what a dead line
++     last second by a good deal more than `Fall` studs. A body that hangs there, or drifts straight on, is what a dead line
 +     looks like: it counts after `Still` seconds with messages coming in, and after `Silent` without any. ]]
 +WatchRules.Air = table.freeze({
 +	Most = 2.2,
 +	Fall = 20,
++	-- So many looks of the last second in which it did something of its own.
++	Doings = 3,
 +	Still = 2.5,
 +	Silent = 45,
 +	Below = 8,
@@ -1256,7 +1300,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +
 +--[[ From one look to the next past something of the map that stands still, with no way round it that is short enough to
 +     have been taken meanwhile. Only on a line that has been even for a while, only on the level or upwards (whoever
-+     falls through a floor has not got it yet), and only if they are still on the other side a look later. ]]
++     falls through a floor has not got it yet), and only if they are still on the other side a moment later. ]]
 +WatchRules.Wall = table.freeze({
 +	Least = 0.5,
 +	Rise = 4,
@@ -1264,9 +1308,16 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	-- A gap longer than this in what the body does is a line that hangs, and so long after one nothing counts.
 +	Gap = 0.6,
 +	Even = 1.5,
++	-- In the middle of one at a look, they are asked about for so long.
++	Within = 1.2,
++	-- So long after it they are still on the other side; and after this long nobody asks any more.
++	Sure = 0.6,
++	Forget = 15,
++	-- So many studs more in a look than they can go is a leap: the end of a hang.
++	Leap = 2,
 +	-- What is added to the time they had, because a packet can be late, and to the way.
-+	Late = 0.3,
-+	Spare = 3,
++	Late = 0.15,
++	Spare = 2,
 +	-- A way round is looked for in squares of this size, on no more than so many of them, with no more rays than this.
 +	Cell = 2,
 +	Longest = 24,
@@ -1369,3 +1420,737 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	--[[ The Studio test switches (FL_DebugTest): a book, a Tank or a Last Light
  	     on demand, and God and Calm. Last because it calls into services above
  	     it, and SurvivorService, InfectedService and DirectorService ask it
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_cheats.luau /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_cheats.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_cheats.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_cheats.luau	2026-12-29 06:50:08.467791845 +0000
+@@ -0,0 +1,274 @@
++--[[
++	watch_cheats — a changed client in a round (Security/MoveWatch): twice and three times the speed, straight on and round
++	in circles, flying, hovering, standing in the air over a crowd and shooting, jumping across the map from a walk and
++	from standing still, through the wall of a house and into the loot room. Each is noticed within seconds, by its own
++	name, and with WatchRules.Act = false nobody is moved. And between them honest steps, which are not.
++	`map=` for another one (Clinton). In the Backrooms, where there is no open ground, only the walls.
++]]
++
++return {
++	seconds = 1500,
++	config = { studio = true },
++	run = function(S)
++		local L = S.use("watch_lib")
++		local checks = S.use("checks")
++		local T = S.G.core.T
++		local V = T.Vector3
++		local clients = S.round({ map = S.opt("map", "Clinton"), players = 2 })
++		local ana = clients[1]
++		S.ready(clients)
++		S.expect(checks.switch("Calm:on"))
++		S.expect(checks.switch("God:on"))
++		S.wait(8)
++		S.expect(L.Rules.Enabled and not L.Rules.Act, "it goes out counting and not acting")
++		local open = L.open(ana.root().Position, 60)
++		local indoors = open == nil
++		S.expect(open ~= nil or S.opt("map", "Clinton") == "Backrooms", "no open ground on this map")
++		open = open or ana.root().Position
++		local speed = ana.humanoid().WalkSpeed
++
++		-- Somebody honest again: standing where they are put, long enough for everything before to be forgotten.
++		local function rest(at)
++			L.say(ana, nil)
++			ana.body():PivotTo(T.CFrame.new(at or open))
++			ana.root().AssemblyLinearVelocity = V.new(0, 0, 0)
++			S.service("MoveWatch"):excuse(ana.player, 0.5, "a test")
++			S.wait(3)
++			table.clear(L.notes)
++		end
++		--[[ `kind` is noticed so many seconds after it began at the latest, and nothing else is. ]]
++		local function noticed(what, kind, began, within, only)
++			local first = nil
++			for _, note in L.notes do
++				if note.kind == kind and note.who == "Ana" then
++					first = first or note
++				end
++			end
++			S.expect(first ~= nil, "%s was not noticed", what)
++			if first then
++				S.log(
++					"%s: %s after %.1f s, %d times, worst %.1f",
++					what,
++					kind,
++					first.at - began,
++					L.count(kind),
++					first.how
++				)
++				S.expect(first.at - began <= within, "%s took %.1f s", what, first.at - began)
++			end
++			if only ~= false then
++				S.expect(#L.notes == L.count(kind), "%s was called something else as well", what)
++			end
++			S.expect(L.count(nil, clients[2]) == 0, "somebody else was accused")
++		end
++
++		local began
++		if not indoors then
++			-- ── the speed ───────────────────────────────────────────────────────
++			local function circle(times, radius)
++				return function(t, from)
++					local angle = speed * times * t / radius
++					return V.new(open.X + math.cos(angle) * radius, from.Y, open.Z + math.sin(angle) * radius)
++				end
++			end
++			rest(open + V.new(18, 0, 0))
++			L.move(ana, 9, circle(1, 18))
++			L.nobody("running in circles as fast as one may")
++			for _, times in { 2, 3 } do
++				for _, radius in { 18, 8 } do
++					rest(open + V.new(radius, 0, 0))
++					began = L.move(ana, 8, circle(times, radius))
++					noticed(
++						string.format("%d times the speed, a circle of %d", times, radius),
++						"Fast",
++						began,
++						5
++					)
++				end
++			end
++			rest(open - V.new(28, 0, 0))
++			began = L.move(ana, 6, function(t, from)
++				-- To and fro, 56 studs each way.
++				local gone = speed * 2 * t % 112
++				return from + V.new(if gone < 56 then gone else 112 - gone, 0, 0)
++			end)
++			noticed("twice the speed to and fro", "Fast", began, 5)
++
++			-- ── the air ─────────────────────────────────────────────────────────
++			rest()
++			began = L.move(ana, 6, function(t, from)
++				local angle = t * 1.5
++				return from + V.new(math.cos(angle) * 12 - 12, math.min(t * 15, 25), math.sin(angle) * 12)
++			end)
++			noticed("flying about", "Air", began, 4)
++			rest()
++			began = L.move(ana, 6, function(t, from)
++				-- Hovering is never quite still: it goes up and down by a hand.
++				return from + V.new(0, 25 + math.sin(t * 9) * 0.3, 0)
++			end)
++			noticed("hovering", "Air", began, 4)
++			rest()
++			-- Gliding down slowly from a roof's height.
++			began = L.move(ana, 5, function(t, from)
++				return from + V.new(math.sin(t * 2) * 9, 45 - t * 6, t * 4)
++			end)
++			noticed("gliding down", "Air", began, 4)
++
++			-- Straight on through the air at one speed, which a dead line looks like as well: but this one shoots.
++			rest()
++			S.G.core.S.task.spawn(function()
++				for _ = 1, 20 do
++					ana.shoot(open + V.new(6, -3, 0))
++					S.wait(0.3)
++				end
++			end)
++			began = L.move(ana, 6, function(t, from)
++				return from + V.new(t * 9, 30, 0)
++			end)
++			noticed("straight through the air, shooting", "Air", began, 5)
++
++			-- Nailed to a place over the horde, and shooting down.
++			rest()
++			checks.switch("Calm:off")
++			S.wait(6)
++			checks.switch("Calm:on")
++			table.clear(L.notes)
++			local over = open + V.new(0, 22, 0)
++			L.say(ana, open + V.new(0, 14, 0))
++			S.wait(0.4)
++			L.say(ana, over)
++			began = S.now()
++			for _ = 1, 24 do
++				ana.shoot(open + V.new(6, -3, 0))
++				S.wait(0.25)
++			end
++			noticed("standing still in the air and shooting", "Air", began, 5)
++
++			-- ── the jumps ───────────────────────────────────────────────────────
++			rest()
++			local far = open + V.new(150, 0, 60)
++			ana.walkTo(open + V.new(20, -3, 0), 5)
++			began = S.now()
++			ana.body():PivotTo(T.CFrame.new(far))
++			S.wait(1)
++			noticed("150 studs from a walk", "Far", began, 1, false)
++			rest()
++			-- Standing still for five seconds, with a line that is alive: a shot now and then.
++			for _ = 1, 25 do
++				ana.shoot(open + V.new(6, -3, 0))
++				S.wait(0.2)
++			end
++			table.clear(L.notes)
++			began = S.now()
++			ana.body():PivotTo(T.CFrame.new(open + V.new(110, 0, 40)))
++			S.wait(1)
++			noticed("117 studs after standing and shooting for five seconds", "Far", began, 1, false)
++			rest()
++			S.wait(6)
++			began = S.now()
++			ana.body():PivotTo(T.CFrame.new(open + V.new(0, 0, 330)))
++			S.wait(1)
++			noticed("330 studs after standing still for nine seconds without a word", "Far", began, 1, false)
++		end
++
++		-- ── the walls ───────────────────────────────────────────────────────
++		if indoors then
++			-- Straight across the maze and back, both ways, whatever stands there. (Its walls are short and most of these
++			-- go through near an end, which a runner could have gone round: the first one well in the middle tells.)
++			rest(open)
++			local since = S.now()
++			for _, way in { V.new(0, 0, 1), V.new(1, 0, 0), V.new(0, 0, -1) } do
++				rest(open)
++				local across = way:Cross(V.new(0, 1, 0))
++				L.move(ana, 9, function(t)
++					local gone = 18 * t
++					return open
++						+ way * (if gone < 80 then gone else 160 - gone)
++						+ across * math.sin(t * 3) * 1.5
++				end)
++				if L.count("Wall") > 0 then
++					break
++				end
++			end
++			noticed("through the walls of the maze", "Wall", since, 45)
++			return
++		end
++		local map = S.service("MapService"):getCurrentRoot()
++		local tried, loot = 0, 0
++		-- The loot room's first.
++		local walls = {}
++		for _, part in map:GetDescendants() do
++			local ofLoot = string.find(part:GetFullName(), "Lootroom", 1, true) ~= nil
++			table.insert(walls, if ofLoot then 1 else #walls + 1, part)
++		end
++		for _, wall in walls do
++			if
++				not wall:IsA("BasePart")
++				or not wall.CanCollide
++				or not wall.Anchored
++				or wall.Size.Y < 8
++				or math.max(wall.Size.X, wall.Size.Z) < 14
++				or math.min(wall.Size.X, wall.Size.Z) > 2
++				or tried >= 4
++			then
++				continue
++			end
++			local thin = if wall.Size.X < wall.Size.Z then V.new(1, 0, 0) else V.new(0, 0, 1)
++			local foot = wall.Position - V.new(0, wall.Size.Y / 2, 0)
++			local world = S.world()
++			local good = true
++			local floors = {}
++			for _, side in { 1, -1 } do
++				local at = foot + thin * side * 6 + V.new(0, 3, 0)
++				local floor = world:Raycast(at + V.new(0, 1, 0), V.new(0, -8, 0))
++				floors[side] = floor and floor.Position + V.new(0, 3, 0)
++				good = good
++					and floor ~= nil
++					and #world:GetPartBoundsInBox(T.CFrame.new(at), V.new(3, 4, 3)) == 0
++			end
++			if not good or world:Raycast(floors[1], floors[-1] - floors[1]) == nil then
++				continue
++			end
++			-- From outside in.
++			local middle = wall.Parent:GetPivot().Position
++			if (floors[1] - middle).Magnitude < (floors[-1] - middle).Magnitude then
++				floors[1], floors[-1] = floors[-1], floors[1]
++			end
++			tried += 1
++			if string.find(wall:GetFullName(), "Lootroom", 1, true) then
++				loot += 1
++			end
++			rest(floors[1])
++			local aside = thin:Cross(V.new(0, 1, 0))
++			L.move(ana, 2, function(t)
++				-- Up and down in front of it,
++				return floors[1] + aside * math.sin(t * math.pi) * 3
++			end)
++			local began_ = L.move(ana, 1.5, function(t)
++				-- and at a walk straight through it, and on to the side behind it.
++				local at = floors[1]:Lerp(floors[-1], math.min(t * 18 / 12, 1))
++				return at + aside * math.max(t - 0.8, 0) * 5
++			end)
++			S.wait(0.7)
++			noticed("through " .. wall:GetFullName(), "Wall", began_, 2)
++		end
++		S.expect(tried >= 2, "only %d walls to go through", tried)
++		S.log("%d of them the loot room's", loot)
++
++		-- Nobody was moved for any of it, and what the owner reads agrees.
++		local page = L.Watchbook.of(ana.player)
++		S.expect(page and page.Fast and page.Air and page.Far and page.Wall, "all four are in the book")
++		S.expect(
++			page.Fast.worst >= 2 and page.Fast.worst < 4,
++			"three times too fast, and it says %.1f",
++			page.Fast.worst
++		)
++		local day = L.Watchbook.takeDay()
++		S.expect(day.Fast == 1 and day.Air == 1 and day.Far == 1 and day.Wall == 1, "one person each")
++		S.expect(L.Watchbook.takePlayed() == 2, "out of two")
++		local before = ana.root().Position
++		S.wait(1)
++		S.expect((ana.root().Position - before).Magnitude < 1, "nobody is put back while it only counts")
++		S.log("%s", S.service("MoveWatch"):test("watch") and select(2, S.service("MoveWatch"):test("watch")))
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_lib.luau /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_lib.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_lib.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_lib.luau	2026-12-29 06:46:13.271777864 +0000
+@@ -0,0 +1,227 @@
++--[[
++	watch_lib — (no test itself) what the watch_ scenarios have in common: a list of what Security/MoveWatch has noticed,
++	a body that is put where a cheat would have it, and a line between a player and the server that hangs, jerks and
++	delivers everything at once.
++
++	The engine's players walk with a body the server moves. So a bad line is put where MoveWatch asks for the place
++	(`MoveWatch.placeOf`): what it is told is what a real server would have been told, late. While a line hangs nothing
++	of that player comes in, so what they fire waits as well and comes with the first place after it.
++]]
++
++return function(S)
++	local L = {}
++	local clock = S.G.core.S
++	local T = S.G.core.T
++	local Vector3, CFrame = T.Vector3, T.CFrame
++	local Watchbook = S.module("Security/Watchbook")
++	local Rules = S.module("Security/WatchRules")
++	local watch = S.service("MoveWatch")
++	local survivors = S.service("SurvivorService")
++	L.Rules, L.Watchbook, L.watch = Rules, Watchbook, watch
++
++	-- ── what was noticed ────────────────────────────────────────────────────
++
++	L.notes = {}
++	Watchbook.noted:connect(function(player, kind, how)
++		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++		local note = { who = player.Name, kind = kind, how = how, at = clock.now }
++		table.insert(L.notes, note)
++		S.log(
++			"  noticed: %s %s, %.1f times, %s at %s",
++			note.who,
++			kind,
++			how,
++			survivors:getState(player),
++			tostring(root and root.Position)
++		)
++	end)
++	-- How many notes there are of a kind (or of any), about whom, since when.
++	function L.count(kind: string?, client: any?, since: number?): number
++		local n = 0
++		for _, note in L.notes do
++			if
++				(kind == nil or note.kind == kind)
++				and (client == nil or note.who == client.name)
++				and note.at >= (since or 0)
++			then
++				n += 1
++			end
++		end
++		return n
++	end
++	-- Nobody at all, or a fail that says who.
++	function L.nobody(what: string)
++		local words = {}
++		for _, note in L.notes do
++			table.insert(
++				words,
++				string.format("%s %s x%.1f at %.0f s", note.who, note.kind, note.how, note.at)
++			)
++		end
++		S.expect(#L.notes == 0, "%s: %s", what, table.concat(words, ", "))
++		table.clear(L.notes)
++	end
++
++	-- ── a body, put where one likes ─────────────────────────────────────────
++
++	--[[ What a changed client does: every frame it says where it is. `where(t, from)` gives the middle of the body. ]]
++	function L.move(client: any, seconds: number, where: (number, any) -> any): number
++		client.stand()
++		local from = client.root().Position
++		local began = clock.now
++		while clock.now - began < seconds do
++			local root = client.root()
++			if not root then
++				break
++			end
++			local at = where(clock.now - began, from)
++			if at then
++				client.body():PivotTo(CFrame.new(at))
++				root.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
++			end
++			S.wait(0)
++		end
++		return began
++	end
++
++	--[[ A body that does not move by a hair, which the engine's own never does in the air. `at` nil: its own again. ]]
++	local held: { [any]: any } = {}
++	function L.say(client: any, at: any)
++		held[client.root()] = at
++	end
++
++	-- ── a line ──────────────────────────────────────────────────────────────
++
++	--[[ line = { every = seconds between two places that arrive, hang = { least, most }, after = { least, most } seconds
++	     between two hangs, glide = seconds a hang's walk is spread over when it ends, on = true: the server thinks the
++	     body on in the way it went while nothing comes in } ]]
++	local lines: { [any]: any } = {}
++	local random = T.Random.new(99 + S.opt("seed", 1))
++	function L.line(client: any, line: any)
++		local mine = {
++			line = line,
++			client = client,
++			at = nil,
++			heard = clock.now,
++			hangs = 0,
++			till = 0,
++			nextHang = clock.now
++				+ (if line.after then random:NextNumber(line.after[1], line.after[2]) else math.huge),
++			waiting = {},
++			root = nil,
++		}
++		lines[client] = mine
++		mine.fire = client.fire
++		client.fire = function(...)
++			if clock.now < mine.till then
++				table.insert(mine.waiting, table.pack(...))
++			else
++				mine.fire(...)
++			end
++		end
++		return mine
++	end
++	function L.goodLine(client: any)
++		local mine = lines[client]
++		if mine then
++			client.fire = mine.fire
++			lines[client] = nil
++		end
++	end
++	function L.hang(client: any, seconds: number)
++		lines[client].till = clock.now + seconds
++		lines[client].hangs += 1
++	end
++
++	local plain = watch.placeOf
++	watch.placeOf = function(root)
++		if held[root] then
++			return held[root]
++		end
++		for client, mine in lines do
++			if client.root() ~= root then
++				continue
++			end
++			local real, now = plain(root), clock.now
++			local ok, owner = pcall(root.GetNetworkOwner, root)
++			if not ok or owner ~= client.player or mine.root ~= root then
++				-- The server has the body itself, or it is a new one: it knows where it is.
++				mine.root, mine.at, mine.from, mine.heard = root, real, nil, now
++				return real
++			end
++			if now >= mine.nextHang then
++				mine.nextHang = now + random:NextNumber(mine.line.after[1], mine.line.after[2])
++				mine.till = now + random:NextNumber(mine.line.hang[1], mine.line.hang[2])
++				mine.hangs += 1
++			end
++			if now < mine.till then
++				if mine.line.on and mine.went then
++					mine.at += mine.went * (now - mine.lastAsked)
++				end
++				mine.lastAsked, mine.hung = now, true
++				return mine.at
++			end
++			if mine.hung then
++				mine.hung = false
++				mine.from, mine.back = mine.at, now
++				for _, packed in mine.waiting do
++					mine.fire(table.unpack(packed, 1, packed.n))
++				end
++				table.clear(mine.waiting)
++			end
++			local glide = mine.line.glide or 0
++			if mine.from and now - mine.back < glide then
++				mine.at = mine.from + (real - mine.from) * ((now - mine.back) / glide)
++			elseif now - mine.heard >= (mine.line.every or 0) then
++				mine.from = nil
++				local before, since = mine.at, mine.heard
++				mine.at, mine.heard = real, now
++				local flat = Vector3.new(real.X - before.X, 0, real.Z - before.Z)
++				mine.went = if now > since and flat.Magnitude / (now - since) < 45
++					then flat / (now - since)
++					else nil
++			end
++			mine.lastAsked = now
++			return mine.at
++		end
++		return plain(root)
++	end
++
++	-- ── places ──────────────────────────────────────────────────────────────
++
++	--[[ A frame of the server that takes so long. Every wait and every place that was due in it comes in the next one. ]]
++	function L.stutter(seconds: number)
++		local hz = clock.hz
++		clock.hz = 1 / seconds
++		S.wait(0)
++		clock.hz = hz
++	end
++
++	--[[ Open ground of the map: a square of `size` studs with a floor and nothing on it, as near to `near` as there is. ]]
++	function L.open(near: any, size: number): any
++		local world = S.world()
++		for ring = 0, 30 do
++			for turn = 0, 15 do
++				local angle = turn / 16 * 2 * math.pi
++				local at = near + Vector3.new(math.cos(angle) * ring * 10, 0, math.sin(angle) * ring * 10)
++				local floor = world:Raycast(at + Vector3.new(0, 1, 0), Vector3.new(0, -12, 0))
++				local good = floor ~= nil
++				for x = -size / 2, size / 2, 6 do
++					for z = -size / 2, size / 2, 6 do
++						if good then
++							local spot = floor.Position + Vector3.new(x, 0, z)
++							local under = world:Raycast(spot + Vector3.new(0, 30, 0), Vector3.new(0, -40, 0))
++							good = under ~= nil and math.abs(under.Position.Y - floor.Position.Y) < 0.5
++						end
++					end
++				end
++				if good then
++					return floor.Position + Vector3.new(0, 3, 0)
++				end
++			end
++		end
++		return nil
++	end
++
++	return L
++end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_lines.luau /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_lines.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_lines.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_lines.luau	2026-12-29 06:49:21.746844804 +0000
+@@ -0,0 +1,221 @@
++--[[
++	watch_lines — bad connections and a server that is late, and nobody accused (Security/MoveWatch): on foot across the
++	map and through its houses while the line hangs for one to five seconds, over and over, and the body is then at once
++	where its walk is, or glides there, or was thought on straight ahead by the server meanwhile; a body that arrives four
++	times a second, or once; a line that dies in the middle of a jump, and on a trigger held down; frames of the server
++	that take half a second to four; a server that manages five frames a second. Then a whole round by bots of whom
++	everybody has another bad line. `mode=`, `map=`, `seed=`; `only=round` or `only=walks`.
++]]
++
++return {
++	seconds = 4000,
++	config = { studio = true },
++	run = function(S)
++		local L = S.use("watch_lib")
++		local checks = S.use("checks")
++		local bots = S.use("bots")
++		local T = S.G.core.T
++		local V = T.Vector3
++		local clock = S.G.core.S
++		local only = S.opt("only", "both")
++		local random = T.Random.new(5 + S.opt("seed", 1))
++
++		local LINES = {
++			{ name = "hangs and is there at once", hang = { 1, 5 }, after = { 1, 6 } },
++			{ name = "hangs and glides", hang = { 1, 5 }, after = { 1, 6 }, glide = 0.4 },
++			{ name = "hangs and is thought on", hang = { 0.5, 3 }, after = { 2, 6 }, on = true },
++			{ name = "four places a second", every = 0.25 },
++			{ name = "a place a second", every = 1 },
++			{ name = "four a second and hangs", every = 0.25, hang = { 1, 5 }, after = { 1, 5 } },
++			{ name = "short hangs, one after the other", hang = { 0.3, 1.2 }, after = { 0.2, 1 } },
++			{ name = "glides for a second", hang = { 2, 5 }, after = { 1, 4 }, glide = 1 },
++		}
++
++		local clients =
++			S.round({ map = S.opt("map", "Clinton"), mode = S.opt("mode", "Classic"), players = 4 })
++		S.ready(clients)
++
++		if only ~= "round" then
++			S.expect(checks.switch("Calm:on"))
++			S.expect(checks.switch("God:on"))
++			S.wait(6)
++			table.clear(L.notes)
++			local map = S.service("MapService"):getCurrentRoot()
++			local home = clients[1].root().Position
++			-- Everywhere one can go: the houses' floors, the items, the street.
++			local places = {}
++			for _, part in map:GetDescendants() do
++				if
++					part:IsA("BasePart")
++					and part.CanCollide
++					and part.Size.X * part.Size.Z > 60
++					and part.Size.Y < 2
++				then
++					local at = part.Position + V.new(0, part.Size.Y / 2, 0)
++					if math.abs(at.Y - home.Y) < 8 and (at - home).Magnitude < 260 then
++						table.insert(places, at)
++					end
++				end
++			end
++			-- And where all of it is one floor, anywhere on that.
++			for _ = 1, 200 do
++				if #places < 30 then
++					local at = home + V.new(random:NextNumber(-120, 120), 0, random:NextNumber(-120, 120))
++					local floor = S.world():Raycast(at, V.new(0, -8, 0))
++					if floor and #S.world():GetPartBoundsInBox(T.CFrame.new(at), V.new(4, 4, 4)) == 0 then
++						table.insert(places, floor.Position)
++					end
++				end
++			end
++			S.expect(#places >= 6, "only %d places to walk to", #places)
++			for index, line in LINES do
++				local walkers = {}
++				for i, client in clients do
++					L.line(client, line)
++					walkers[i] = false
++					S.G.core.S.task.spawn(function()
++						local ends = clock.now + 60
++						while clock.now < ends do
++							client.walkTo(places[random:NextInteger(1, #places)], 14, 4)
++							if i == 2 then
++								for _ = 1, 8 do
++									client.shoot(client.root().Position + V.new(9, 0, 0))
++									S.wait(0.2)
++								end
++							elseif i == 3 then
++								client.humanoid().Jump = true
++							end
++							S.wait(random:NextNumber(0, 2))
++						end
++						walkers[i] = true
++					end)
++				end
++				S.till(function()
++					return walkers[1] and walkers[2] and walkers[3] and walkers[4]
++				end, 90, "a walk")
++				for _, client in clients do
++					L.goodLine(client)
++				end
++				S.wait(3)
++				L.nobody("the line " .. line.name)
++				S.log("%d of %d: %s, a minute of walking by four", index, #LINES, line.name)
++			end
++
++			-- Exactly so long, on the open ground, running straight on.
++			local ana = clients[1]
++			local open = L.open(home, 60) or home + V.new(0, 200, 0)
++			for _, seconds in { 1, 2, 3, 4, 5, 9 } do
++				for _, glide in { 0, 0.5 } do
++					L.goodLine(ana)
++					ana.body():PivotTo(T.CFrame.new(open))
++					L.watch:excuse(ana.player, 0.1, "a test")
++					S.wait(2)
++					L.line(ana, { glide = glide })
++					local speed = ana.humanoid().WalkSpeed
++					local hung = false
++					L.move(ana, 2 + seconds, function(t, from)
++						if t > 0.6 and not hung then
++							hung = true
++							L.hang(ana, seconds)
++						end
++						local angle = speed * t / 25
++						return V.new(
++							open.X + math.sin(angle) * 25,
++							from.Y,
++							open.Z - 25 + math.cos(angle) * 25
++						)
++					end)
++					S.wait(1)
++					L.nobody(string.format("a line that hung for %d seconds of running", seconds))
++				end
++			end
++			-- And away in a straight line from where one has stood for a while, with the trigger down until it died.
++			for _, seconds in { 2, 5 } do
++				L.goodLine(ana)
++				ana.body():PivotTo(T.CFrame.new(open))
++				L.watch:excuse(ana.player, 0.1, "a test")
++				S.wait(1)
++				L.line(ana, {})
++				for _ = 1, 15 do
++					ana.shoot(open + V.new(9, 0, 0))
++					S.wait(0.2)
++				end
++				L.hang(ana, seconds)
++				local speed = ana.humanoid().WalkSpeed
++				L.move(ana, seconds + 0.5, function(t, from)
++					return from + V.new(0, 0, -speed * t)
++				end)
++				S.wait(1)
++				L.nobody("shooting, then a line that hung")
++			end
++			-- In the middle of a jump.
++			for _, seconds in { 2, 5 } do
++				L.goodLine(ana)
++				ana.body():PivotTo(T.CFrame.new(open))
++				S.wait(2)
++				L.line(ana, {})
++				local hung = false
++				L.move(ana, seconds + 1.5, function(t, from)
++					if t > 0.25 and not hung then
++						hung = true
++						L.hang(ana, seconds)
++					end
++					local up = math.max(50 * t - 98 * t * t, 0)
++					return from + V.new(18 * t, up, 0)
++				end)
++				S.wait(1)
++				L.nobody("a line that hung in the middle of a jump")
++			end
++			L.goodLine(ana)
++
++			-- A server that is late itself: half a second to four in one frame, while everybody runs.
++			for _, seconds in { 0.5, 1, 2, 4 } do
++				for _ = 1, 4 do
++					for _, client in clients do
++						client.head(places[random:NextInteger(1, #places)], 4)
++					end
++					S.wait(random:NextNumber(0.5, 2.5))
++					L.stutter(seconds)
++				end
++				S.wait(2)
++				L.nobody(string.format("frames of %.1f s", seconds))
++			end
++			-- And five frames a second for half a minute.
++			local hz = clock.hz
++			clock.hz = 5
++			for _ = 1, 10 do
++				for _, client in clients do
++					client.head(places[random:NextInteger(1, #places)], 4)
++				end
++				S.wait(3)
++			end
++			clock.hz = hz
++			S.wait(3)
++			L.nobody("five frames a second")
++			S.expect(checks.switch("Calm:off"))
++			S.expect(checks.switch("God:off"))
++		end
++
++		if only ~= "walks" then
++			for i, client in clients do
++				L.line(client, LINES[(i - 1 + S.opt("seed", 1)) % #LINES + 1])
++			end
++			local over = false
++			clients[1].on("RoundEnded", function()
++				over = true
++			end)
++			local team = bots.team(clients, { skill = 0.5 })
++			local ends = S.now() + S.opt("for", 600)
++			while not over and S.now() < ends do
++				S.wait(1)
++				checks.help(clients)
++				if random:NextNumber() < 0.03 then
++					L.stutter(random:NextNumber(0.3, 2.5))
++				end
++			end
++			bots.stop(team)
++			S.log("the round: %s after %.0f s", if over then "over" else "still on", S.now())
++			L.nobody("a round of bad lines")
++		end
++	end,
++}
