@@ -1,0 +1,424 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/client/UI/LastCall.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/src/client/UI/LastCall.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/client/UI/LastCall.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/src/client/UI/LastCall.lua	2026-12-29 08:37:54.077508087 +0000
+@@ -470,6 +470,15 @@
+ 		else UDim2.new(1, -PAD * 2, 0.5, 0)
+ end
+ 
++--[[ A controller that stood on something that has just gone stands on PLAY then: with nothing selected its stick would
++     do nothing at all. ]]
++local function toPlay()
++	GuiService.SelectedObject = nil
++	local menu = Registry.find("MainMenuController")
++	local _, play = menu:spot("Play")
++	GamepadFocus.capture(play)
++end
++
+ function LastCall:unfold(on: boolean)
+ 	on = on and self.shown and self.fits
+ 	if self.open == on then
+@@ -501,7 +510,7 @@
+ 		if self.shown then
+ 			GamepadFocus.capture(self.strip.button)
+ 		else
+-			GuiService.SelectedObject = nil
++			toPlay()
+ 		end
+ 	end
+ end
+@@ -552,7 +561,7 @@
+ 			self:unfold(false)
+ 		end
+ 		if not shown and GuiService.SelectedObject == self.strip.button then
+-			GuiService.SelectedObject = nil
++			toPlay()
+ 		end
+ 		self.strip.button.Visible = shown
+ 	end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/screens_owner.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_owner.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/screens_owner.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_owner.luau	2026-12-29 08:42:33.466694047 +0000
+@@ -0,0 +1,207 @@
++--[[
++	screens_owner — the owner's two pages in the middle of everything else (run with boot=0): thirty people with the longest
++	names there are, keys pressed on REMOVED AND BANNED while a name is typed and after it, SETTINGS' own key, the round
++	that begins, ends, and the owner who dies with a page open, and the controls given back after each.
++]]
++
++local Config = require(moduleAt("shared/Config/GameConfig"))
++me._p.UserId = Config.Owners[1]
++me._p.Name, me.DisplayName = "spacecase201", "spacecase201"
++boot()
++Registry = require(moduleAt("shared/Util/Registry"))
++Attributes = require(moduleAt("shared/Net/Attributes"))
++PA = Attributes.Player
++local GA = Attributes.Game
++local KEY = Enum.KeyCode
++local W = game:GetService("Workspace")
++local GuiService = game:GetService("GuiService")
++local Menu = menu({ rounds = 30 })
++local List, Page = Registry.find("PlayerListController"), Registry.find("BouncerPage")
++local Input = Registry.find("InputController")
++
++local PANELS = {
++	"FL_Settings", "FL_Shop", "FL_Inventory", "FL_Career", "FL_Leaderboard", "FL_Codes_Panel", "FL_Loadouts", "FL_Play",
++	"FL_Backpack", "FL_Requisitions", "FL_Pause", "FL_PlayerList", "FL_Abilities_Panel", "FL_Gunsmith", "FL_Notes",
++}
++local function others(): string
++	local out = {}
++	for _, name in PANELS do
++		local screen = playerGui:FindFirstChild(name)
++		if screen and screen.Enabled and name ~= "FL_Notes" then
++			table.insert(out, name)
++		end
++	end
++	return table.concat(out, " ")
++end
++local KEYS = { "W", "A", "S", "D", "O", "Tab", "M", "B", "E", "F", "G", "H", "I", "J", "K", "L", "N", "P", "Q", "R", "T", "U", "V", "X", "Z", "C", "One", "Two", "Space", "LeftShift" }
++
++-- ── thirty people ───────────────────────────────────────────────────────────
++local people, here = {}, {}
++for i = 1, 29 do
++	local name = if i % 3 == 0 then "WWWWWWWWWWWWWWWWWW" .. (10 + i) elseif i % 3 == 1 then "Ann_" .. i else "Illustrious_Person" .. i
++	local who = E.addPlayer(name, 4000 + i, if i % 2 == 0 then "WWWWWWWWWWWWWWWWWWWW" else name)
++	who:SetAttribute(PA.Level, 100)
++	who:SetAttribute(PA.WornBadges, "FirstNight,FirstLight,AlphaSurvivor")
++	table.insert(people, who)
++	local notes = {}
++	for _, kind in { "Air", "Far", "Fast", "Wall", "Shots", "Hits", "Reach", "Pass", "Flood" } do
++		table.insert(notes, { kind = kind, count = 999, worst = 88.8 })
++	end
++	table.insert(here, { id = 4000 + i, notes = notes })
++end
++List:open()
++run(1)
++hear("BouncerNews", { kind = "Here", list = here })
++run(1)
++local screen = gui("FL_PlayerList")
++local function tidy(gui_, tag: string)
++	checkGlass(gui_, tag)
++	checkFingers(gui_, tag)
++	for _, each in spills(gui_) do
++		if not string.find(pathOf(each.object), "NameCard", 1, true) then
++			fail("%s: '%s' is %.0f wide in %.0f", tag, each.text, each.wide, each.room)
++		end
++	end
++end
++SHOT("thirty")
++tidy(screen, "thirty")
++local function row(who): any
++	for _, frame in screen:FindFirstChild("List", true):GetChildren() do
++		if frame.Name == "Row" and frame.LayoutOrder == who then
++			return frame
++		end
++	end
++	return nil
++end
++local last = row(30)
++tap(last:FindFirstChild("Press"))
++run(1)
++SHOT("thirty_last")
++tidy(screen, "the last of thirty is open")
++local foot, listAt = { absolute(last) }, { absolute(screen:FindFirstChild("List", true)) }
++expect(foot[2] + foot[4] <= listAt[2] + listAt[4] + 1, "all of the open row can be seen without scrolling")
++expect(foot[2] >= listAt[2] - 1 or foot[4] > listAt[4], "its name as well")
++tap(last.Bouncer.Bounce2)
++run(0.8)
++tidy(screen, "how long")
++tap(last.Bouncer.Bounce1)
++run(0.8)
++SHOT("thirty_sure")
++tidy(screen, "sure")
++expect(string.find(last.Bouncer.Bounce1.Label.Text, "^SURE%?"), "it asks: %s", last.Bouncer.Bounce1.Label.Text)
++run(7)
++List:close()
++run(0.5)
++
++-- ── keys on the page ────────────────────────────────────────────────────────
++List:open()
++run(0.5)
++tap(screen:FindFirstChild("Panel", true):FindFirstChild("Bouncer"))
++run(0.6)
++expect(Page:isOpen(), "the page is open")
++local mine = gui("FL_BouncerPage")
++local field = mine:FindFirstChild("Input", true)
++hear("BouncerNews", { kind = "Page", left = {}, bans = {} })
++run(0.5)
++if not DEVICE.pad then
++	tap(field)
++	run(0.3)
++	expect(field:IsFocused(), "the box is being typed in")
++	for _, name in KEYS do
++		key(KEY[name])
++	end
++	run(0.3)
++	expect(Page:isOpen() and others() == "", "typing opens nothing (%s)", others())
++	key(KEY.Return)
++	run(0.3)
++	-- Not typing now.
++	field:ReleaseFocus()
++	run(0.2)
++	for _, name in KEYS do
++		key(KEY[name])
++		run(0.1)
++		expect(Page:isOpen() and others() == "", "%s over the page opens nothing (%s)", name, others())
++		if others() ~= "" then
++			SHOT("over_" .. name)
++			key(KEY[name])
++			run(0.3)
++		end
++		if not Page:isOpen() then
++			List:close()
++			Page:open()
++			run(0.3)
++		end
++	end
++end
++Page:close()
++List:close()
++run(0.5)
++
++-- ── the round begins under it ───────────────────────────────────────────────
++Page:open()
++run(0.5)
++expect(Page:isOpen(), "open in the menu")
++if not DEVICE.pad then
++	tap(field)
++	run(0.2)
++end
++guns()
++round({ wave = 2, mates = 0 })
++Menu:close()
++run(1)
++expect(not Page:isOpen() and not field:IsFocused(), "the round takes the page and the box")
++expect(others() == "", "nothing else is up (%s)", others())
++expect(Input:isEnabled(), "and the controls are the player's")
++SHOT("round")
++
++-- ── in the round ────────────────────────────────────────────────────────────
++local function controls(tag: string)
++	expect(Input:isEnabled(), "%s: the controls are the player's", tag)
++	expect(GuiService.SelectedObject == nil or not GuiService.SelectedObject:IsDescendantOf(mine), "%s: nothing of the page is selected", tag)
++end
++List:open()
++run(0.5)
++Page:open()
++expect(not Page:isOpen(), "not over the list itself")
++tap(screen:FindFirstChild("Panel", true):FindFirstChild("Bouncer"))
++run(0.6)
++expect(Page:isOpen() and not Input:isEnabled(), "open in a round, and the controls are away")
++hear("BouncerNews", { kind = "Page", left = { { id = 4001, name = "Ann_1", display = "Ann_1", ago = 3 } }, bans = {} })
++run(0.4)
++SHOT("in_round")
++tidy(mine, "in a round")
++-- The owner goes down, dies, and watches.
++for _, now in { "Incapacitated", "Dead" } do
++	me:SetAttribute(PA.State, now)
++	hear("SurvivorStateChanged", { player = me, state = now })
++	run(1)
++	expect(not Input:isEnabled(), "%s: the page still has the controls", now)
++	tidy(mine, now)
++	SHOT(now)
++end
++tap(mine:FindFirstChild("Close", true))
++run(0.5)
++expect(List:isOpen(), "back to the names")
++tap(screen:FindFirstChild("Close", true))
++run(0.5)
++me:SetAttribute(PA.State, "Healthy")
++hear("SurvivorStateChanged", { player = me, state = "Healthy" })
++run(1)
++controls("closed again")
++
++-- ── the round ends with it open ─────────────────────────────────────────────
++Page:open()
++run(0.5)
++expect(Page:isOpen(), "open once more")
++W:SetAttribute(GA.RoundState, "Victory")
++hear("RoundStateChanged", { state = "Victory", payload = {} })
++hear("RoundEnded", { outcome = "Victory", mode = "Classic", map = "Zombieville", wave = 12, waves = 12, stats = {} })
++run(6)
++SHOT("ended")
++print("after the end: page", Page:isOpen(), "others", others(), "menu", Menu:isOpen())
++if Page:isOpen() then
++	tap(mine:FindFirstChild("Close", true))
++	run(0.5)
++	List:close()
++	run(0.5)
++end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/screens_strip.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_strip.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/screens_strip.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/screens//tree/tests/rig/scenes/screens_strip.luau	2026-12-29 08:38:07.366660983 +0000
+@@ -0,0 +1,172 @@
++--[[
++	screens_strip — the strip about Beta (UI/LastCall) beside everything else the menu has up at the same time: the money of
++	somebody rich, a long name, a party of four, a round that is counted down, and a controller on a screen
++	that is touched, which goes to it, unfolds it and never stands on nothing.
++]]
++
++local GuiService = game:GetService("GuiService")
++local WHO = { badges = { AlphaSurvivor = true } }
++me.DisplayName = "WWWWWWWWWWWWWWWWWWWW"
++local Menu = menu({ rounds = 400, level = 100, dollars = 1234567, scrip = 98765, extra = WHO })
++run(2)
++local screen = gui("FL_MainMenu")
++local strip, rest = screen:FindFirstChild("LastCall", true), screen:FindFirstChild("LastCallRest", true)
++local Config = require(moduleAt("shared/Config/BetaConfig"))
++
++local function shown(object): boolean
++	return ui.shown(object)
++end
++local function rect(object)
++	local x, y, w, h = absolute(object)
++	return { x, y, x + w, y + h }
++end
++local function mine(object): boolean
++	return object == strip or object == rest or object:IsDescendantOf(strip) or object:IsDescendantOf(rest)
++end
++-- Every word and every button on every screen that is on, against the strip.
++local function clear(tag: string)
++	if not shown(strip) then
++		return
++	end
++	local at = rect(strip.Paper)
++	for _, each in playerGui:GetChildren() do
++		if each:IsA("ScreenGui") and each.Enabled then
++			for _, list in { words(each), buttons(each) } do
++				for _, entry in list do
++					local r, set = entry.rect, entry.set
++					if mine(entry.object) or not r then
++						continue
++					end
++					if set then
++						local wide = r[3] - r[1]
++						local over = wide - set.width
++						local ax = entry.object.TextXAlignment.Name
++						if over > 0 then
++							local from = r[1] + (if ax == "Left" then 0 elseif ax == "Right" then over else over / 2)
++							r = { from, r[2], from + set.width, r[4] }
++						end
++					end
++					local w = math.min(at[3], r[3]) - math.max(at[1], r[1])
++					local h = math.min(at[4], r[4]) - math.max(at[2], r[2])
++					expect(
++						not (w > 1 and h > 3),
++						"%s: the strip lies on %s '%s' by %.0f x %.0f",
++						tag,
++						entry.object:GetFullName(),
++						entry.text or "",
++						w,
++						h
++					)
++				end
++			end
++		end
++	end
++end
++
++for _, left in { false, 13.5, 0.4 } do
++	Config.At = if left then workspace:GetServerTimeNow() + left * 86400 else nil
++	run(0.5)
++	expect(shown(strip), "it is there for somebody rich")
++	clear("rich, " .. tostring(left))
++	if left == 13.5 then
++		SHOT("rich")
++	end
++end
++who({ dollars = 999999999 })
++run(0.5)
++clear("as rich as can be")
++SHOT("richest")
++who({ dollars = 1234567 })
++
++-- ── a party ─────────────────────────────────────────────────────────────────
++for i, name in { "NightOwl_77", "LampLighter_XL_and_more", "Moth" } do
++	E.addPlayer(name, 3000 + i, name)
++end
++hear("PartyState", {
++	inParty = true,
++	host = "NightOwl_77",
++	members = { "NightOwl_77", me.Name, "LampLighter_XL_and_more", "Moth" },
++	ready = { "Moth" },
++	invited = {},
++	mode = "Campaign",
++	code = "ABCD",
++	invitedBy = "",
++})
++run(1)
++clear("in a party")
++SHOT("party")
++
++-- ── a round is on its way ───────────────────────────────────────────────────
++local function lobby(armed: boolean)
++	hear("LobbyStateChanged", {
++		mode = "Classic",
++		countdown = if armed then 19 else 0,
++		endsAt = if armed then workspace:GetServerTimeNow() + 19 else 0,
++		players = 4,
++		starring = {},
++		maxPlayers = 8,
++		canStart = armed,
++		awaitingChoice = not armed,
++		joined = armed,
++		inProgress = false,
++		waveIndex = 0,
++		joinable = true,
++		pickedBy = "",
++	})
++end
++lobby(true)
++run(1.5)
++clear("counted down")
++SHOT("countdown")
++run(16)
++clear("the last seconds")
++SHOT("last_seconds")
++lobby(false)
++run(1)
++
++-- ── a controller ────────────────────────────────────────────────────────────
++local KEY = Enum.KeyCode
++if strip.Active and shown(strip) then
++	pad(KEY.DPadDown)
++	pad(KEY.DPadUp)
++	run(0.3)
++	expect(GuiService.SelectedObject ~= nil, "a controller stands somewhere in the menu")
++	local way = walk(strip)
++	expect(way ~= nil, "the D-pad leads to the strip")
++	GuiService.SelectedObject = strip
++	pad(KEY.ButtonA)
++	run(0.5)
++	expect(shown(rest), "A unfolds it")
++	expect(GuiService.SelectedObject == rest, "and the ring is on the paper")
++	pad(KEY.ButtonB)
++	run(0.5)
++	expect(not shown(rest), "B folds it")
++	expect(GuiService.SelectedObject == strip, "and the ring is back (%s)", tostring(GuiService.SelectedObject))
++	pad(KEY.ButtonA)
++	run(0.5)
++	pad(KEY.ButtonA)
++	run(0.5)
++	expect(not shown(rest) and GuiService.SelectedObject == strip, "A on it folds it as well")
++	-- It goes under the ring.
++	GuiService.SelectedObject = strip
++	hear("BadgeEarned", { ids = { "BigGame" }, before = false })
++	run(3)
++	expect(not shown(strip), "a badge's card comes and it is gone")
++	expect(
++		GuiService.SelectedObject ~= nil and shown(GuiService.SelectedObject),
++		"the ring is still on something"
++	)
++	run(14)
++	GuiService.SelectedObject = strip
++	pad(KEY.ButtonA)
++	run(0.5)
++	expect(shown(rest), "unfolded once more")
++	hear("BadgeEarned", { ids = { "LootRoom" }, before = false })
++	run(3)
++	expect(not shown(rest), "a card folds the paper")
++	expect(
++		GuiService.SelectedObject ~= nil and shown(GuiService.SelectedObject),
++		"and the ring is on something"
++	)
++	SHOT("ring")
++end

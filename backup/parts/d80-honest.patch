@@ -1,0 +1,796 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/GateRules.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/GateRules.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/GateRules.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/GateRules.lua	2026-12-29 08:38:22.421489606 +0000
+@@ -15,8 +15,9 @@
+ 	--[[ A gun, a blade or a shove more often than it can. Every shot a client sends costs its gun's own delay (and the
+ 	     time to draw it, when it is another gun than before), and the clock on the wall pays it back. `Ahead` is how
+ 	     many seconds somebody may be in front of the clock: a line that hangs brings everything at once, and is in
+-	     front by as long as it hung. Whoever fires twice as fast as the gun is there after as many seconds of it. ]]
+-	Shots = { Ahead = 8 },
++	     front by as long as it hung. Whoever fires twice as fast as the gun is there after as many seconds of it.
++	     (It was 8: a belt that is held down through ten seconds of a dead line is ten ahead when it comes.) ]]
++	Shots = { Ahead = 12 },
+ 
+ 	--[[ A shot from where the shooter is not. Their game says where the camera was, their body comes along a moment
+ 	     later, so a shot from `Far` studs off is looked at again after `Wait` seconds: by then the body has come past
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/Habits.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/Habits.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/Habits.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/Habits.lua	2026-12-29 08:38:22.417486366 +0000
+@@ -24,11 +24,11 @@
+ 	owed: number, -- until when the hands would be busy with all they have done
+ 	since: number, -- when they began without a rest
+ 	spent: number, -- how many seconds of work it was since then
+-	last: string, -- which gun it was
+ }
+ type Stray = { origin: Vector3, off: number, nearest: number, was: Vector3, till: number, root: BasePart }
+ type Page = {
+ 	clocks: { [string]: Clock },
++	hand: string?, -- the gun of the last shot
+ 	strange: { [string]: { number } },
+ 	tokens: { [string]: { left: number, at: number } },
+ 	stray: Stray?,
+@@ -40,35 +40,24 @@
+ local function pageOf(player: Player): Page
+ 	local page = pages[player]
+ 	if not page then
+-		page = { clocks = {}, strange = {}, tokens = {}, stray = nil, played = nil }
++		page = { clocks = {}, hand = nil, strange = {}, tokens = {}, stray = nil, played = nil }
+ 		pages[player] = page
+ 	end
+ 	return page
+ end
+ 
+---[[ Something that takes `cost` seconds by the hands of an honest player was asked for, whether or not it was granted.
+-     `with` is the weapon it was done with, and `draw` what it costs to take that one out, if it was another before.
+-
+-     What counts is how far all of it together is ahead of the clock on the wall. For somebody who plays that is never more
+-     than their line hung for; for a client that is too fast it grows for as long as it goes on. ]]
+-function Habits.hurry(player: Player, what: string, cost: number, with: string?, draw: number?)
+-	if not GateRules.Enabled or cost ~= cost or cost <= 0 then
+-		return
+-	end
++-- `cost` seconds more on the clock called `what`.
++local function pay(player: Player, what: string, cost: number)
+ 	local now = os.clock()
+ 	local clocks = pageOf(player).clocks
+ 	local clock = clocks[what]
+ 	if not clock then
+-		clock = { owed = now, since = now, spent = 0, last = "" }
++		clock = { owed = now, since = now, spent = 0 }
+ 		clocks[what] = clock
+ 	end
+ 	if clock.owed <= now then
+ 		clock.owed, clock.since, clock.spent = now, now, 0
+ 	end
+-	if with and with ~= clock.last then
+-		cost += if clock.last ~= "" then draw or 0 else 0
+-		clock.last = with
+-	end
+ 	clock.owed += cost
+ 	clock.spent += cost
+ 	if clock.owed - now > GateRules.Shots.Ahead then
+@@ -78,6 +67,29 @@
+ 	end
+ end
+ 
++--[[ Something that takes `cost` seconds by the hands of an honest player was asked for, whether or not it was granted.
++     `with` is the weapon it was done with, and `draw` what it costs to take that one out, if it was another before.
++
++     What counts is how far all of it together is ahead of the clock on the wall. For somebody who plays that is never more
++     than their line hung for; for a client that is too fast it grows for as long as it goes on.
++
++     Each gun has a clock of its own, and drawing them has one: whoever shoots the slow gun and takes out the quick one
++     while it is being worked does what many people do, and spends the wait of both at once. ]]
++function Habits.hurry(player: Player, what: string, cost: number, with: string?, draw: number?)
++	if not GateRules.Enabled or cost ~= cost or cost <= 0 then
++		return
++	end
++	if with then
++		local page = pageOf(player)
++		if page.hand and page.hand ~= with and draw and draw > 0 then
++			pay(player, what .. " drawn", draw)
++		end
++		page.hand = with
++		what ..= " " .. with
++	end
++	pay(player, what, cost)
++end
++
+ --[[ Something that cannot be, once. Said `Again.Times` times, each in another second, it is a habit, and `kind` is noted.
+      True when it was. ]]
+ function Habits.strange(player: Player, what: string, kind: string, how: number?): boolean
+@@ -105,6 +117,14 @@
+ 	return Watchbook.note(player, kind, how)
+ end
+ 
++-- It was in order this time: what `strange` has counted of `what` until now was no habit.
++function Habits.fine(player: Player, what: string)
++	local page = pages[player]
++	if page and page.strange[what] then
++		page.strange[what] = nil
++	end
++end
++
+ -- USE on something `distance` studs away, which is had from `reach` at the most.
+ function Habits.reach(player: Player, distance: number, reach: number)
+ 	local rule = GateRules.Reach
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/MoveWatch.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/MoveWatch.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/MoveWatch.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/MoveWatch.lua	2026-12-29 08:43:23.061632585 +0000
+@@ -324,6 +324,19 @@
+ 	return hit ~= nil and hit.Material == Enum.Material.Water
+ end
+ 
++--[[ Nor does every list of parts have the ground itself (Terrain) in it, and a very tall body has its feet further down than
++     the box of `footing` goes. So before somebody is said to fly, the floor is looked for a step to each side as well. ]]
++local function onEdge(w: Watch, at: Vector3): boolean
++	rayParams.FilterDescendantsInstances = { w.body }
++	rayParams.CollisionGroup = w.root.CollisionGroup
++	for _, off in { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
++		if Workspace:Raycast(at + off * AIR.Edge, UP * -AIR.Below, rayParams) then
++			return true
++		end
++	end
++	return false
++end
++
+ -- ── through a wall ──────────────────────────────────────────────────────────
+ 
+ local function clear(from: Vector3, to: Vector3): boolean
+@@ -517,8 +530,11 @@
+ 	if from(w.sureAt, w.sureFrom) then
+ 		return nil
+ 	end
+-	-- Where somebody else took them from: their machine may not have heard of it yet.
+-	if w.before and now - w.excusedTill < WatchRules.BeforeLasts and from(w.before, w.beforeAt) then
++	--[[ Where somebody else took them from: their machine may not have heard of it yet. For as long as the body has not
++	     stirred since, that is, however long: their line was dead before it was given back. ]]
++	local unheard = now - w.excusedTill < WatchRules.BeforeLasts
++		or (not quiet and w.newAt - w.excusedTill < WatchRules.Every * 2)
++	if w.before and unheard and from(w.before, w.beforeAt) then
+ 		return nil
+ 	end
+ 	return best
+@@ -728,14 +744,14 @@
+ 				doings += 1
+ 			end
+ 		end
+-		if doings >= AIR.Doings and second.at.Y - at.Y < AIR.Fall and not inWater(at) then
++		if doings >= AIR.Doings and second.at.Y - at.Y < AIR.Fall and not inWater(at) and not onEdge(w, at) then
+ 			notice(w, KINDS.Air, w.air / AIR.Most, now)
+ 			return
+ 		end
+ 	elseif w.hung >= AIR.Still then
+ 		local quiet = quietFor(w, w.newAt, now)
+ 		if (quiet and quiet < AIR.Still) or w.hung >= AIR.Silent then
+-			if not inWater(at) then
++			if not inWater(at) and not onEdge(w, at) then
+ 				notice(w, KINDS.Air, w.hung / AIR.Still, now)
+ 				return
+ 			end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/WatchRules.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/WatchRules.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/WatchRules.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/WatchRules.lua	2026-12-29 08:43:23.081545192 +0000
+@@ -118,15 +118,19 @@
+ --[[ In the air is: nothing solid within a body's length under them and none beside them, so whoever climbs, leans or
+      stands on an edge is not. After `Most` seconds of that everybody is coming down, however hard they jumped: in the
+      last second by a good deal more than `Fall` studs. A body that hangs there, or drifts straight on, is what a dead line
+-     looks like: it counts after `Still` seconds with messages coming in (Heard), and after `Silent` without any. ]]
++     looks like: it counts after `Still` seconds with messages coming in (Heard), and after `Silent` without any. That is
++     ten minutes and not less: a phone that was put away in the middle of a jump hangs there for as long as Roblox keeps
++     its place, and whoever sends nothing has nothing of it. ]]
+ WatchRules.Air = table.freeze({
+ 	Most = 2.2,
+ 	Fall = 20,
+ 	-- So many looks of the last second in which it did something of its own.
+ 	Doings = 3,
+ 	Still = 2.5,
+-	Silent = 45,
++	Silent = 600,
+ 	Below = 8,
++	-- And so far to each side (see onEdge).
++	Edge = 1.8,
+ 	Beside = Vector3.new(5, 9, 5),
+ })
+ 
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Survivors/NativeToolService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Survivors/NativeToolService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Survivors/NativeToolService.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Survivors/NativeToolService.lua	2026-12-29 08:38:22.425479701 +0000
+@@ -624,19 +624,15 @@
+ 		end
+ 		local inv = Registry.find("InventoryService")
+ 		if inv and typeof(inv.consumeAmmo) == "function" then
+-			inv:consumeAmmo(player, 1)
+-		end
+-		--[[ The player's own game does not let an empty one go off (WeaponController), and this side cannot stop it: the
+-		     Tool has fired by now. So every shot costs its share of a reload as well, and somebody who never reloads is
+-		     soon ahead of what hands can do (Security/Habits). A little less than it is, for a reload that a
+-		     requisition has made shorter. ]]
+-		if definition.magSize > 0 then
+-			Habits.hurry(
+-				player,
+-				"tool",
+-				WeaponConfig.getFireDelay(definition) * 0.95
+-					+ definition.reloadTime * 0.7 / definition.magSize
+-			)
++			--[[ The player's own game does not let an empty one go off (WeaponController), and this side cannot stop it: the
++			     Tool has fired by now. A few more after the last round are a line that has not heard of it yet; one that
++			     goes on for seconds and is never loaded is noted (Security/Habits). How soon it may fire again is not asked:
++			     that is the Tool's own, and quicker than the number on our card. ]]
++			if inv:consumeAmmo(player, 1) then
++				Habits.fine(player, "empty")
++			else
++				Habits.strange(player, "empty", "Shots")
++			end
+ 		end
+ 	end)
+ 	tool.Parent = backpack
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Survivors/SurvivorService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Survivors/SurvivorService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Survivors/SurvivorService.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Survivors/SurvivorService.lua	2026-12-29 08:43:23.086165743 +0000
+@@ -1447,6 +1447,11 @@
+ 				root:SetNetworkOwnershipAuto()
+ 			end)
+ 		end
++		-- A map they still wait for: until it is there, they walk through walls and off floors they cannot see.
++		local watch = Registry.find("MoveWatch")
++		if watch and not clientHasMap(player) then
++			watch:excuse(player, 30, "their map is late")
++		end
+ 	end
+ 
+ 	record.releaseHold = release
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/honest_hands.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/tests/rig/scenarios/honest_hands.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/honest_hands.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/tests/rig/scenarios/honest_hands.luau	2026-12-29 08:38:22.497474417 +0000
+@@ -0,0 +1,236 @@
++--[[
++	honest_hands — hands that are quick and honest, and nobody who stands in the book for them (Security/Habits). What they
++	send is what the real client sends (Weapon/WeaponController): never a shot before the gun is out or before its own
++	pace, no shot from an empty magazine, none in a reload.
++
++	`only=swap`   every shot out of another gun than the one before, the slow gun's wait spent on the quick one: each
++	              pair of a primary and a secondary for a minute
++	`only=sling`  the Classic Tools, whose own scripts say how soon they fire again, by a finger that is quicker than the
++	              number on our card; and with a line that hears of the empty magazine half a second late
++	`only=hang`   a trigger held down for ten seconds while nothing of it arrives, with the guns that have the rounds for it
++	`only=blade`  a blade and a shove as fast as they go, for two minutes
++]]
++
++return {
++	seconds = 60000,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local V = vector.create
++		local I = S.G.core.I
++		local Weapons, Pattern = S.lib("Config/WeaponConfig"), S.lib("Util/ShotPattern")
++		local Shove = S.lib("Config/GameConfig").Shove
++		local Watchbook, Habits = S.module("Security/Watchbook"), S.module("Security/Habits")
++		local only = S.opt("only", nil)
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 2 })
++		local eve = clients[1]
++		S.ready(clients)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 90, "the first wave")
++		S.expect(checks.switch("God:on"))
++		S.expect(checks.switch("Calm:on"))
++		local inventory = S.service("InventoryService")
++		local function part(what: string): boolean
++			return only == nil or only == what
++		end
++		local function fresh()
++			Watchbook.forget(eve.player)
++			Habits.forget(eve.player)
++		end
++		local function book(): string
++			local words = {}
++			for kind, entry in Watchbook.of(eve.player) or {} do
++				table.insert(words, string.format("%s x%d (%.1f)", kind, entry.count, entry.worst))
++			end
++			return table.concat(words, ", ")
++		end
++		local function send(id: string)
++			eve.shots += 1
++			eve.fire("FireWeapon", {
++				origin = eve.eye(),
++				direction = V(0, 1, 0),
++				seed = Pattern.seedFor(eve.get("Player", "ShotSeed") or 0, eve.shots),
++				clientTime = S.G.core.S.epoch + S.now(),
++				weaponId = id,
++			})
++		end
++
++		-- ── one shot each ───────────────────────────────────────────────────
++
++		if part("swap") then
++			local first, second = {}, {}
++			for _, gun in Weapons.all() do
++				if gun.fireMode ~= "Melee" and not gun.nativeTool then
++					if gun.slot == "Primary" then
++						table.insert(first, gun)
++					elseif gun.slot == "Secondary" then
++						table.insert(second, gun)
++					end
++				end
++			end
++			local function byName(a, b)
++				return a.id < b.id
++			end
++			table.sort(first, byName)
++			table.sort(second, byName)
++			local said = 0
++			for _, a in first do
++				-- (The slowest ones are where it could go wrong. Every pair with `all=true`.)
++				if Weapons.getFireDelay(a) < 0.5 and not S.opt("all", false) then
++					continue
++				end
++				for _, b in second do
++					inventory:giveWeapon(eve.player, a.id)
++					inventory:giveWeapon(eve.player, b.id)
++					eve.switch("Primary")
++					S.wait(2)
++					fresh()
++					local from = S.now()
++					while S.now() - from < 60 do
++						for _, gun in { a, b } do
++							eve.switch(gun.slot)
++							-- A finger on the wheel, the way there and back, and the gun coming out.
++							S.wait(0.1)
++							while (eve.weapon() or {}).id ~= gun.id and S.now() - from < 60 do
++								eve.switch(gun.slot)
++								S.wait(0.2)
++							end
++							S.wait(gun.drawTime)
++							if eve.ammo() <= 0 then
++								-- They would have reloaded; the other one goes on.
++								inventory:restock(eve.player, gun.slot)
++								S.wait(if gun.reloadPerShell > 0 then gun.reloadPerShell * gun.magSize else gun.reloadTime)
++							end
++							send(gun.id)
++							S.wait(0.12)
++						end
++					end
++					if book() ~= "" then
++						said += 1
++						S.log("  %s and %s by turns: %s", a.id, b.id, book())
++					end
++				end
++			end
++			S.expect(said == 0, "%d pairs of guns put somebody into the book for changing them", said)
++		end
++
++		-- ── a Tool of Roblox's own ──────────────────────────────────────────
++
++		if part("sling") then
++			local storage = S.G.game:GetService("ReplicatedStorage")
++			local shelf = storage
++			for _, name in { "Assets", "Weapons" } do
++				local folder = shelf:FindFirstChild(name)
++				if not folder then
++					folder = I.Instance.new("Folder")
++					folder.Name, folder.Parent = name, shelf
++				end
++				shelf = folder
++			end
++			for _, id in { "ClassicSlingshot", "ClassicPaintballGun", "ClassicRocketLauncher" } do
++				local gun = Weapons.get(id)
++				local old = shelf:FindFirstChild(gun.modelName)
++				if old then
++					old:Destroy()
++				end
++				local model = I.Instance.new("Tool")
++				model.Name = gun.modelName
++				local handle = I.Instance.new("Part")
++				handle.Name, handle.Parent = "Handle", model
++				model.Parent = shelf
++				-- Clicks a second, the Tool's own wait between two, and how late the empty magazine is seen.
++				for _, hand in {
++					{ clicks = 6, wait = 0.12, late = 0.1 },
++					{ clicks = 9, wait = 0.12, late = 0.5 },
++					{ clicks = 4, wait = 0.5, late = 0.2 },
++				} do
++					inventory:giveWeapon(eve.player, id)
++					eve.switch(gun.slot)
++					S.wait(1)
++					local tool = eve.body():FindFirstChildOfClass("Tool")
++					S.expect(tool ~= nil, "the Tool is in the hand")
++					if not tool then
++						continue
++					end
++					fresh()
++					local from, last, shots, emptyAt = S.now(), 0, 0, nil :: number?
++					local wait = if gun.blastDamage then 3 else hand.wait -- (the launcher is shut for three seconds by itself)
++					while S.now() - from < 60 do
++						S.wait(1 / hand.clicks)
++						local empty = eve.ammo() <= 0 or eve.get("Loadout", "IsReloading") == true
++						if empty then
++							emptyAt = emptyAt or S.now()
++						else
++							emptyAt = nil
++						end
++						if empty and S.now() - (emptyAt :: number) >= hand.late then
++							inventory:beginReload(eve.player)
++							if eve.ammo() <= 0 and eve.get("Loadout", "IsReloading") ~= true then
++								-- (Out of rockets: a crate.)
++								inventory:restock(eve.player, gun.slot)
++								S.wait(gun.reloadTime)
++							end
++						elseif S.now() - last >= wait then
++							last = S.now()
++							shots += 1
++							I.raise(tool, "Activated")
++						end
++					end
++					S.log("%s, %d clicks a second: %d shots in a minute, %s", id, hand.clicks, shots, book())
++					S.expect(book() == "", "%s at %d clicks a second: %s", id, hand.clicks, book())
++				end
++			end
++		end
++
++		-- ── ten seconds in one go ───────────────────────────────────────────
++
++		if part("hang") then
++			for _, id in { "M60E4", "M249", "FlintLock", "NostalgicPump", "M24", "UMP45" } do
++				local gun = Weapons.get(id)
++				inventory:giveWeapon(eve.player, id)
++				eve.switch("Primary")
++				S.wait(2)
++				fresh()
++				-- (Nothing reloads while nobody answers: the magazine is all they have.)
++				local many = math.min(math.floor(10 / Weapons.getFireDelay(gun)) + 1, gun.magSize)
++				for _ = 1, 3 do
++					for _ = 1, many do
++						send(id)
++					end
++					S.wait(0.3)
++					for _ = 1, 8 do
++						send(id)
++						S.wait(Weapons.getFireDelay(gun))
++					end
++					inventory:restock(eve.player, "Primary")
++					S.wait(12)
++				end
++				S.expect(book() == "", "%s, a trigger held for ten seconds of a dead line: %s", id, book())
++			end
++		end
++
++		-- ── arms ────────────────────────────────────────────────────────────
++
++		if part("blade") then
++			eve.switch("Melee")
++			S.wait(1)
++			fresh()
++			local gun = eve.weapon()
++			local swung, shoved = 0, 0
++			local from = S.now()
++			while S.now() - from < 120 do
++				S.wait(0)
++				if S.now() >= swung then
++					swung = S.now() + Weapons.getFireDelay(gun)
++					eve.fire("SwingMelee", { origin = eve.eye(), direction = V(1, 0, 0), side = 1 })
++				end
++				if S.now() >= shoved then
++					shoved = S.now() + Shove.Cooldown
++					eve.fire("Shove", { origin = eve.eye(), direction = V(1, 0, 0) })
++				end
++			end
++			S.expect(book() == "", "a blade and a shove as fast as they go: %s", book())
++		end
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/honest_moves.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/tests/rig/scenarios/honest_moves.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/honest_moves.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/tests/rig/scenarios/honest_moves.luau	2026-12-29 08:41:01.314642749 +0000
+@@ -0,0 +1,310 @@
++--[[
++	honest_moves — what moves somebody honest in ways that watch_honest and watch_lines do not have, and nobody noticed
++	(Security/MoveWatch). `only=` one of them:
++
++	  belt     a conveyor of a map (a part that stands still and has a speed), along it, against it, and off its end
++	  taken    a Tongue, a Tank or a doorway moves them while their line is dead: their own machine has heard nothing of it,
++	           walks on from where it was, says so once the line is back, and only then hears where they are
++	  phone    the game goes into the background in the middle of a jump, for two minutes
++	  cliff    on the edge of the ground itself (Terrain), which no list of parts knows of, shooting down
++	  late     the map is not there yet as the server lets go of them: they walk through walls they have not got
++	  long     a line that hangs for six to twelve seconds, on a run, a slide and adrenaline, there at once or gliding
++	  crowd    thirty Commons who push somebody about who is on their feet, and somebody who is down
++	  sizes    tall and tiny bodies: a run, jumps, an edge
++]]
++
++return {
++	seconds = 60000,
++	config = { studio = true },
++	run = function(S)
++		local L = S.use("watch_lib")
++		local checks = S.use("checks")
++		local T = S.G.core.T
++		local V, CF = T.Vector3, T.CFrame
++		local only = S.opt("only", nil)
++		local clients = S.round({ map = S.opt("map", "Clinton"), players = 2 })
++		S.ready(clients)
++		local ana, ben = clients[1], clients[2]
++		local world = S.world()
++		local survivors, infected = S.service("SurvivorService"), S.service("InfectedService")
++		S.expect(checks.switch("Calm:on"))
++		S.wait(8)
++		local open = L.open(ana.root().Position, 60)
++		local high = open + V.new(0, 140, 0)
++		local x, z = if open.X > 0 then -1 else 1, if open.Z > 0 then -1 else 1
++		local made = {}
++		local function make(size, at, class, parent)
++			local p = S.G.core.I.Instance.new(class or "Part")
++			p.Size, p.CFrame, p.Anchored = size, CF.new(at), true
++			p.Parent = parent or world
++			table.insert(made, p)
++			return p
++		end
++		local function part(what)
++			return only == nil or only == what
++		end
++		local function fresh(client, at)
++			L.say(client, nil)
++			if client.state() ~= "Healthy" or not client.root() then
++				survivors:clearPinned(client.player)
++				survivors:spawnSurvivor(client.player)
++				S.wait(1)
++			end
++			client.root().Anchored = false
++			client.body():PivotTo(CF.new(at or open))
++			client.stand()
++			client.root().AssemblyLinearVelocity = V.new(0, 0, 0)
++			L.watch:excuse(client.player, 0.1, "put there by the test")
++			S.wait(1.5)
++			table.clear(L.notes)
++		end
++		local function good(what)
++			S.wait(1.2)
++			L.nobody(what)
++			S.log("%s", what)
++		end
++		-- What the server is told, for so long.
++		local function told(client, seconds, where)
++			local began = S.now()
++			while S.now() - began < seconds do
++				L.say(client, where(S.now() - began))
++				S.wait(0)
++			end
++		end
++
++		if part("belt") then
++			for _, pace in { 3, 12, 30 } do
++				local belt = make(V.new(300, 1, 40), high - V.new(0, 3.5, 0))
++				belt.AssemblyLinearVelocity = V.new(pace * x, 0, 0)
++				for _, legs in { 26, 0, -26 } do
++					fresh(ana, high - V.new(100 * x, 0, 0))
++					L.move(ana, math.min(6, 200 / math.abs(pace + legs)), function(t, from)
++						return from + V.new((pace + legs) * x * t, 0, 0)
++					end)
++				end
++				-- Off its end at that speed, and down.
++				fresh(ana, high + V.new(145 * x, 0, 0))
++				L.move(ana, 1.4, function(t, from)
++					return from + V.new((pace + 26) * x * t, math.max(-98 * t * t, -130), 0)
++				end)
++				belt:Destroy()
++				good(string.format("a belt of %d studs a second", pace))
++			end
++		end
++
++		if part("taken") then
++			for _, dead in { 1, 3, 5, 8 } do
++				for _, far in { 30, 60 } do
++					fresh(ana)
++					local from = ana.root().Position
++					local speed = ana.humanoid().WalkSpeed
++					local put = from + V.new(far * x, 0, 0)
++					-- The server has them for a second and sets them down.
++					ana.root():SetNetworkOwner(nil)
++					L.move(ana, 1, function(t)
++						return from + (put - from) * t
++					end)
++					ana.root():SetNetworkOwnershipAuto()
++					local there = ana.root().Position
++					S.wait(0.1)
++					L.say(ana, there)
++					S.wait(dead)
++					-- Their own machine's idea of it, for a quarter of a second, and then where they are.
++					local way = V.new(0, 0, speed * z)
++					told(ana, 0.25, function(t)
++						return from + way * (dead + 1 + t)
++					end)
++					told(ana, 2, function(t)
++						return there + way * t
++					end)
++					ana.body():PivotTo(CF.new(there + way * 2))
++					L.say(ana, nil)
++					good(string.format("moved %d studs, and %d seconds of a dead line after it", far, dead))
++				end
++			end
++		end
++
++		if part("phone") then
++			fresh(ana)
++			local at = ana.root().Position + V.new(4, 9.5, 0)
++			told(ana, 0.4, function(t)
++				return open + V.new(10 * t, 50 * t - 98 * t * t + 3, 0)
++			end)
++			L.say(ana, at)
++			S.wait(120)
++			told(ana, 0.4, function(t)
++				return at - V.new(0, math.min(60 * t * t, 9), 0)
++			end)
++			L.say(ana, nil)
++			good("a phone put away in the middle of a jump")
++		end
++
++		if part("cliff") then
++			--[[ The ground itself is no part: a ray meets it, a list of the parts in a box may not have it. So the list is
++			     made to know nothing of this one, as it would be if Roblox leaves it out. ]]
++			local rock = make(V.new(40, 20, 40), high - V.new(0, 13, 0))
++			local real = world.GetPartBoundsInBox
++			rock.CanCollide = true
++			local I = S.G.core.I
++			local box = I.classes and I.classes.Workspace
++			S.log("list of parts replaced: %s", tostring(pcall(function()
++				world.GetPartBoundsInBox = function(self, ...)
++					local out = {}
++					for _, p in real(self, ...) do
++						if p ~= rock then
++							table.insert(out, p)
++						end
++					end
++					return out
++				end
++			end)))
++			fresh(ana, high)
++			L.say(ana, high + V.new(20.6, 0, 0))
++			for _ = 1, 25 do
++				ana.shoot(open)
++				S.wait(0.3)
++			end
++			L.say(ana, nil)
++			pcall(function()
++				world.GetPartBoundsInBox = real
++			end)
++			good("on the edge of a cliff")
++		end
++
++		if part("late") then
++			local map = S.service("MapService"):getCurrentRoot()
++			local dan = S.join("Dan", { quiet = true })
++			S.till(function()
++				return dan.root() ~= nil and dan.root().Anchored
++			end, 60, "Dan has a body that is held")
++			S.till(function()
++				return dan.root() ~= nil and not dan.root().Anchored
++			end, 60, "the server lets go of them")
++			table.clear(L.notes)
++			dan.body():PivotTo(CF.new(open))
++			S.wait(3.5)
++			-- A street of walls that the server has and Dan's machine has not.
++			local from = dan.root().Position
++			for i = 1, 3 do
++				make(V.new(1, 30, 50), from + V.new(14 * i * x, 10, 0), nil, map)
++			end
++			S.wait(2)
++			L.move(dan, 6, function(t, at)
++				return at + V.new(9 * t * x, 0, math.sin(t * 5) * 0.8)
++			end)
++			good("walls that are not there yet")
++			S.leave(dan)
++			S.wait(1)
++		end
++
++		if part("long") then
++			local GameConfig = S.lib("Config/GameConfig")
++			for _, seconds in { 6, 8, 10, 12 } do
++				for _, glide in { 0, 0.5, 1.2, 2.5 } do
++					for _, way in { "run", "adrenaline", "straight" } do
++						fresh(ana)
++						if way == "adrenaline" then
++							survivors:applyPills(ana.player, "Adrenaline")
++							S.wait(0.3)
++						end
++						local speed = ana.humanoid().WalkSpeed
++						local function at(t)
++							if way == "straight" then
++								return open + V.new(0, 0, speed * t * z)
++							end
++							local angle = speed * t / 60
++							return open + V.new(60 * math.sin(angle), 0, 60 - 60 * math.cos(angle))
++						end
++						told(ana, 2, at)
++						S.wait(seconds) -- (nothing is said, and the last place stands)
++						if glide > 0 then
++							local a = at(2)
++							told(ana, glide, function(t)
++								return a + (at(2 + seconds + t) - a) * math.min(t / glide, 1)
++							end)
++						end
++						told(ana, 4, function(t)
++							return at(2 + seconds + glide + t)
++						end)
++						local last = at(6 + seconds + glide)
++						ana.body():PivotTo(CF.new(last))
++						L.say(ana, nil)
++						S.wait(0.4)
++						L.nobody(string.format("%s, %d seconds dead, %.1f gliding", way, seconds, glide))
++					end
++				end
++				good(string.format("%d seconds of a dead line", seconds))
++			end
++			S.expect(GameConfig ~= nil)
++		end
++
++		if part("crowd") then
++			for _, down in { false, true } do
++				fresh(ana)
++				checks.switch("God:on")
++				for i = 1, 30 do
++					infected:spawn("Common", open + V.new(math.cos(i) * 14, 0, math.sin(i) * 14))
++				end
++				if down then
++					checks.switch("God:off")
++					survivors:incapacitate(ana.player, { kind = "Test" })
++				end
++				-- They push from all sides: a body that is shoved this way and that, as fast as a Common runs.
++				local at, going, random = ana.root().Position, V.new(0, 0, 0), T.Random.new(S.opt("seed", 1))
++				local last = 0
++				told(ana, 12, function(t)
++					local dt = t - last
++					last = t
++					if random:NextNumber() < 0.3 then
++						local angle = random:NextNumber(0, 6.28)
++						going = V.new(math.cos(angle), 0, math.sin(angle)) * random:NextNumber(4, 27)
++					end
++					at += going * dt
++					return at
++				end)
++				L.say(ana, nil)
++				ana.body():PivotTo(CF.new(at))
++				infected:despawnAll()
++				if down then
++					S.wait(1)
++					survivors:revive(ana.player, ben.player)
++				end
++				good(if down then "thirty who push somebody who is down" else "thirty who push")
++			end
++			checks.switch("God:off")
++		end
++
++		if part("sizes") then
++			make(V.new(60, 1, 60), high - V.new(0, 3.5, 0))
++			for _, tall in { -1.7, 1.2, 3.2 } do
++				-- (How high the middle of the body is over the floor: 1.3 studs, 4.2, 6.2.)
++				local up = V.new(0, tall, 0)
++				fresh(ana)
++				local speed = ana.humanoid().WalkSpeed
++				told(ana, 8, function(t)
++					local hop = t % 1.1
++					local gone = speed * t % 40
++					return open
++						+ up
++						+ V.new(
++							(if gone < 20 then gone else 40 - gone) * x,
++							math.max(50 * hop - 98 * hop * hop, 0),
++							0
++						)
++				end)
++				L.say(ana, nil)
++				fresh(ana, high)
++				L.say(ana, high + up + V.new(30.8, 0, 0))
++				for _ = 1, 20 do
++					ana.shoot(open)
++					S.wait(0.3)
++				end
++				L.say(ana, nil)
++				good(string.format("a body %.1f studs off the floor", 3 + tall))
++			end
++		end
++		for _, p in made do
++			p:Destroy()
++		end
++	end,
++}

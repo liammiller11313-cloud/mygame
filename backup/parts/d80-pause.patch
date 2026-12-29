@@ -1,0 +1,707 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Abilities/Abilities/Airstrike.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Abilities/Abilities/Airstrike.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Abilities/Abilities/Airstrike.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Abilities/Abilities/Airstrike.lua	2026-12-29 08:42:50.161548567 +0000
+@@ -160,6 +160,13 @@
+ 	end
+ end
+ 
++-- The round stood still for so many seconds, and the shells hung in the air with it (AbilityService).
++function Airstrike.waited(seconds: number)
++	for _, shot in pending do
++		shot.nextAt += seconds
++	end
++end
++
+ function Airstrike.clear()
+ 	table.clear(pending)
+ end
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Abilities/Abilities/BecomeWalrus.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Abilities/Abilities/BecomeWalrus.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Abilities/Abilities/BecomeWalrus.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Abilities/Abilities/BecomeWalrus.lua	2026-12-29 08:42:50.169610738 +0000
+@@ -844,6 +844,14 @@
+ 	end
+ end
+ 
++-- The round stood still for so many seconds, and the walrus with it (AbilityService).
++function BecomeWalrus.waited(seconds: number)
++	for player, walrus in walruses do
++		walrus.expiresAt += seconds
++		player:SetAttribute(PA.WalrusUntil, (player:GetAttribute(PA.WalrusUntil) or 0) + seconds)
++	end
++end
++
+ --[[ Round over, or the service shutting down. Everything is put back: a walrus
+      left dressed across a round boundary is a survivor who spawns into the next
+      one invisible inside a model nothing is stepping any more. ]]
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Abilities/Abilities/Shield.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Abilities/Abilities/Shield.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Abilities/Abilities/Shield.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Abilities/Abilities/Shield.lua	2026-12-29 08:42:50.165542356 +0000
+@@ -154,6 +154,13 @@
+ 	end
+ end
+ 
++-- The round stood still for so many seconds, and the shield with it (AbilityService).
++function Shield.waited(seconds: number)
++	for _, bubble in bubbles do
++		bubble.expiresAt += seconds
++	end
++end
++
+ function Shield.clear()
+ 	for player, bubble in bubbles do
+ 		destroyBubble(bubble)
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Abilities/Abilities/Turret.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Abilities/Abilities/Turret.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Abilities/Abilities/Turret.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Abilities/Abilities/Turret.lua	2026-12-29 08:43:02.537687136 +0000
+@@ -1223,6 +1223,13 @@
+ 	end
+ end
+ 
++-- The round stood still for so many seconds, and every turret with it (AbilityService).
++function Turret.waited(seconds: number)
++	for _, turret in turrets do
++		turret.expiresAt += seconds
++	end
++end
++
+ function Turret.clear()
+ 	table.clear(claims)
+ 	table.clear(claimCount)
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Abilities/AbilityService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Abilities/AbilityService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Abilities/AbilityService.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Abilities/AbilityService.lua	2026-12-29 08:42:50.153581857 +0000
+@@ -636,12 +636,22 @@
+ 	--[[ One heartbeat for every ability that has a lifetime, rather than one
+ 	     each. Turrets, shields and cryo fields all expire; none of them is worth
+ 	     its own connection. ]]
++	local waited = 0
+ 	trove:connect(RunService.Heartbeat, function(dt: number)
+ 		--[[ Not in a pause: a turret that was up went on shooting into a horde that stands still, for as long as
+-		     somebody cared to leave the menu open. Whatever has run out meanwhile ends when it goes on. ]]
++		     somebody cared to leave the menu open. And the time it still had stands still with it (`waited`). ]]
+ 		if GateRules.Paused.Refuse and Workspace:GetAttribute(GA.Paused) == true then
++			waited += dt
+ 			return
+ 		end
++		if waited > 0 then
++			for _, module in modules do
++				if typeof(module.waited) == "function" then
++					pcall(module.waited, waited)
++				end
++			end
++			waited = 0
++		end
+ 		for _, module in modules do
+ 			if typeof(module.step) == "function" then
+ 				local ok, err = pcall(module.step, dt)
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Round/PauseService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Round/PauseService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Round/PauseService.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Round/PauseService.lua	2026-12-29 08:42:50.129562637 +0000
+@@ -75,7 +75,7 @@
+      so a second player's request cannot toggle somebody else's pause. ]]
+ local owner: Player? = nil
+ 
+--- In how many different seconds of it whoever has the pause asked for something in the round, and when last.
++-- For how many seconds without a rest whoever has the pause has asked for something in the round, and when last.
+ local acts, actedAt = 0, 0
+ 
+ --[[
+@@ -260,6 +260,9 @@
+ 		return true
+ 	end
+ 	local now = os.clock()
++	if now - actedAt >= GateRules.Paused.Rest then
++		acts = 0 -- one now and then is nobody who goes on, however long the pause is
++	end
+ 	if now - actedAt >= 1 then
+ 		actedAt = now
+ 		acts += 1
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/GateRules.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Security/GateRules.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/GateRules.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Security/GateRules.lua	2026-12-29 08:43:02.529564854 +0000
+@@ -56,9 +56,10 @@
+ 
+ 	--[[ A pause (Round/PauseService) is for somebody alone, and their own screen lets them do nothing in it. A changed one
+ 	     went on: the horde stood still to be shot, and every kill was paid, counted and ranked. With `Refuse` nothing
+-	     that is asked for in the round is done while it is paused. And whoever goes on asking, in `Acts` different
+-	     seconds of one pause, is not reading a menu, whatever they or a fault of ours say: the pause is over then. ]]
+-	Paused = { Refuse = true, Acts = 5 },
++	     that is asked for in the round is done while it is paused. And whoever goes on asking, in more than `Acts`
++	     different seconds with never `Rest` of them between two, is not reading a menu, whatever they or a fault of
++	     ours say: the pause is over then. A press now and then never ends one, over any number of minutes. ]]
++	Paused = { Refuse = true, Acts = 5, Rest = 3 },
+ 
+ 	--[[ An invitation to a party comes up over whatever the other one has open. NOT NOW, said twice, keeps somebody
+ 	     off for a while (LobbyService), and whoever takes the invitation back before it is answered was never told no.
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Survivors/SurvivorService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Survivors/SurvivorService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Survivors/SurvivorService.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/src/server/Survivors/SurvivorService.lua	2026-12-29 08:43:02.541997478 +0000
+@@ -4175,13 +4175,20 @@
+ 		self:_stepTear(record, now)
+ 	end
+ 
++	--[[ But not in a pause: whoever left the menu open for some minutes came back without what the pills had given
++	     them, and that can be all but one point of what they have. ]]
++	local still = (record.adrenalineUntil > 0 or record.tempHealth > 0)
++		and Workspace:GetAttribute(Attributes.Game.Paused) == true
++	if still and record.adrenalineUntil > 0 then
++		record.adrenalineUntil += dt
++	end
+ 	if record.adrenalineUntil > 0 and now >= record.adrenalineUntil then
+ 		record.adrenalineUntil = 0
+ 		record.tempDecay = S.PillDecayPerSecond
+ 	end
+ 
+ 	-- White health always drains, in every state. It is a clock, not a resource.
+-	if record.tempHealth > 0 then
++	if record.tempHealth > 0 and not still then
+ 		record.tempHealth = math.max(record.tempHealth - record.tempDecay * dt, 0)
+ 		if self:_isUpright(record) then
+ 			self:_refreshUprightState(record)
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/pause_things.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/tests/rig/scenarios/pause_things.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/pause_things.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/tests/rig/scenarios/pause_things.luau	2026-12-29 08:42:10.427268449 +0000
+@@ -0,0 +1,208 @@
++--[[
++	pause_things — what somebody who plays alone has when they pause is what they have when they come back, however long it
++	was: a turret, a shield and a walrus with the time they had left, the shells of a strike one after another, the health
++	of pills. And a pause does not end by a stray press now and then, over any number of minutes; only by somebody who
++	goes on and on.
++
++		only=turret      one of them: stray, turret, shield, strike, walrus, pills
++]]
++
++return {
++	seconds = 2400,
++	config = { studio = true },
++	run = function(S)
++		local checks = S.use("checks")
++		local infected, inventory = S.service("InfectedService"), S.service("InventoryService")
++		local profiles, survivors = S.service("ProfileService"), S.service("SurvivorService")
++		local Ability = S.lib("Config/AbilityConfig")
++		local only = S.opt("only")
++		local clients = S.round({ map = S.opt("map", "Zombieville"), players = 1 })
++		local ana = clients[1]
++		S.ready(clients)
++		S.till(function()
++			return S.attr("FL_WavePhase") == "Active"
++		end, 120, "the first wave")
++		S.expect(checks.switch("Calm:on"))
++		local home = ana.root().Position + vector.create(if ana.root().Position.X < 0 then 45 else -45, 0, 0)
++		ana.place(home - vector.create(0, 2, 0))
++		S.wait(1)
++		local function paused(): boolean
++			return S.attr("FL_Paused") == true
++		end
++		local function pause(seconds: number)
++			ana.fire("SetPause", true)
++			S.till(paused, 3, "alone, the pause is given")
++			S.wait(seconds)
++			S.expect(paused(), "the pause ended by itself")
++			ana.fire("SetPause", false)
++			S.till(function()
++				return not paused()
++			end, 3, "RESUME")
++		end
++		local events = {}
++		ana.on("AbilityEvent", function(payload)
++			table.insert(events, { at = S.now(), kind = payload.kind or payload.what, id = payload.id })
++		end)
++		local function call(id: string)
++			S.K.clearAbility = nil
++			profiles:grantAbility(ana.player, id)
++			-- A slot of its own for each, or it would wait for the one before it.
++			local result
++			ana.on("AbilityResult", function(said)
++				result = said
++			end)
++			-- (The cooldown is over as well: it is not what is asked here.)
++			S.service("AbilityService"):holdCooldown(ana.player, 1, 0)
++			S.wait(0.3)
++			profiles:setAbilitySlot(ana.player, 1, id)
++			S.wait(0.5)
++			for turn = 1, 12 do
++				ana.fire("RequestAbility", {
++					slot = 1,
++					target = home + vector.create(8 * math.cos(turn), -3, 8 * math.sin(turn)),
++				})
++				S.wait(0.4)
++				if result and result.ok then
++					break
++				end
++			end
++			S.expect(result and result.ok, "%s: not given (%s)", id, tostring(result and result.reason))
++		end
++		local function part(name: string, f)
++			if only == nil or only == name then
++				for _, body in infected:getAlive() do
++					infected:despawn(body)
++				end
++				f()
++			end
++		end
++
++		part("stray", function()
++			ana.switch("Primary")
++			S.wait(0.5)
++			ana.fire("SetPause", true)
++			S.till(paused, 3, "alone, the pause is given")
++			local ended = 0
++			for _ = 1, 12 do
++				ana.nextShot = 0
++				ana.shoot(ana.eye() + vector.create(0, 20, 5))
++				S.wait(15)
++				ended += if paused() then 0 else 1
++			end
++			S.expect(ended == 0, "a shot every quarter of a minute ends the pause (over for %d of 12)", ended)
++			ana.fire("SetPause", true)
++			S.wait(0.5)
++			local began = S.now()
++			while paused() and S.now() < began + 15 do
++				ana.nextShot = 0
++				ana.shoot(ana.eye() + vector.create(0, 20, 5))
++				S.wait(0.2)
++			end
++			S.log("whoever goes on shooting has it for %.1f s", S.now() - began)
++			S.expect(not paused(), "a pause that has stuck does not end")
++			S.expect(S.now() - began > 4, "it was over after %.1f s", S.now() - began)
++			ana.fire("SetPause", false)
++			S.wait(1)
++		end)
++
++		part("turret", function()
++			local tuning = Ability.get("Turret").tuning
++			local function up(): number
++				return #S.G.services.CollectionService:GetTagged(S.opt("tag", "FL_TurretUp"))
++			end
++			call("Turret")
++			local model = nil
++			for _, each in S.world():GetDescendants() do
++				if each.Name == "FL_Turret" or (each:IsA("Model") and each:GetAttribute("FL_TurretHealth")) then
++					model = each
++				end
++			end
++			S.expect(model ~= nil, "no turret")
++			S.wait(10)
++			pause(tuning.Lifetime + 30)
++			local began = S.now()
++			S.wait(3)
++			S.expect(model and model.Parent ~= nil, "the turret ran out behind the menu")
++			S.till(function()
++				return not model or model.Parent == nil
++			end, tuning.Lifetime + 5, "the turret goes")
++			S.log("the turret had %.0f s after the pause", S.now() - began)
++			S.expect(
++				math.abs(S.now() - began - (tuning.Lifetime - 10)) < 4,
++				"it had %.0f s after the pause, and %d before it",
++				S.now() - began,
++				tuning.Lifetime - 10
++			)
++			up()
++		end)
++
++		part("shield", function()
++			local tuning = Ability.get("Shield").tuning
++			call("Shield")
++			S.wait(1)
++			pause(tuning.Duration + 20)
++			S.wait(1)
++			S.expect(ana.body():FindFirstChild("FL_Shield") ~= nil, "the shield ran out behind the menu")
++			S.till(function()
++				return ana.body():FindFirstChild("FL_Shield") == nil
++			end, tuning.Duration + 2, "the shield goes")
++		end)
++
++		part("strike", function()
++			local tuning = Ability.get("Airstrike").tuning
++			table.clear(events)
++			call("Airstrike")
++			table.clear(events)
++			pause(20)
++			S.wait(tuning.WarningTime + tuning.SpreadTime + 2)
++			local first, last, count = nil, nil, 0
++			for _, each in events do
++				if each.id == "Airstrike" then
++					first, last, count = first or each.at, each.at, count + 1
++				end
++			end
++			S.log("%d shells in %.2f s", count, (last or 0) - (first or 0))
++			S.expect(count == tuning.NumberOfExplosions, "%d shells", count)
++			S.expect(
++				(last or 0) - (first or 0) > tuning.SpreadTime * 0.7,
++				"they all came down in %.2f s",
++				(last or 0) - (first or 0)
++			)
++		end)
++
++		part("walrus", function()
++			local tuning = Ability.get("BecomeWalrus").tuning
++			call("BecomeWalrus")
++			S.wait(5)
++			pause(tuning.Duration + 20)
++			S.wait(1)
++			S.expect(ana.get("Player", "IsWalrus") == true, "the walrus was gone after the pause")
++			local left = (ana.get("Player", "WalrusUntil") or 0) - S.world():GetServerTimeNow()
++			S.expect(
++				math.abs(left - (tuning.Duration - 6)) < 4,
++				"the screen says %.0f s, and it was %d",
++				left,
++				tuning.Duration - 6
++			)
++			S.till(function()
++				return ana.get("Player", "IsWalrus") ~= true
++			end, tuning.Duration + 5, "the walrus is over")
++		end)
++
++		part("pills", function()
++			survivors:damage(ana.player, 60, { damageType = "Test" })
++			S.wait(0.5)
++			inventory:giveItem(ana.player, "Pills", "PainPills")
++			ana.fire("UseItem", "Pills")
++			S.wait(1)
++			local before = ana.get("Player", "TempHealth") or 0
++			S.expect(before > 10, "no health from the pills (%s)", tostring(before))
++			pause(120)
++			local after = ana.get("Player", "TempHealth") or 0
++			S.log("%.0f of the pills before the pause, %.0f after it", before, after)
++			S.expect(math.abs(after - before) <= 1.5, "%.0f became %.0f behind the menu", before, after)
++			S.wait(20)
++			S.expect((ana.get("Player", "TempHealth") or 0) < after, "and does not run out any more")
++		end)
++	end,
++}
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/pause_live.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/tests/rig/scenes/pause_live.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/pause_live.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/pause//tree/tests/rig/scenes/pause_live.luau	2026-12-29 08:35:36.385480247 +0000
+@@ -0,0 +1,331 @@
++--[[
++	pause_live — somebody alone pauses in the middle of everything there is to do in a round, on the real client with the
++	real server behind it (wire/live.luau): a finger on FIRE, the sights up, on the run, in a slide, a reload, a medkit, a
++	placement, a turret's seat, the wheel, a keypad, REQUISITIONS, the bench. The key or finger that did it stays down.
++	The pause holds for as long as nobody ends it, the client asks for nothing in the round meanwhile, and RESUME gives
++	the next shot, the reload and the hold back. boot=0. pc1080, pcpad, iphone14, ipad9.
++
++		python3 -I tests/rig/screens.py . pause_live pc1080,pcpad,iphone14 boot=0
++		only=turret         one of them
++		hold=20             for how many seconds each pause is looked at
++		ping=0.3            a slow line
++]]
++
++local X = CFG.extra
++local live = loadchunk(readfile(CFG.rig .. "/wire/live.luau"), "=tests/rig/wire/live.luau")()(
++	E,
++	CFG,
++	{ studio = true, ping = tonumber(X.ping), seed = tonumber(X.seed) }
++)
++loadchunk(readfile(CFG.rig .. "/wire/eyes.luau"), "=tests/rig/wire/eyes.luau")()()
++live.start()
++live.join()
++expect(E.boot() ~= nil, "the client came up")
++Registry = require(moduleAt("shared/Util/Registry"))
++PA = require(moduleAt("shared/Net/Attributes")).Player
++local LA = require(moduleAt("shared/Net/Attributes")).Loadout
++local server = live.server
++local w, h = ui.viewport()
++local KEY = Enum.KeyCode
++local HOLD = tonumber(X.hold) or 9
++local LAG = (tonumber(X.ping) or 0.05) * 2 + 0.5
++local find = Registry.find
++
++local function till(f, seconds: number, what: string)
++	for _ = 1, seconds * 10 do
++		if f() then
++			return true
++		end
++		run(0.1)
++	end
++	return expect(false, "after %d s still not: %s", seconds, what)
++end
++run(4)
++if find("SplashController"):isRunning() then
++	input.down(w / 2, h / 2)
++	run(0.07)
++	input.up()
++end
++till(function()
++	return find("MainMenuController"):page() == "Root"
++end, 40, "the menu")
++local mode = X.mode or "Classic"
++live.behind(function()
++	server.wait(1)
++	live.ana.fire("RequestMode", mode)
++	server.till(function()
++		live.ana.fire("CastMapVote", X.map or "Zombieville")
++		server.wait(0.5)
++		return live.ana.root() ~= nil
++	end, 90, "a round begins")
++	return true
++end)
++till(function()
++	return me.Character ~= nil and workspace:GetAttribute("FL_RoundState") == "InProgress"
++end, 60, "a round")
++live.behind(function()
++	server.till(function()
++		live.ana.fire("SetReady", true)
++		server.wait(1)
++		return server.attr("FL_WavePhase") == "Active"
++	end, 120, "a wave")
++	local checks = server.use("checks")
++	checks.switch("God:on")
++	checks.switch("Calm:on")
++	return true
++end)
++run(3)
++
++-- What the client asks for, and what the server did not do for it because the round stood still.
++local asked, refused = {}, 0
++live.onSend = function(name, payload)
++	if X.v and name == "FireWeapon" then
++		print("SHOT", payload.weaponId, payload.origin, payload.direction, "head", live.ana.eye())
++	end
++	table.insert(asked, name)
++end
++local pauses = server.service("PauseService")
++local refuses = pauses.refuses
++pauses.refuses = function(self, player)
++	local no = refuses(self, player)
++	refused += if no then 1 else 0
++	return no
++end
++local function paused(): boolean
++	return workspace:GetAttribute("FL_Paused") == true
++end
++local pause = find("PauseController")
++local touch, onPad = DEVICE.touch, DEVICE.pad
++local function pressPause()
++	if onPad then
++		pad(KEY.ButtonSelect)
++	elseif touch and not input.held then
++		tap(playerGui.FL_PauseButton:FindFirstChild("Pause", true))
++	elseif touch then
++		pause:open() -- the other thumb: the engine has one finger
++	else
++		key(KEY.P)
++	end
++end
++local function onServer(f)
++	return live.behind(function()
++		local ok, said = pcall(f)
++		expect(ok, "%s", tostring(said))
++		return true
++	end)
++end
++-- Everything in reach, full, and somebody who stands.
++local function ready()
++	onServer(function()
++		local inventory = server.service("InventoryService")
++		inventory:giveItem(live.ana.player, "Health", "Medkit")
++		inventory:giveItem(live.ana.player, "Throwable", "PipeBomb")
++		live.ana.fire("SwitchSlot", "Primary")
++		server.wait(0.3)
++		inventory:giveWeapon(live.ana.player, "M4")
++		inventory:refillReserve(live.ana.player, 1, true)
++		server.wait(0.3)
++	end)
++	run(LAG)
++end
++
++--[[ `down` begins it and `up` lets go of whatever it held, as the hand would after RESUME. `after` looks at what came
++     back. ]]
++local function case(name: string, down: () -> (), up: (() -> ())?, after: (() -> ())?)
++	if X.only and X.only ~= name then
++		return
++	end
++	ready()
++	down()
++	local spare = #asked
++	pressPause()
++	run(LAG)
++	if not expect(pause:isOpen() and paused(), "%s: paused (list %s, round %s)", name, tostring(pause:isOpen()), tostring(paused())) then
++		if pause:isOpen() then
++			pause:close()
++		end
++		if up then
++			up()
++		end
++		run(1)
++		return
++	end
++	local from = #asked
++	refused = 0
++	local slipped = 0
++	for _ = 1, HOLD * 10 do
++		run(0.1)
++		slipped += if paused() then 0 else 1
++	end
++	local said = {}
++	for index = from + 1, #asked do
++		said[asked[index]] = (said[asked[index]] or 0) + 1
++	end
++	local list = {}
++	for each, count in said do
++		table.insert(list, each .. " x" .. count)
++	end
++	print(
++		string.format(
++			"%-14s paused %d s, asked: %s, refused %d (before it: %s)",
++			name,
++			HOLD,
++			if #list > 0 then table.concat(list, ", ") else "nothing",
++			refused,
++			table.concat(asked, " ", spare + 1, math.min(from, spare + 12))
++		)
++	)
++	expect(slipped == 0, "%s: the round went on for %.1f s behind the list", name, slipped / 10)
++	expect(refused == 0, "%s: %d things were asked for behind the list", name, refused)
++	expect(pause:isOpen(), "%s: the list went away", name)
++	if up and not X.later then
++		up()
++	end
++	if onPad or touch then
++		tap(playerGui.FL_Pause:FindFirstChild("Resume", true))
++	else
++		key(KEY.P)
++	end
++	if up and X.later then
++		up()
++	end
++	run(LAG)
++	expect(not paused() and not pause:isOpen(), "%s: RESUME", name)
++	if after then
++		after()
++	end
++	-- And whatever it was, the gun fires and can be loaded again.
++	onServer(function()
++		live.ana.fire("SwitchSlot", "Primary")
++		server.wait(0.3)
++	end)
++	run(LAG)
++	till(function()
++		return me:GetAttribute(LA.IsReloading) ~= true
++	end, 8, name .. ": the reload ends")
++	local before = me:GetAttribute(LA.PrimaryAmmo)
++	local Input = find("InputController")
++	expect(Input:isEnabled(), "%s: the controls are back", name)
++	local shots = #asked
++	Input:raise(Input.Action.Fire, true)
++	run(0.1)
++	Input:raise(Input.Action.Fire, false)
++	run(LAG + 0.3)
++	expect(
++		me:GetAttribute(LA.PrimaryAmmo) < before,
++		"%s: the gun does not fire after it (%s; %s of %s, %s, %s)",
++		name,
++		table.concat(asked, " ", shots + 1),
++		tostring(me:GetAttribute(LA.PrimaryAmmo)),
++		tostring(before),
++		tostring(me:GetAttribute(PA.State)),
++		tostring(me:GetAttribute(LA.ActiveSlot))
++	)
++end
++
++local Input = find("InputController")
++local Action = Input.Action
++local function holds(action: string)
++	return function()
++		Input:raise(action, true)
++		run(0.4)
++	end, function()
++		Input:raise(action, false)
++	end
++end
++
++if not touch and not onPad then
++	local function mouseDown()
++		input.down(w / 2, h / 2 + 40)
++		run(0.4)
++	end
++	case("fire", mouseDown, function()
++		input.up()
++	end)
++	case("aim", function()
++		input.down(w / 2, h / 2 + 40, "mouse", Enum.UserInputType.MouseButton2)
++		run(0.4)
++	end, function()
++		input.up()
++	end)
++	case("sprint", function()
++		input.keyDown(KEY.LeftShift)
++		run(0.4)
++	end, function()
++		input.keyUp(KEY.LeftShift)
++	end)
++	case("slide", function()
++		input.keyDown(KEY.LeftShift)
++		run(0.3)
++		input.keyDown(KEY.C)
++		run(0.1)
++	end, function()
++		input.keyUp(KEY.C)
++		input.keyUp(KEY.LeftShift)
++	end)
++	case("wheel", function()
++		input.keyDown(KEY.Q)
++		run(0.4)
++	end, function()
++		input.keyUp(KEY.Q)
++	end)
++elseif onPad then
++	case("fire", function()
++		input.keyDown(KEY.ButtonR2)
++		run(0.4)
++	end, function()
++		input.keyUp(KEY.ButtonR2)
++	end)
++	case("aim", function()
++		input.keyDown(KEY.ButtonL2)
++		run(0.4)
++	end, function()
++		input.keyUp(KEY.ButtonL2)
++	end)
++	case("stick", function()
++		input.stick(KEY.Thumbstick1, 0.2, 0.15)
++		input.stick(KEY.Thumbstick2, 0.12, -0.2)
++		run(0.4)
++	end, function()
++		input.stick(KEY.Thumbstick1, 0, 0)
++		input.stick(KEY.Thumbstick2, 0, 0)
++	end)
++end
++do
++	local down, up = holds(Action.Fire)
++	case("fire held", down, up)
++	down, up = holds(Action.Interact)
++	case("use held", down, up)
++	down, up = holds(Action.Crouch)
++	case("crouch held", down, up)
++	case("reload", function()
++		onServer(function()
++			for _ = 1, 4 do
++				live.ana.shoot(live.ana.eye() + vector.create(0, 20, 5))
++				server.wait(0.3)
++			end
++		end)
++		run(0.5)
++		find("WeaponController"):beginReload()
++		run(0.4)
++	end)
++	case("throw", function()
++		Input:raise(Action.Throw, true)
++		run(0.1)
++		Input:raise(Action.Throw, false)
++	end)
++	case("heal", function()
++		onServer(function()
++			server.use("checks").switch("God:off")
++			local survivors = server.service("SurvivorService")
++			survivors:damage(live.ana.player, 50, { damageType = "Test" })
++			server.use("checks").switch("God:on")
++		end)
++		run(LAG)
++		find("ItemUse"):ask("Health")
++		run(0.8)
++	end)
++end
++for _, each in live.errors() do
++	expect(false, "the server: %s", each)
++end

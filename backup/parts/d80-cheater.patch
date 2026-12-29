@@ -1,0 +1,1030 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/BouncerService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/BouncerService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/BouncerService.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/BouncerService.lua	2026-12-29 08:38:55.877517180 +0000
+@@ -98,6 +98,8 @@
+ local left: { Gone } = {}
+ -- The last that was noticed about somebody who is here. See onLeave.
+ local copies: { [Player]: { Note } } = setmetatable({}, { __mode = "k" }) :: any
++-- And what stood against them when they left, for whoever is back: going out and in again wipes nothing away.
++local earlier: { [Player]: { Note } } = setmetatable({}, { __mode = "k" }) :: any
+ 
+ type Named = { name: string, display: string }
+ local names: { [number]: Named } = {}
+@@ -125,9 +127,21 @@
+ end
+ 
+ local function notesOf(player: Player): { Note }
+-	local notes: { Note } = {}
++	local by: { [string]: Note } = {}
++	for _, note in earlier[player] or {} do
++		by[note.kind] = table.clone(note)
++	end
+ 	for kind, entry in Watchbook.of(player) or {} do
+-		table.insert(notes, { kind = kind, count = entry.count, worst = entry.worst })
++		local was = by[kind]
++		by[kind] = {
++			kind = kind,
++			count = entry.count + (if was then was.count else 0),
++			worst = math.max(entry.worst, if was then was.worst else 1),
++		}
++	end
++	local notes: { Note } = {}
++	for _, note in by do
++		table.insert(notes, note)
+ 	end
+ 	return notes
+ end
+@@ -646,6 +660,7 @@
+ 	names[player.UserId] = { name = player.Name, display = player.DisplayName }
+ 	local gone = goneOf(player.UserId)
+ 	if gone then
++		earlier[player] = gone.notes
+ 		table.remove(left, table.find(left, gone))
+ 	end
+ end
+@@ -657,11 +672,8 @@
+ 	end
+ 	--[[ The page about them is torn out as they go, and which of the two services hears of it first is nobody's
+ 	     business: so what stood in it at the last note is kept until now. ]]
+-	local notes = notesOf(player)
+-	if #notes == 0 then
+-		notes = copies[player] or {}
+-	end
+-	copies[player] = nil
++	local notes = if Watchbook.of(player) then notesOf(player) else copies[player] or notesOf(player)
++	copies[player], earlier[player] = nil, nil
+ 	local before = goneOf(player.UserId)
+ 	if before then
+ 		if BouncerService:isOut(player.UserId) then
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/MoveWatch.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/MoveWatch.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/MoveWatch.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/MoveWatch.lua	2026-12-29 08:39:34.309561055 +0000
+@@ -107,6 +107,9 @@
+ 	quick: number,
+ 	-- Whether it did something of its own in it (see A LINE THAT HANGS).
+ 	new: boolean,
++	-- And whether it leapt in it, and as one that darts about (see `darts` in `look`).
++	leapt: boolean,
++	darts: boolean,
+ 	-- The most they were allowed for as long as they were there, in studs a second.
+ 	top: number,
+ 	-- How long they had only stood or drifted by then.
+@@ -153,6 +156,11 @@
+ 	air: number,
+ 	hung: number,
+ 	floor: boolean,
++	-- Over a floor, but higher than they can stand on it: since when, how low and how high, and what they did there.
++	low: { since: number, least: number, most: number, doings: number }?,
++	-- Excused because a Tool of their own throws them, and what they have done in the air since (see `aloft`).
++	own: boolean,
++	up: { since: number, way: number, doings: number }?,
+ 	heard: { number },
+ 	-- Since when the line has been even.
+ 	evenFrom: number,
+@@ -184,6 +192,11 @@
+ local wallParams = RaycastParams.new()
+ wallParams.FilterType = Enum.RaycastFilterType.Include
+ wallParams.RespectCanCollide = true
++local nearParams = OverlapParams.new()
++nearParams.FilterType = Enum.RaycastFilterType.Exclude
++nearParams.RespectCanCollide = true
++-- As far about somebody as a thing can be that has just thrown them.
++local SHOVED_NEAR = Vector3.new(24, 24, 24)
+ 
+ --[[ Where a body is. Asked for here and nowhere else, so that a test can put a bad line in between. ]]
+ function MoveWatch.placeOf(root: BasePart): Vector3
+@@ -211,6 +224,7 @@
+ 	end
+ 	w.way, w.may, w.quick = 0, 0, 0
+ 	w.air, w.hung = 0, 0
++	w.low = nil
+ 	w.past, w.within = nil, nil
+ 	w.newAt, w.drift, w.driftAt = now, 0, 0
+ 	table.insert(w.looks, {
+@@ -221,6 +235,8 @@
+ 		may = 0,
+ 		quick = 0,
+ 		new = false,
++		leapt = false,
++		darts = false,
+ 		top = w.top,
+ 		owed = now - w.quietFrom,
+ 	})
+@@ -244,6 +260,7 @@
+ 	w.excusedTill = math.max(w.excusedTill, now + seconds)
+ 	if thrown then
+ 		w.thrown, w.thrownAt = true, w.excusedTill
++		w.own = false
+ 		-- Where the server has them is certain as well. (When it was only late itself, that says nothing of where they are.)
+ 		w.sureAt, w.sureFrom, w.sureTop = at, now, 0
+ 	end
+@@ -310,6 +327,57 @@
+ 	return #Workspace:GetPartBoundsInBox(CFrame.new(at - UP * 1.5), AIR.Beside, boxParams) > 0, nil
+ end
+ 
++--[[ Whether what is under them is further down than they can stand on it, with nothing beside their legs either. Six studs
++     up nothing of the horde reaches anybody, so this is worth as much to a cheat as flying is. ]]
++local function hovers(w: Watch, at: Vector3, under: RaycastResult): boolean
++	local legs = math.max(w.humanoid.HipHeight + w.root.Size.Y / 2, 3) + AIR.Legs
++	if under.Distance <= legs then
++		return false
++	end
++	-- (`footing` has just been asked, so the filters are theirs.)
++	local size = Vector3.new(AIR.Beside.X, legs + 3, AIR.Beside.Z)
++	boxParams.FilterDescendantsInstances = { w.body }
++	boxParams.CollisionGroup = w.root.CollisionGroup
++	return #Workspace:GetPartBoundsInBox(CFrame.new(at + UP * (3 - legs) / 2), size, boxParams) == 0
++end
++
++--[[ Whose machine moves this, if it is a player's. ]]
++local function ownerOf(part: BasePart): Player?
++	if part.Anchored then
++		return nil
++	end
++	local ok, owner = pcall(part.GetNetworkOwner, part)
++	return if ok then owner else nil
++end
++
++--[[ Whether something loose and solid is beside them (or was, where they were) that another player's machine moves. A
++     changed one can give such a thing any speed it likes and throw or push somebody with it, and what comes of that is
++     nothing they did. Asked only when something is about to be held against them. ]]
++local function shoved(w: Watch, at: Vector3, was: Vector3): boolean
++	nearParams.FilterDescendantsInstances = { w.body }
++	nearParams.CollisionGroup = w.root.CollisionGroup
++	for _, place in { at, was } do
++		for _, part in Workspace:GetPartBoundsInBox(CFrame.new(place), SHOVED_NEAR, nearParams) do
++			local owner = ownerOf(part)
++			if owner and owner ~= w.player then
++				return true
++			end
++		end
++	end
++	return false
++end
++
++--[[ Something loose of their own under their feet: whatever speed it says it has, their own machine said so. Not what
++     belongs to the map, whose lifts and carts Roblox may leave to whoever is nearest. ]]
++local function isOwnFloor(w: Watch, part: BasePart): boolean
++	if ownerOf(part) ~= w.player then
++		return false
++	end
++	local maps = Registry.find("MapService")
++	local map = maps and maps:getCurrentRoot()
++	return map == nil or not part:IsDescendantOf(map)
++end
++
+ --[[ Water carries as well, and no part of it is under them. Asked before somebody is said to fly, not at every look. ]]
+ local function inWater(at: Vector3): boolean
+ 	local terrain = Workspace.Terrain
+@@ -473,6 +541,11 @@
+ 	if not counted or not WatchRules.Act then
+ 		return
+ 	end
++	-- Back to where they stood is a help to somebody who was thrown. Being put out for it would be somebody else's doing.
++	if kind == KINDS.Flung then
++		putBack(w, now)
++		return
++	end
+ 	local id = w.player.UserId
+ 	times[id] = (times[id] or 0) + 1
+ 	if times[id] >= WatchRules.OutAfter then
+@@ -486,6 +559,42 @@
+ 
+ -- ── one look ────────────────────────────────────────────────────────────────
+ 
++--[[ Excused, because a Tool of the pack throws its owner by itself. It is used every second or two for as long as they
++     like, so nothing else would ever be asked of whoever has one. But whoever is thrown goes up and comes down, a good
++     deal more than AIR.Fall studs in AIR.Most seconds, however often they are thrown again on the way. ]]
++local function aloft(w: Watch, at: Vector3, now: number)
++	local last = w.looks[#w.looks]
++	local gone = at - last.at
++	local went = gone / math.max(now - last.t, 1e-3)
++	local new = gone.Magnitude > STILL and (went - w.went).Magnitude > math.max(went.Magnitude * 0.02, 0.3)
++	w.went = went
++	local floor, under = footing(w, at)
++	if floor and not (under and hovers(w, at, under)) then
++		w.up = nil
++		return
++	end
++	local up = w.up
++	if not up then
++		w.up = { since = now, way = 0, doings = 0 }
++		return
++	end
++	up.way += math.abs(gone.Y)
++	if new then
++		up.doings += 1
++	end
++	if up.way >= AIR.Fall then
++		w.up = nil
++	elseif now - up.since >= AIR.Most then
++		-- (Quite still for longer than one shot excuses anybody: more have come in meanwhile, so their line is alive.)
++		if up.doings >= AIR.OwnDoings or now - up.since >= AIR.OwnStill then
++			w.up = nil
++			if not inWater(at) then
++				notice(w, KINDS.Air, (now - up.since) / AIR.Most, now)
++			end
++		end
++	end
++end
++
+ --[[ Whether they could have come here on foot, from anywhere they were in these last seconds. Nil when they could, and
+      otherwise how many times too far it is. ]]
+ local function tooFar(w: Watch, to: Vector3, speed: number, now: number): number?
+@@ -539,6 +648,9 @@
+ 		return
+ 	end
+ 	if now < w.excusedTill then
++		if w.own then
++			aloft(w, at, now)
++		end
+ 		start(w, at, now)
+ 		return
+ 	end
+@@ -552,6 +664,8 @@
+ 	if w.thrown then
+ 		if w.floor or now - w.thrownAt > WatchRules.ThrownMost then
+ 			w.thrown = false
++		elseif w.own then
++			aloft(w, at, now)
+ 		end
+ 		start(w, at, now)
+ 		return
+@@ -562,7 +676,11 @@
+ 	local step = flatly(gone)
+ 
+ 	-- On something that moves by itself, a boss's back or whatever a map has, they are carried and do not run.
+-	if under and under.Instance.AssemblyLinearVelocity.Magnitude > 4 then
++	if
++		under
++		and under.Instance.AssemblyLinearVelocity.Magnitude > 4
++		and not isOwnFloor(w, under.Instance :: BasePart)
++	then
+ 		start(w, at, now)
+ 		return
+ 	end
+@@ -573,9 +691,15 @@
+ 		local how = tooFar(w, at, speed, now)
+ 		if how then
+ 			local flung = w.root.AssemblyLinearVelocity.Magnitude >= onFoot(last.at, at) / dt * FAR.Flung
+-			if flung and now - w.flungAt > FAR.FlungAgain then
++			if flung then
++				local again = now - w.flungAt <= FAR.FlungAgain
+ 				w.flungAt = now
+ 				letBe(w, at, now, WatchRules.Rest, true)
++				-- (Whoever flies as fast as that does not come down again.)
++				w.own = true
++				if again then
++					notice(w, KINDS.Flung, how, now)
++				end
+ 				return
+ 			end
+ 			start(w, at, now)
+@@ -591,7 +715,10 @@
+ 	local went = gone / dt
+ 	local leapt = gone.Magnitude > speed * FAR.Share * dt + WALL.Leap
+ 	local swung = (went - w.went).Magnitude > speed * WALL.Swing
+-	local new = moved and not leapt and (went - w.went).Magnitude > math.max(went.Magnitude * 0.02, 0.3)
++	local turned = moved and (went - w.went).Magnitude > math.max(went.Magnitude * 0.02, 0.3)
++	local new = turned and not leapt
++	-- One leap after the other, each another way, is no line that is late: they are that fast.
++	local darts = turned and leapt and last.leapt
+ 	w.went = went
+ 	if new then
+ 		w.newAt = now
+@@ -619,7 +746,9 @@
+ 			w.past = nil
+ 			if not clear(past.from, at) then
+ 				start(w, at, now)
+-				notice(w, KINDS.Wall, 1, now)
++				if not shoved(w, at, past.from) then
++					notice(w, KINDS.Wall, 1, now)
++				end
+ 				return
+ 			end
+ 		end
+@@ -662,7 +791,10 @@
+ 	w.may += speed * dt
+ 	-- (Drifting on at the speed they had, after WalkSpeed has fallen here, is not running.)
+ 	local quick = (new or leapt) and step / dt > speed * FAST.QuickAt and dt < FAST.LongLook and w.air < 0.9
+-	if quick then
++	if quick and shoved(w, at, last.at) then
++		letBe(w, at, now, WatchRules.Rest, true)
++		return
++	elseif quick then
+ 		w.quick += dt
+ 	end
+ 	if moved then
+@@ -678,6 +810,8 @@
+ 		may = w.may,
+ 		quick = w.quick,
+ 		new = new,
++		leapt = leapt,
++		darts = darts,
+ 		top = w.top,
+ 		owed = now - w.quietFrom,
+ 	})
+@@ -717,14 +851,14 @@
+ 	else
+ 		w.hung += dt
+ 	end
+-	if w.air >= AIR.Most and new then
++	if w.air >= AIR.Most and (new or darts) then
+ 		local second = lookAgo(w, now, 1)
+ 		-- (Enough of that second is their own doing: of a line that jerks this says nothing.)
+ 		local doings = 0
+ 		for index = #looks, 1, -1 do
+ 			if looks[index].t < second.t then
+ 				break
+-			elseif looks[index].new then
++			elseif looks[index].new or looks[index].darts then
+ 				doings += 1
+ 			end
+ 		end
+@@ -742,6 +876,34 @@
+ 		end
+ 	end
+ 
++	-- And low over a floor or a crowd, at one height. (Whoever hops goes up and down by twice as much as `Bob`.)
++	if moved then
++		if w.floor and not (under and hovers(w, at, under)) then
++			w.low = nil
++		elseif not w.low then
++			w.low = { since = now, least = at.Y, most = at.Y, doings = 0 }
++		end
++	end
++	local low = w.low
++	if low then
++		low.least, low.most = math.min(low.least, at.Y), math.max(low.most, at.Y)
++		if new then
++			low.doings += 1
++		end
++		if low.most - low.least > AIR.Bob then
++			w.low = nil
++		elseif now - low.since >= AIR.Low then
++			local quiet = if low.doings < AIR.LowDoings then quietFor(w, w.newAt, now) else nil
++			local still = quiet ~= nil and quiet < AIR.Still and now - w.newAt >= AIR.Still
++			if (low.doings >= AIR.LowDoings or still) and not inWater(at) then
++				local long = now - low.since
++				w.low = nil
++				notice(w, KINDS.Air, long / AIR.Low, now)
++				return
++			end
++		end
++	end
++
+ 	-- And a place to go back to, when there is nothing against them.
+ 	if
+ 		under
+@@ -803,6 +965,9 @@
+ 		air = 0,
+ 		hung = 0,
+ 		floor = false,
++		low = nil,
++		own = false,
++		up = nil,
+ 		heard = {},
+ 		evenFrom = 0,
+ 		flungAt = -math.huge,
+@@ -870,13 +1035,16 @@
+ end
+ 
+ --[[ The server is about to move this body, or lets it be moved: nothing it does counts for so many seconds, nor for as
+-     long as it is still in the air from it after that. `why` is for whoever reads the call. ]]
+-function MoveWatch:excuse(player: Player, seconds: number, _why: string?)
++     long as it is still in the air from it after that. `why` is for whoever reads the call. `own` when it is not the
++     server that moves it but something in their hand, which they can use as often as they like: then it is still
++     looked at whether they come down again. ]]
++function MoveWatch:excuse(player: Player, seconds: number, _why: string?, own: boolean?)
+ 	local w = watches[player]
+ 	if not w or w.body ~= player.Character then
+ 		return -- a new body is excused by itself
+ 	end
+ 	letBe(w, MoveWatch.placeOf(w.root), os.clock(), seconds, true)
++	w.own = own == true
+ end
+ 
+ --[[ Where everybody stands, a line each, for the tester (FL_DebugTest = "Watch"). `argument` is On, Off or Act, which
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/WatchRules.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/WatchRules.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/WatchRules.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/WatchRules.lua	2026-12-29 08:38:55.861963965 +0000
+@@ -93,7 +93,9 @@
+ 	Share = 1.15,
+ 	Spare = 18,
+ 	--[[ Going so fast by its own speed as well, it did not jump, it was flung: two bodies that got into each other come
+-	     apart like that, now and then, in every game on Roblox. Believed once in `FlungAgain` seconds. ]]
++	     apart like that, now and then, in every game on Roblox. Nothing is said of it once in `FlungAgain` seconds. More
++	     often it is written down under a name of its own (Watchbook, Flung), because a changed client can do it to
++	     somebody else, with a loose thing it has given a speed, and nobody is ever put out for it. ]]
+ 	Flung = 0.6,
+ 	FlungAgain = 20,
+ 	-- Up as high as this is a jump and no way they have gone.
+@@ -128,6 +130,16 @@
+ 	Silent = 45,
+ 	Below = 8,
+ 	Beside = Vector3.new(5, 9, 5),
++	--[[ Higher over a floor than their legs and so many studs are, for `Low` seconds, with `LowDoings` looks in which
++	     they did something new, and all of it within `Bob` studs up and down: nobody stands, hops or falls like that. ]]
++	Legs = 1.5,
++	Low = 3,
++	LowDoings = 8,
++	Bob = 3,
++	--[[ Whoever is excused for what a Tool of their own does to them (excuse's `own`) is asked only whether they come down:
++	     after so many looks of `Most` seconds, or after so long quite still. ]]
++	OwnDoings = 8,
++	OwnStill = 10,
+ })
+ 
+ -- ── Wall ────────────────────────────────────────────────────────────────────
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/Watchbook.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/Watchbook.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/Watchbook.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/Watchbook.lua	2026-12-29 08:38:55.862228875 +0000
+@@ -28,6 +28,7 @@
+ Watchbook.Kinds = table.freeze({
+ 	Fast = "Fast", -- further than their legs and everything that moves them could take them in that time
+ 	Far = "Far", -- in another place between two looks
++	Flung = "Flung", -- the same, but thrown there at a speed of their body's own, which can be somebody else's doing
+ 	Air = "Air", -- in the air and not coming down
+ 	Wall = "Wall", -- on the other side of something nobody walks through
+ 	Shots = "Shots", -- a gun or a blade more often than it can
+@@ -54,9 +55,20 @@
+ 
+ local pages: { [Player]: { [string]: Entry } } = {}
+ --[[ For the owner's page: how many people had an entry of a kind and are not taken by `takeDay` yet; and on which day
+-     each of them was counted for it last, because somebody who plays for hours is one person all the same. ]]
++     who was counted for what today, by account, because somebody who plays for hours, or leaves and comes back twenty
++     times, is one person all the same. In this server's memory only, and gone with the day. ]]
+ local untaken: { [string]: number } = {}
+-local counted: { [Player]: { [string]: number } } = {}
++local counted: { [number]: { [string]: boolean } } = {}
++local playedOn: { [number]: boolean } = {}
++local countedOn = 0
++local function newDay()
++	local day = math.floor(os.time() / 86400)
++	if day ~= countedOn then
++		countedOn = day
++		table.clear(counted)
++		table.clear(playedOn)
++	end
++end
+ 
+ --[[ One more of `kind` about `player`, `how` times what is possible. True when it was counted: not again within
+      `Apart`, not for somebody who has gone, and never for a kind nobody knows. ]]
+@@ -83,14 +95,14 @@
+ 	entry.count += 1
+ 	entry.last = now
+ 
+-	local had = counted[player]
++	newDay()
++	local had = counted[player.UserId]
+ 	if not had then
+ 		had = {}
+-		counted[player] = had
++		counted[player.UserId] = had
+ 	end
+-	local day = math.floor(os.time() / 86400)
+-	if had[kind] ~= day then
+-		had[kind] = day
++	if not had[kind] then
++		had[kind] = true
+ 		untaken[kind] = (untaken[kind] or 0) + 1
+ 	end
+ 	Watchbook.noted:fire(player, kind, much)
+@@ -129,12 +141,11 @@
+ 
+ --[[ Somebody has been in a round today, noticed or not: what `takeDay` is out of. MoveWatch says it of everybody it
+      begins to look at, as often as it likes. ]]
+-local playedOn: { [Player]: number } = {}
+ local unplayed = 0
+ function Watchbook.played(player: Player)
+-	local day = math.floor(os.time() / 86400)
+-	if playedOn[player] ~= day and player.Parent == Players then
+-		playedOn[player] = day
++	newDay()
++	if not playedOn[player.UserId] and player.Parent == Players then
++		playedOn[player.UserId] = true
+ 		unplayed += 1
+ 	end
+ end
+@@ -149,8 +160,6 @@
+ -- Whoever goes takes their page with them.
+ function Watchbook.forget(player: Player)
+ 	pages[player] = nil
+-	counted[player] = nil
+-	playedOn[player] = nil
+ end
+ 
+ return Watchbook
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Survivors/NativeToolService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Survivors/NativeToolService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Survivors/NativeToolService.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Survivors/NativeToolService.lua	2026-12-29 08:36:12.554896024 +0000
+@@ -615,7 +615,7 @@
+ 		-- Its own scripts throw whoever fires it, on their machine and with no word to us. A rocket has to land first.
+ 		local watch = Registry.find("MoveWatch")
+ 		if watch and definition.pogo then
+-			watch:excuse(player, 2.5, "a pogo shot of a Tool's own")
++			watch:excuse(player, 2.5, "a pogo shot of a Tool's own", true)
+ 		end
+ 		-- And in EVERY MAN FOR THEMSELVES whoever shoots can be hurt again.
+ 		local rivals = Registry.find("EveryManService")
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Survivors/SurvivorService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Survivors/SurvivorService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Survivors/SurvivorService.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Survivors/SurvivorService.lua	2026-12-29 08:36:12.557647605 +0000
+@@ -3644,7 +3644,8 @@
+ 	local position = targetPlayer and records[targetPlayer].root and records[targetPlayer].root.Position
+ 		or pivotOf(target)
+ 	if not position or distanceSquared(record.root.Position, position) > INTERACT_RANGE * INTERACT_RANGE then
+-		if position then
++		-- (Not for a person: their own game says where they are, and a changed one can step out from under every press.)
++		if position and not targetPlayer then
+ 			Habits.reach(player, (record.root.Position - position).Magnitude, INTERACT_RANGE)
+ 		end
+ 		return
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/shared/Config/BouncerConfig.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/shared/Config/BouncerConfig.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/shared/Config/BouncerConfig.lua	2026-12-29 08:27:18.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/shared/Config/BouncerConfig.lua	2026-12-29 08:38:55.869520191 +0000
+@@ -95,6 +95,8 @@
+ local WORDS: { [string]: { text: string, times: boolean? } } = {
+ 	Fast = { text = "TOO FAST", times = true },
+ 	Far = { text = "JUMPED ACROSS THE MAP" },
++	-- Somebody else's client can do that to them, so it says what happened and not who did it.
++	Flung = { text = "WAS THROWN ACROSS THE MAP" },
+ 	Air = { text = "FLEW" },
+ 	Wall = { text = "THROUGH A WALL" },
+ 	Shots = { text = "SHOT TOO FAST", times = true },
+@@ -106,7 +108,7 @@
+ }
+ -- In this order, so that two people with the same against them read the same.
+ BouncerConfig.Order =
+-	table.freeze({ "Air", "Far", "Fast", "Wall", "Shots", "Hits", "Reach", "Pass", "Flood" })
++	table.freeze({ "Air", "Far", "Fast", "Wall", "Shots", "Hits", "Reach", "Flung", "Pass", "Flood" })
+ 
+ -- What one kind is called, or nil for one this file has no words for. WHAT PLAYERS SAY counts by the same words.
+ function BouncerConfig.word(kind: string): string?
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/cheater_watch.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/tests/rig/scenarios/cheater_watch.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/cheater_watch.luau	1970-01-01 00:00:00.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/tests/rig/scenarios/cheater_watch.luau	2026-12-29 08:42:44.029555136 +0000
+@@ -0,0 +1,463 @@
++--[[
++	cheater_watch — ways past Security/MoveWatch for somebody who has read it, and ways to have it write somebody else down.
++
++	`part=self`: hovering an arm's length over the heads of the horde, where no claw reaches; flying on the shots of a Tool that
++	throws its owner; standing on something loose of one's own that is never still. Each is noticed.
++	`part=others`: a loose thing one's game owns, thrown at a friend, again and again, and one that pushes them along; a
++	friend who walks out from under a press. Nobody else stands in the book for it, and with Act on nobody else is moved.
++	`part=honest`: what looks like the first ones and is not: hopping for half a minute, on the ground, under a low ceiling and
++	in a crowd, on edges and beams, a chain of a Tool's own shots that never touches the ground. Nobody is noticed.
++	`part=lines`: the honest ones once more over lines the dice make up, `sets=` of them, `seed=`; the whole time in the air or
++	on something narrow, which the walks of watch_lines hardly are.
++	Without `part` the first three.
++]]
++
++return {
++	seconds = 3000,
++	config = { studio = true },
++	run = function(S)
++		local L = S.use("watch_lib")
++		local checks = S.use("checks")
++		local T, I = S.G.core.T, S.G.core.I
++		local V, CF = T.Vector3, T.CFrame
++		local spawn = S.G.core.S.task.spawn
++		local clients = S.round({ map = S.opt("map", "Clinton"), players = 3 })
++		S.ready(clients)
++		local eve, ben = clients[1], clients[2]
++		local world = S.world()
++		S.expect(checks.switch("Calm:on"))
++		S.expect(checks.switch("God:on"))
++		S.wait(8)
++		local open = L.open(eve.root().Position, 60)
++		S.expect(open ~= nil, "no open ground")
++		local floor = open.Y - 3
++		local part = S.opt("part", "")
++		local made = {}
++		local function make(size, at, loose)
++			local p = I.Instance.new("Part")
++			p.Size, p.CFrame, p.Anchored = size, CF.new(at), not loose
++			p.Parent = world
++			table.insert(made, p)
++			return p
++		end
++		local function fresh(client, at)
++			L.say(client, nil)
++			client.body():PivotTo(CF.new(at or open))
++			client.stand()
++			client.root().AssemblyLinearVelocity = V.new(0, 0, 0)
++			L.watch:excuse(client.player, 0.1, "put there by the test")
++			S.wait(1.8)
++			table.clear(L.notes)
++		end
++		-- (Where the middle of the body is to be. What PivotTo moves is the middle of all of it, bag and gun too.)
++		local function move(client, seconds, where)
++			return L.move(client, seconds, function(t, from)
++				local at, going = where(t, from)
++				return at + (client.body():GetPivot().Position - client.root().Position), going
++			end)
++		end
++		local function noticed(what, kind, began, within)
++			local first = nil
++			for _, note in L.notes do
++				first = first or (note.who == eve.name and note.kind == kind and note)
++			end
++			S.expect(first, "%s was not noticed", what)
++			if first then
++				S.log("%s: %s after %.1f s", what, kind, first.at - began)
++				S.expect(first.at - began <= within, "%s took %.1f s", what, first.at - began)
++			end
++			S.expect(L.count(nil, ben) == 0, "%s: somebody else was accused", what)
++			table.clear(L.notes)
++		end
++		local function good(what)
++			S.wait(1)
++			L.nobody(what)
++			S.log("%s", what)
++		end
++
++		-- The Tool of the Brickbattler's Pack whose scripts throw their owner by themselves, in somebody's hand.
++		local function sling(client)
++			local Weapons = S.lib("Config/WeaponConfig")
++			local shelf = S.G.services.ReplicatedStorage
++			for _, name in { "Assets", "Weapons" } do
++				local folder = shelf:FindFirstChild(name)
++				if not folder then
++					folder = I.Instance.new("Folder")
++					folder.Name, folder.Parent = name, shelf
++				end
++				shelf = folder
++			end
++			local name = Weapons.get("ClassicSlingshot").modelName
++			local box = shelf:FindFirstChild(name)
++			if not box or not box:IsA("Tool") then
++				if box then
++					box:Destroy()
++				end
++				local tool = I.Instance.new("Tool")
++				tool.Name = name
++				local handle = I.Instance.new("Part")
++				handle.Name, handle.Parent = "Handle", tool
++				tool.Parent = shelf
++			end
++			local loadout = S.service("InventoryService"):getLoadout(client.player)
++			loadout.Secondary.itemId = "ClassicSlingshot"
++			client.fire("SwitchSlot", "Primary")
++			S.wait(0.5)
++			client.fire("SwitchSlot", "Secondary")
++			S.wait(0.5)
++			local own = client.body():FindFirstChildOfClass("Tool")
++			S.expect(own ~= nil, "the Tool is in their hand")
++			return own
++		end
++
++		if part == "" or part == "self" then
++			for _, high in { 5.2, 6, 7.6 } do
++				fresh(eve)
++				local began = move(eve, 8, function(t)
++					return V.new(
++						open.X + math.cos(t) * 12,
++						floor + high + math.sin(t * 5) * 0.2,
++						open.Z + math.sin(t) * 12
++					)
++				end)
++				noticed(string.format("hovering %.1f studs over the ground", high), "Air", began, 5)
++			end
++
++			-- Over a crowd: bodies stand under them all the while.
++			fresh(eve)
++			local crowd = {}
++			for x = -4, 4 do
++				for z = -4, 4 do
++					table.insert(crowd, make(V.new(3, 5, 3), open + V.new(x * 4, -0.5, z * 4), true))
++				end
++			end
++			local began = move(eve, 8, function(t)
++				return V.new(
++					open.X + math.cos(t) * 8,
++					floor + 11.5 + math.sin(t * 5) * 0.2,
++					open.Z + math.sin(t) * 8
++				)
++			end)
++			noticed("hovering over a crowd", "Air", began, 5)
++			for _, body in crowd do
++				body:Destroy()
++			end
++
++			-- One shot every two seconds, and flying on it for as long as they like.
++			fresh(eve)
++			local tool = sling(eve)
++			local flying = true
++			spawn(function()
++				while flying do
++					I.raise(tool, "Activated")
++					S.wait(2)
++				end
++			end)
++			began = move(eve, 20, function(t)
++				return V.new(
++					open.X + math.cos(t) * 20,
++					floor + 30 + math.sin(t * 2),
++					open.Z + math.sin(t) * 20
++				)
++			end)
++			flying = false
++			S.wait(0.1)
++			noticed("flying on a Tool's shots", "Air", began, 6)
++			eve.fire("SwitchSlot", "Primary")
++
++			-- Quite still in the air with a Tool in hand, which sends nothing but its own shots.
++			S.wait(4)
++			fresh(eve)
++			local gun = sling(eve)
++			S.wait(3)
++			L.say(eve, open + V.new(0, 20, 0))
++			S.wait(0.4)
++			L.say(eve, open + V.new(0, 26, 0))
++			began = S.now()
++			for _ = 1, 30 do
++				I.raise(gun, "Activated")
++				S.wait(0.4)
++			end
++			noticed("nailed to the air with a Tool in hand", "Air", began, 12)
++			L.say(eve, nil)
++			eve.fire("SwitchSlot", "Primary")
++			S.wait(4)
++
++			-- So fast that it leaps from one look to the next, round and round over the map.
++			for _, fast in { 60, 110, 210 } do
++				fresh(eve)
++				local wide = math.max(fast / 3, 20)
++				began = move(eve, 8, function(t)
++					local angle = t * fast / wide
++					return V.new(open.X + math.cos(angle) * wide, floor + 40, open.Z + math.sin(angle) * wide),
++						V.new(-math.sin(angle) * fast, 0, math.cos(angle) * fast)
++				end)
++				noticed(string.format("flying round at %d a second", fast), "Air", began, 6)
++			end
++
++			-- A pellet of their own under their feet that says it is on its way.
++			fresh(eve)
++			local ball = make(V.new(9, 1, 9), open, true)
++			ball:SetNetworkOwner(eve.player)
++			began = move(eve, 9, function(t)
++				local at = V.new(open.X + math.cos(t * 3) * 22, floor + 30, open.Z + math.sin(t * 3) * 22)
++				ball.CFrame = CF.new(at - V.new(0, 3.5, 0))
++				ball.AssemblyLinearVelocity = V.new(30, 0, 0)
++				return at
++			end)
++			noticed("riding something loose of their own", "Fast", began, 8)
++			ball:Destroy()
++		end
++
++		if part == "" or part == "others" then
++			local PA = S.lib("Net/Attributes").Player
++			for _, act in { false, true } do
++				L.Rules.Act = act
++				local left = 0
++				-- Thrown across the street eight times in a minute by something Eve's game owns.
++				for turn = 1, 8 do
++					if ben.root() then
++						fresh(ben)
++					end
++					local ball = make(V.new(2, 2, 2), ben.root().Position + V.new(-3, 0, 0), true)
++					ball:SetNetworkOwner(eve.player)
++					ball.AssemblyLinearVelocity = V.new(9000, 0, 0)
++					local x = if open.X > 0 then -1 else 1
++					move(ben, 0.6, function(t, from)
++						return from + V.new(260 * t * x, 90 * t - 98 * t * t + 6, 0), V.new(260 * x, 90, 0)
++					end)
++					S.wait(1.5)
++					ball:Destroy()
++					left += if ben.player:GetAttribute(PA.LeftMatch) == true then 1 else 0
++				end
++				S.expect(left == 0, "Ben was put out of the round for being thrown")
++				-- What is written says that they were thrown, and nothing that a person can be banned for.
++				S.expect(#L.notes == L.count("Flung"), "a friend thrown about is called a cheat")
++				S.expect(#L.notes > 0, "nobody hears that somebody is thrown about")
++				table.clear(L.notes)
++				S.log("a friend thrown about%s", if act then ", with Act on" else "")
++				-- And pushed along in front of it, faster than anybody runs.
++				fresh(ben, open - V.new(28, 0, 0))
++				local ram = make(V.new(4, 4, 4), open, true)
++				ram:SetNetworkOwner(eve.player)
++				move(ben, 6, function(t, from)
++					local gone = 60 * t % 112
++					local way = if gone < 56 then gone else 112 - gone
++					ram.CFrame = CF.new(from + V.new(way - (if gone < 56 then 4 else -4), 0, 0))
++					return from + V.new(way, 0, 0)
++				end)
++				ram:Destroy()
++				good("a friend pushed along" .. (if act then ", with Act on" else ""))
++			end
++			L.Rules.Act = false
++
++			-- Eve is down, and is somewhere else as soon as Ben's hand is on its way to her.
++			fresh(ben)
++			fresh(eve, open + V.new(4, 0, 0))
++			S.service("SurvivorService"):incapacitate(eve.player, { kind = "Test" })
++			for _ = 1, 8 do
++				eve.place(open + V.new(60, -3, 0))
++				ben.fire("BeginInteract", eve.body())
++				S.wait(0.1)
++				ben.fire("CancelInteract")
++				eve.place(open + V.new(4, -3, 0))
++				S.wait(1.4)
++			end
++			local against = 0
++			for _, note in L.notes do
++				against += if note.who == ben.name then 1 else 0
++			end
++			S.expect(against == 0, "Ben stands in the book for a friend who stepped out from under the press")
++			table.clear(L.notes)
++			S.service("SurvivorService"):revive(eve.player, ben.player)
++		end
++
++		if part == "" or part == "honest" then
++			local function hop(client, seconds, up, speed, ceiling)
++				-- Off again in the very moment they land.
++				local long = up * 2 / 196.2
++				L.move(client, seconds, function(t)
++					local into = t % long
++					local y = up * into - 98.1 * into * into
++					return V.new(
++						open.X + math.cos(t * speed / 14) * 14,
++						floor + 3 + math.min(y, ceiling or 99),
++						open.Z + math.sin(t * speed / 14) * 14
++					)
++				end)
++			end
++			for _, up in { 50, 40, 30 } do
++				fresh(ben)
++				hop(ben, 40, up, 18)
++				good(string.format("hopping for forty seconds, %d", up))
++			end
++			fresh(ben)
++			hop(ben, 40, 50, 18, 2.4)
++			good("hopping under a low ceiling")
++			-- On a beam as thin as a hand, and with half a foot over the edge of something seven studs high.
++			local beam = make(V.new(0.4, 7, 40), open + V.new(0, 0.5, 0))
++			fresh(ben, beam.Position + V.new(0.5, 6.5, 0))
++			move(ben, 12, function(t, from)
++				return from + V.new(math.sin(t * 7) * 0.4, math.sin(t * 9) * 0.1, math.sin(t) * 15)
++			end)
++			good("on a beam")
++			beam:Destroy()
++			local block = make(V.new(20, 7, 20), open + V.new(0, 0.5, 0))
++			fresh(ben, block.Position + V.new(11.5, 6.5, 0))
++			move(ben, 12, function(t, from)
++				return from + V.new(math.sin(t * 7) * 0.3, math.sin(t * 9) * 0.1, math.sin(t) * 8)
++			end)
++			good("on an edge")
++			block:Destroy()
++			-- Pushed up by a crowd and standing on it, over the gaps too.
++			local crowd = {}
++			for x = -4, 4 do
++				for z = -4, 4 do
++					table.insert(crowd, make(V.new(2, 5, 1.2), open + V.new(x * 3.4, -0.5, z * 3.4), true))
++				end
++			end
++			fresh(ben, open + V.new(0, 5, 0))
++			move(ben, 14, function(t, from)
++				return from + V.new(math.sin(t * 1.1) * 9, math.sin(t * 6) * 0.2, math.cos(t * 0.7) * 9 - 9)
++			end)
++			good("on the heads of a crowd")
++			for _, body in crowd do
++				body:Destroy()
++			end
++			-- Up again each time before they are down, twelve times, and nothing under them all that while.
++			fresh(ben)
++			local tool = sling(ben)
++			local from, y, rise = ben.root().Position, 20, 0
++			for _ = 1, 12 do
++				I.raise(tool, "Activated")
++				rise = math.min(math.max(rise, 0) + 90, 130)
++				local began = y
++				move(ben, 0.85, function(t)
++					y = began + rise * t - 98.1 * t * t
++					return V.new(from.X, floor + 12 + math.max(y, 0), from.Z)
++				end)
++				rise -= 196.2 * 0.85
++			end
++			S.wait(3)
++			good("a chain of a Tool's own shots")
++		end
++		if part == "lines" then
++			local random = T.Random.new(70 + S.opt("seed", 1))
++			local tool = sling(ben)
++			local high = open + V.new(0, 140, 0)
++			make(V.new(40, 1, 40), high - V.new(0, 3.5, 0))
++			local beam = make(V.new(0.4, 7, 40), open + V.new(0, 0.5, 60))
++			for set = 1, S.opt("sets", 6) do
++				local least, soon = random:NextNumber(0.2, 3), random:NextNumber(0.2, 4)
++				local line = {
++					every = ({ 0, 0, 0.1, 0.25, 0.5, 1 })[random:NextInteger(1, 6)],
++					hang = { least, least + random:NextNumber(0, 3) },
++					after = { soon, soon + random:NextNumber(0, 5) },
++					glide = ({ 0, 0, 0.3, 0.8, 1.2 })[random:NextInteger(1, 5)],
++					on = random:NextNumber() < 0.5,
++				}
++				local mine
++				-- What the Tool says waits on the line like everything else.
++				local function sling_()
++					local till = mine.till
++					spawn(function()
++						S.wait(math.max(till - S.now(), 0) + 0.02)
++						if tool.Parent then
++							I.raise(tool, "Activated")
++						end
++					end)
++				end
++				local function shooting(on)
++					spawn(function()
++						while on[1] do
++							ben.fire("SetAimState", random:NextNumber() < 0.5)
++							S.wait(0.25)
++						end
++					end)
++				end
++				local ways = {
++					{
++						"hopping",
++						open,
++						30,
++						function()
++							local long = 100 / 196.2
++							return function(t)
++								local into = t % long
++								return V.new(
++									open.X + math.cos(t * 1.2) * 15,
++									floor + 3 + 50 * into - 98.1 * into * into,
++									open.Z + math.sin(t * 1.2) * 15
++								)
++							end
++						end,
++					},
++					{
++						"a chain of shots",
++						open,
++						24,
++						function()
++							local y, rise, last, nextShot = 0, 0, 0, 0
++							return function(t)
++								if t >= nextShot then
++									nextShot = t + 0.85 + random:NextNumber(0, 0.5)
++									rise = math.min(math.max(rise, 0) + 90, 120)
++									sling_()
++								end
++								y = math.max(y + rise * (t - last), 0)
++								rise = if y > 0 then rise - 196.2 * (t - last) else 0
++								last = t
++								return V.new(
++									open.X + math.cos(t * 0.5) * 12,
++									floor + 3 + y,
++									open.Z + math.sin(t * 0.5) * 12
++								)
++							end
++						end,
++					},
++					{
++						"off a height of 140 studs",
++						high + V.new(17, 0, 0),
++						4,
++						function()
++							return function(t)
++								local down = math.max(t - 0.3, 0)
++								return V.new(
++									high.X + 17 + 18 * math.min(t, 1.4),
++									math.max(high.Y - 98.1 * down * down, floor + 3),
++									high.Z + math.sin(t * 6)
++								)
++							end
++						end,
++					},
++					{
++						"on a beam",
++						beam.Position + V.new(0.5, 6.5, 0),
++						20,
++						function()
++							return function(t)
++								return beam.Position
++									+ V.new(0.5 + math.sin(t * 7) * 0.4, 6.5, math.sin(t * 0.9) * 17)
++							end
++						end,
++					},
++				}
++				for _, way in ways do
++					fresh(ben, way[2])
++					mine = L.line(ben, line)
++					local on = { true }
++					shooting(on)
++					move(ben, way[3], way[4]())
++					on[1] = false
++					S.wait(math.max(mine.till - S.now(), 0) + 2)
++					L.nobody(string.format("%s, over line %d", way[1], set))
++					L.goodLine(ben)
++				end
++			end
++		end
++
++		for _, p in made do
++			p:Destroy()
++		end
++	end,
++}
