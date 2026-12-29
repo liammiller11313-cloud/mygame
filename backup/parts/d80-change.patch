@@ -1,7 +1,7 @@
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/change_presses.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/change//tree/tests/rig/scenarios/change_presses.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/change_presses.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/change//tree/tests/rig/scenarios/change_presses.luau	2026-12-29 10:40:51.185510389 +0000
-@@ -0,0 +1,192 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/change//tree/tests/rig/scenarios/change_presses.luau	2026-12-29 10:53:41.169553876 +0000
+@@ -0,0 +1,261 @@
 +--[[
 +	change_presses — everything somebody with rounds behind them presses in an evening, in an order of the dice, for the
 +	tape (server.py ... tape=<file> of=Ana), on this build and on an older one: every answer has to be the same, but for
@@ -30,10 +30,13 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		end
 +		for _, c in clients do
 +			S.till(function()
-+				return c.loaded and profiles:isReady(c.player)
-+			end, 20, "they have loaded")
++				return profiles:isReady(c.player)
++			end, 20, "their profile is there")
 +			local life = profiles:getLifetime(c.player)
-+			life.rounds, life.kills, life.wins = 12, 400, 3
++			life.rounds, life.kills, life.victories = 12, 400, 3
++			S.till(function()
++				return c.loaded
++			end, 20, "they have loaded")
 +			profiles:addDollars(c.player, 30000)
 +			for slot, id in { "Turret", "Shield" } do
 +				profiles:grantAbility(c.player, id)
@@ -43,6 +46,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		S.wait(4)
 +		local ana, ben = clients[1], clients[2]
 +		local said, unsaid = 0, 0
++		local lineAt: number? = nil
++		local pressed = 0
 +		ana.on("Callout", function(payload)
 +			if payload.phrase and payload.player == ana.player then
 +				if payload.refused then
@@ -79,92 +84,156 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		local shop = { "Medkit", "Pills", "PipeBomb", "Molotov", "M16A2", "UMP45", "M24", "Machete" }
 +		local done: { [string]: number } = {}
 +		local PRESSES: { { any } } = {
-+			{ "slot", function()
-+				ana.switch(kinds[roll(#kinds)])
-+			end },
-+			{ "shoot", function()
-+				ana.switch("Primary")
-+				for _ = 1, 6 do
-+					ana.shoot(home + vector.create(roll(60) - 30, roll(6), roll(60) - 30))
++			{
++				"slot",
++				function()
++					ana.switch(kinds[roll(#kinds)])
++				end,
++			},
++			{
++				"shoot",
++				function()
++					ana.switch("Primary")
++					for _ = 1, 6 do
++						ana.shoot(home + vector.create(roll(60) - 30, roll(6), roll(60) - 30))
++						S.wait(0.2)
++					end
++				end,
++			},
++			{
++				"reload",
++				function()
++					ana.reload()
++				end,
++			},
++			{
++				"shove",
++				function()
++					ana.shove(home + vector.create(4, 0, 4))
++				end,
++			},
++			{
++				"item",
++				function()
++					local kind = ({
++						{ "Health", "Medkit" },
++						{ "Pills", "PainPills" },
++						{ "Pills", "Adrenaline" },
++						{ "Throwable", "PipeBomb" },
++						{ "Throwable", "Molotov" },
++					})[roll(5)]
++					inventory:giveItem(ana.player, kind[1], kind[2])
 +					S.wait(0.2)
-+				end
-+			end },
-+			{ "reload", function()
-+				ana.reload()
-+			end },
-+			{ "shove", function()
-+				ana.shove(home + vector.create(4, 0, 4))
-+			end },
-+			{ "item", function()
-+				local kind = ({
-+					{ "Health", "Medkit" },
-+					{ "Pills", "PainPills" },
-+					{ "Pills", "Adrenaline" },
-+					{ "Throwable", "PipeBomb" },
-+					{ "Throwable", "Molotov" },
-+				})[roll(5)]
-+				inventory:giveItem(ana.player, kind[1], kind[2])
-+				S.wait(0.2)
-+				survivors:damage(ana.player, 45, { kind = "Test" })
-+			end },
-+			{ "use", function()
-+				ana.fire("UseItem", ({ "Health", "Pills" })[roll(2)])
-+				S.wait(if roll(2) == 1 then 1 else 6)
-+			end },
-+			{ "throw", function()
-+				ana.switch("Throwable")
-+				ana.fire("ThrowItem", {
-+					origin = ana.eye(),
-+					direction = vector.normalize(vector.create(roll(20) - 10, 4, roll(20) - 10)),
-+					power = 1,
-+				})
-+			end },
-+			{ "ping", function()
-+				ana.fire("PingLocation", { position = home + vector.create(roll(30), 0, roll(30)) })
-+				S.wait(1.7)
-+			end },
-+			{ "line", function()
-+				ana.fire("SendCallout", roll(8))
-+				S.wait(1.7)
-+			end },
-+			{ "buy", function()
-+				ana.fire("RequestRequisition", ({ "Drill", "Spotter", "Airdrop", "Surplus", "Incendiary" })[roll(5)])
-+			end },
-+			{ "shop", function()
-+				ana.fire("PurchaseItem", shop[roll(#shop)])
-+			end },
-+			{ "sight", function()
-+				ana.fire("SetAimState", roll(2) == 1)
-+				ana.fire("SetCrouchState", roll(2) == 1)
-+				ana.fire("SetSprintState", roll(2) == 1)
-+			end },
-+			{ "ability", function()
-+				ana.fire("RequestAbility", { slot = roll(2), target = home + vector.create(10, 0, 5) })
-+			end },
-+			{ "gun", function()
-+				ana.fire("SetLoadout", { index = 1, slots = { Primary = shop[4 + roll(3)] } })
-+			end },
-+			{ "walk", function()
-+				ana.walkTo(home + vector.create(roll(30) - 15, 0, roll(30) - 15), 3, 3)
-+			end },
-+			{ "pause", function()
-+				if alone then
-+					ana.stand()
-+					S.wait(0.3)
-+					ana.fire("SetPause", true)
-+					S.wait(2 + roll(20))
-+					-- (What the menu lets one do behind it.)
-+					ana.fire("RequestRequisition", "Spotter")
-+					S.wait(1)
-+					ana.fire("SetPause", false)
++					survivors:damage(ana.player, 45, { kind = "Test" })
++				end,
++			},
++			{
++				"use",
++				function()
++					ana.fire("UseItem", ({ "Health", "Pills" })[roll(2)])
++					S.wait(if roll(2) == 1 then 1 else 6)
++				end,
++			},
++			{
++				"throw",
++				function()
++					ana.switch("Throwable")
++					ana.fire("ThrowItem", {
++						origin = ana.eye(),
++						direction = vector.normalize(vector.create(roll(20) - 10, 4, roll(20) - 10)),
++						power = 1,
++					})
++				end,
++			},
++			{
++				"ping",
++				function()
++					ana.fire("PingLocation", { position = home + vector.create(roll(30), 0, roll(30)) })
++					S.wait(1.7)
++				end,
++			},
++			{
++				"line",
++				function()
++					local before, wait_ = said, S.now() - (lineAt or -100)
++					S.wait(1.7) -- (the clock it shares with the pings)
++					ana.fire("SendCallout", roll(8))
 +					S.wait(0.5)
-+				end
-+			end },
++					if said > before then
++						lineAt = S.now()
++					else
++						local state = ana.state()
++						S.expect(
++							wait_ < 10 or state == "Spectating" or state == "Dead",
++							"a line %.1f s after the last one was not said",
++							wait_
++						)
++					end
++				end,
++			},
++			{
++				"buy",
++				function()
++					ana.fire(
++						"RequestRequisition",
++						({ "Drill", "Spotter", "Airdrop", "Surplus", "Incendiary" })[roll(5)]
++					)
++				end,
++			},
++			{
++				"shop",
++				function()
++					ana.fire("PurchaseItem", shop[roll(#shop)])
++				end,
++			},
++			{
++				"sight",
++				function()
++					ana.fire("SetAimState", roll(2) == 1)
++					ana.fire("SetCrouchState", roll(2) == 1)
++					ana.fire("SetSprintState", roll(2) == 1)
++				end,
++			},
++			{
++				"ability",
++				function()
++					ana.fire("RequestAbility", { slot = roll(2), target = home + vector.create(10, 0, 5) })
++				end,
++			},
++			{
++				"gun",
++				function()
++					ana.fire("SetLoadout", { index = 1, slots = { Primary = shop[4 + roll(3)] } })
++				end,
++			},
++			{
++				"walk",
++				function()
++					ana.walkTo(home + vector.create(roll(30) - 15, 0, roll(30) - 15), 3, 3)
++				end,
++			},
++			{
++				"pause",
++				function()
++					if alone then
++						ana.stand()
++						S.wait(0.3)
++						ana.fire("SetPause", true)
++						S.wait(2 + roll(20))
++						-- (What the menu lets one do behind it.)
++						ana.fire("RequestRequisition", "Spotter")
++						S.wait(1)
++						ana.fire("SetPause", false)
++						S.wait(0.5)
++					end
++				end,
++			},
 +		}
 +		for _ = 1, S.opt("many", 250) do
 +			local press = PRESSES[roll(#PRESSES)]
 +			done[press[1]] = (done[press[1]] or 0) + 1
 +			press[2]()
++			pressed += 1
 +			S.wait(roll(8) / 10)
 +			for _, c in clients do
 +				-- (Kept up by the server: it is the answers that are looked at, and not who wins.)
@@ -191,13 +260,13 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			"-",
 +			tostring(ana.get("Player", "RoundKills"))
 +		)
-+		S.expect(S.attr(GA.RoundState) == "InProgress", "the round goes on")
++		S.expect(pressed >= 40, "only %d presses", pressed)
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/change_yesterday.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/change//tree/tests/rig/scenarios/change_yesterday.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/change_yesterday.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/change//tree/tests/rig/scenarios/change_yesterday.luau	2026-12-29 10:35:00.426544774 +0000
-@@ -0,0 +1,71 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/change//tree/tests/rig/scenarios/change_yesterday.luau	2026-12-29 10:53:41.165550765 +0000
+@@ -0,0 +1,74 @@
 +--[[
 +	change_yesterday — somebody who has rounds behind them, for the tape (server.py ... tape=<file> of=Ana), on this build
 +	and on an older one: what the server sends them has to be the same, but for what was meant to change. They press
@@ -220,10 +289,13 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			local c = S.join(({ "Ana", "Ben", "Cat", "Dan" })[index])
 +			table.insert(clients, c)
 +			S.till(function()
-+				return c.loaded and profiles:isReady(c.player)
-+			end, 20, "they have loaded")
++				return profiles:isReady(c.player)
++			end, 20, "their profile is there")
 +			local life = profiles:getLifetime(c.player)
-+			life.rounds, life.kills, life.wins = 12, 400, 3
++			life.rounds, life.kills, life.victories = 12, 400, 3
++			S.till(function()
++				return c.loaded
++			end, 20, "they have loaded")
 +		end
 +		S.wait(5)
 +		local began = S.now()

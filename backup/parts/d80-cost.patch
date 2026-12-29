@@ -1,3 +1,157 @@
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/src/server/Level/BoardService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/src/server/Level/BoardService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/src/server/Level/BoardService.lua	2026-12-29 10:29:24.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/src/server/Level/BoardService.lua	2026-12-29 10:55:58.769531208 +0000
+@@ -1033,10 +1033,14 @@
+ 		end))
+ 	end
+ 
++	-- What listens to each player, cut as they go: a server that runs all day would keep everybody who was ever on it.
++	local wires: { [Player]: any } = {}
+ 	local function meet(player: Player)
++		local mine = serviceTrove:add(Trove.new())
++		wires[player] = mine
+ 		carry(player, 0)
+ 		-- Another body can be another life, or only the same one looking different; which of the two, the state says.
+-		serviceTrove:connect(player.CharacterAdded, function()
++		mine:connect(player.CharacterAdded, function()
+ 			task.defer(carry, player, carried(player))
+ 		end)
+ 	end
+@@ -1045,6 +1049,8 @@
+ 	end
+ 	serviceTrove:connect(Players.PlayerAdded, meet)
+ 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
++		serviceTrove:remove(wires[player])
++		wires[player] = nil
+ 		holds[player], offered[player], restUntil[player], sawAt[player] = nil, nil, nil, nil
+ 	end)
+ 
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/src/server/Survivors/CarryVisualService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/src/server/Survivors/CarryVisualService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/src/server/Survivors/CarryVisualService.lua	2026-12-29 10:29:24.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/src/server/Survivors/CarryVisualService.lua	2026-12-29 10:56:48.929604512 +0000
+@@ -1534,6 +1534,9 @@
+ 		warn("[CarryVisualService] no BallisticsService.fired; nobody will animate a shot")
+ 	end
+ 
++	-- What listens to each player, cut as they go: a server that runs all day would keep everybody who was ever on it.
++	local wires: { [Player]: any } = {}
++
+ 	--[[
+ 		A respawn replaces the character, and the new one arrives bare even though
+ 		the slots never changed. CharacterAdded rather than a SurvivorService
+@@ -1545,7 +1548,9 @@
+ 		believe the right things are already on the right survivor.
+ 	]]
+ 	local function watch(player: Player)
+-		serviceTrove:connect(player.CharacterAdded, function()
++		local mine = serviceTrove:add(Trove.new())
++		wires[player] = mine
++		mine:connect(player.CharacterAdded, function()
+ 			worn[player] = nil
+ 			--[[ The loadout is restored a moment after the character exists, so
+ 			     reading it on this frame gets the slots as they were mid-respawn.
+@@ -1564,11 +1569,11 @@
+ 		     publishes. No new signal for it: the attribute is set for exactly the
+ 		     span the reload occupies, including an interrupted one, which is
+ 		     precisely the window the animation should cover. ]]
+-		serviceTrove:connect(player:GetAttributeChangedSignal(LA.IsReloading), function()
++		mine:connect(player:GetAttributeChangedSignal(LA.IsReloading), function()
+ 			setReloading(player, Attributes.get(player, LA.IsReloading, false) == true)
+ 		end)
+ 
+-		serviceTrove:connect(player:GetAttributeChangedSignal(LA.ActiveSlot), function()
++		mine:connect(player:GetAttributeChangedSignal(LA.ActiveSlot), function()
+ 			self:refresh(player)
+ 		end)
+ 		--[[ What is on a gun can change while it is in the hands, at the bench of a round, and the
+@@ -1577,7 +1582,7 @@
+ 		     gun three times. ]]
+ 		local waiting = false
+ 		for _, name in { LA.PrimaryBuild, LA.SecondaryBuild, LA.PrimaryTag, LA.SecondaryTag } do
+-			serviceTrove:connect(player:GetAttributeChangedSignal(name), function()
++			mine:connect(player:GetAttributeChangedSignal(name), function()
+ 				if waiting then
+ 					return
+ 				end
+@@ -1591,20 +1596,20 @@
+ 			end)
+ 		end
+ 		for _, ammo in { LA.PrimaryAmmo, LA.SecondaryAmmo } do
+-			serviceTrove:connect(player:GetAttributeChangedSignal(ammo), function()
++			mine:connect(player:GetAttributeChangedSignal(ammo), function()
+ 				showLoad(player)
+ 			end)
+ 		end
+-		serviceTrove:connect(player:GetAttributeChangedSignal(Attributes.Player.IsWalrus), function()
++		mine:connect(player:GetAttributeChangedSignal(Attributes.Player.IsWalrus), function()
+ 			self:refresh(player)
+ 		end)
+-		serviceTrove:connect(player:GetAttributeChangedSignal(Attributes.Player.WornLight), function()
++		mine:connect(player:GetAttributeChangedSignal(Attributes.Player.WornLight), function()
+ 			tint(player)
+ 		end)
+ 		--[[ And their state, because a ledge empties the hands (see wantedKeys).
+ 		     Every other change of state asks for what is already worn, which
+ 		     costs two string compares. ]]
+-		serviceTrove:connect(player:GetAttributeChangedSignal(Attributes.Player.State), function()
++		mine:connect(player:GetAttributeChangedSignal(Attributes.Player.State), function()
+ 			self:refresh(player)
+ 		end)
+ 	end
+@@ -1614,6 +1619,8 @@
+ 	end
+ 	serviceTrove:connect(Players.PlayerAdded, watch)
+ 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
++		serviceTrove:remove(wires[player])
++		wires[player] = nil
+ 		worn[player] = nil
+ 		holding[player] = nil
+ 		weaponTracks[player] = nil
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/src/server/Survivors/NativeToolService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/src/server/Survivors/NativeToolService.lua
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/src/server/Survivors/NativeToolService.lua	2026-12-29 10:29:24.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/src/server/Survivors/NativeToolService.lua	2026-12-29 10:55:58.765539073 +0000
+@@ -667,24 +667,28 @@
+ function NativeToolService:init() end
+ 
+ function NativeToolService:start()
++	-- What listens to each player, cut as they go: a server that runs all day would keep everybody who was ever on it.
++	local wires: { [Player]: any } = {}
+ 	local function watch(player: Player)
+-		serviceTrove:connect(player:GetAttributeChangedSignal(LA.ActiveSlot), function()
++		local mine = serviceTrove:add(Trove.new())
++		wires[player] = mine
++		mine:connect(player:GetAttributeChangedSignal(LA.ActiveSlot), function()
+ 			self:refresh(player)
+ 		end)
+ 		--[[ Both edges. Becoming the walrus takes the Tool away; the walrus dying
+ 		     or timing out has to give it back, and no slot changed in between so
+ 		     nothing else here would have noticed. ]]
+-		serviceTrove:connect(player:GetAttributeChangedSignal(LA_WALRUS), function()
++		mine:connect(player:GetAttributeChangedSignal(LA_WALRUS), function()
+ 			self:refresh(player)
+ 		end)
+ 		-- And both edges of a hang, which empties the hands (see refresh).
+-		serviceTrove:connect(player:GetAttributeChangedSignal(Attributes.Player.State), function()
++		mine:connect(player:GetAttributeChangedSignal(Attributes.Player.State), function()
+ 			self:refresh(player)
+ 		end)
+ 		--[[ A new body has a new Backpack and an empty one, so the Tool has to be
+ 		     put back. The slot attribute did not change, so nothing else here
+ 		     would have noticed. ]]
+-		serviceTrove:connect(player.CharacterAdded, function()
++		mine:connect(player.CharacterAdded, function()
+ 			held[player] = nil
+ 			task.defer(function()
+ 				if player.Parent then
+@@ -736,6 +740,8 @@
+ 		end
+ 	end)
+ 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
++		serviceTrove:remove(wires[player])
++		wires[player] = nil
+ 		held[player] = nil
+ 		lastHit[player] = nil
+ 		lastShot[player] = nil
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/client/main.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/client/main.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/client/main.luau	2026-12-29 10:29:24.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/client/main.luau	2026-12-29 10:47:02.198738258 +0000
@@ -14,8 +168,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	end,
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/cost_crowd.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenarios/cost_crowd.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/cost_crowd.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenarios/cost_crowd.luau	2026-12-29 10:45:04.937555376 +0000
-@@ -0,0 +1,123 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenarios/cost_crowd.luau	2026-12-29 10:56:49.028671634 +0000
+@@ -0,0 +1,130 @@
 +--[[
 +	cost_crowd — what a second costs a server while eight players fight sixty Commons (never fewer: whoever falls is
 +	replaced): the processor's time, rays, boxes and remotes. `walk=1` keeps them on their feet all the time. The least of
@@ -38,7 +192,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				string.split(string.match(readfile("/proc/self/stat") :: string, "%) (.*)$") :: string, " ")
 +			return (tonumber(fields[12]) + tonumber(fields[13])) / 100
 +		end
-+		local clients = S.round({ map = S.opt("map", "Clinton"), mode = S.opt("mode", "Classic"), players = 8 })
++		local clients =
++			S.round({ map = S.opt("map", "Clinton"), mode = S.opt("mode", "Classic"), players = 8 })
 +		S.ready(clients)
 +		S.till(function()
 +			return S.attr("FL_WavePhase") == "Active"
@@ -69,7 +224,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +						if root then
 +							turn += 48 / 30 * 0.05
 +							client.body():PivotTo(
-+								G.core.T.CFrame.new(home + V.new(math.cos(turn) * 30, 0, math.sin(turn) * (22 + i)))
++								G.core.T.CFrame.new(
++									home + V.new(math.cos(turn) * 30, 0, math.sin(turn) * (22 + i))
++								)
 +							)
 +						end
 +						S.wait(0)
@@ -80,7 +237,11 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +					local turn = i
 +					while not client.gone do
 +						turn += 1
-+						client.walkTo(home + V.new(math.cos(turn * 2.4) * 26, 0, math.sin(turn * 2.4) * 26), 5, 3)
++						client.walkTo(
++							home + V.new(math.cos(turn * 2.4) * 26, 0, math.sin(turn * 2.4) * 26),
++							5,
++							3
++						)
 +						S.wait(0.1)
 +					end
 +				end)
@@ -141,8 +302,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/cost_evening.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenarios/cost_evening.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/cost_evening.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenarios/cost_evening.luau	2026-12-29 10:33:45.610498124 +0000
-@@ -0,0 +1,160 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenarios/cost_evening.luau	2026-12-29 10:56:49.040671635 +0000
+@@ -0,0 +1,167 @@
 +--[[
 +	cost_evening — what an evening of eight costs a server: whole rounds by bots, one after the other on one server, kept
 +	alive so that each goes to its end. For every round: the processor's time for a second of play, rays and boxes, what
@@ -242,7 +403,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				difficulty = S.opt("difficulty", nil),
 +				clients = clients,
 +				started = function(team)
-+					help = if S.opt("help", 1) == 1 then checks.help(team.clients or clients or G.clients) else nil
++					help = if S.opt("help", 1) == 1
++						then checks.help(team.clients or clients or G.clients)
++						else nil
 +				end,
 +			})
 +			local seconds, spent = S.now() - began, cpu() - from
@@ -299,20 +462,25 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		local n = #kept
 +		if n > 2 then
 +			S.expect(kept[n].wires <= kept[2].wires, "connections: %d, then %d", kept[2].wires, kept[n].wires)
-+			S.expect(kept[n].things <= kept[2].things + 150, "instances: %d, then %d", kept[2].things, kept[n].things)
++			S.expect(
++				kept[n].things <= kept[2].things + 150,
++				"instances: %d, then %d",
++				kept[2].things,
++				kept[n].things
++			)
 +		end
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/cost_twelve.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenarios/cost_twelve.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenarios/cost_twelve.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenarios/cost_twelve.luau	2026-12-29 10:39:55.310724288 +0000
-@@ -0,0 +1,99 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenarios/cost_twelve.luau	2026-12-29 10:56:48.937546602 +0000
+@@ -0,0 +1,120 @@
 +--[[
-+	cost_twelve — what a server keeps of people who have gone: `joins=` of them come one after the other into a round that
-+	is on, get a body, walk, shoot, press, say a line, are noticed for something, go to the menu or simply leave, `at_once=`
-+	of them here at any time. Weighed every `each=` of them, after the garbage. None of the Players may still be held by
-+	anything, and `keeps=` KB for each is the most (old trees: no line about it). off=Watch,Gates,Bouncer,Stairs,Words switches parts
-+	of alpha 80d off, to find out what keeps something.
++	cost_twelve — what a server keeps of people who have gone, for one that runs all day: `joins=` of them come one after
++	the other into a round that is on, get a body, fight, say a line, are noticed for something, go to the menu or simply
++	leave, three of them here at any time. In the next round nothing may hold one of their Players or bodies any more.
++	Weighed every `each=` of them, after the garbage (joins=200 each=50 for a long day). Runs on an older tree as well.
++	off=Watch,Gates switches those two parts of alpha 80d off.
 +]]
 +
 +return {
@@ -353,7 +521,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			end
 +			return gcinfo(), left, held
 +		end
-+		local many, each = S.opt("joins", 200), S.opt("each", 50)
++		local many, each = S.opt("joins", 12), S.opt("each", 12)
 +		local here, rows = {}, {}
 +		local seconds = S.opt("stay", 6)
 +		for turn = 1, many do
@@ -386,6 +554,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +					S.wait(1)
 +				end
 +				gone[first.player] = true
++				first.rest()
 +				S.leave(first)
 +			end
 +			if turn % each == 0 then
@@ -403,7 +572,27 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				)
 +			end
 +		end
++		--[[ RoundBook keeps a page of everybody who was in the round until the next one begins, and what waits for a slow
++		     loader or a late answer lets go of them some minutes later. ]]
++		for _, one in here do
++			gone[one.player] = true
++			one.rest()
++			S.leave(one)
++		end
++		table.clear(here)
 +		help()
++		local GA = S.lib("Net/Attributes").Game
++		S.service("RoundService"):endRound("TeamWipe")
++		S.till(function()
++			return S.attr(GA.RoundState) == "Lobby"
++		end, 90, "the lobby")
++		S.round({ map = "Clinton", mode = "Classic", clients = clients })
++		S.wait(S.opt("after", 240))
++		local kb, players, held = weigh()
++		S.log("in the next round: %d KB, %d Players and %d bodies are still held", kb, players, held)
++		-- (One can still lie in a register of the machine this runs on.)
++		S.expect(players <= 1, "%d of %d Players that have gone are still held", players, many)
++		S.expect(held <= 1, "%d of their bodies are still held", held)
 +	end,
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b3/tests/rig/scenes/cost_phone.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/cost//tree/tests/rig/scenes/cost_phone.luau

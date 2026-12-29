@@ -11,6 +11,9 @@ if 's' in kind:
     for f in sorted(glob.glob(T+'/tests/rig/scenarios/*.luau')):
         n=os.path.basename(f)[:-5]
         if want(n) and (not n.endswith('_off') or 'off' in opt): jobs.append((n,['python3','-I',R+'/server.py',T,f,'-q',*[x for x in opt if x!='off']]))
+        if want(n) and (not n.endswith('_off') or 'off' in opt):
+            for more in re.findall(r'^-- all also runs it with: (.+)$',open(f,encoding='utf-8').read(),re.M):
+                more=more.split(); jobs.append((n+'@'+'_'.join(more).replace('=','-'),['python3','-I',R+'/server.py',T,f,'-q',*[x for x in opt if x!='off' and x.split('=')[0] not in [m.split('=')[0] for m in more]],*more]))
 if 'c' in kind:
     for f in sorted(glob.glob(T+'/tests/rig/scenes/*.luau')):
         n=os.path.basename(f)[:-5]

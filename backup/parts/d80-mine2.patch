@@ -317,12 +317,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		     which have no cap, and a server-side clamp is overwritten by the
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/tests/rig/README.md /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/tests/rig/README.md
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/tests/rig/README.md	2026-12-29 10:17:05.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/tests/rig/README.md	2026-12-29 10:25:50.361574109 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/tests/rig/README.md	2026-12-29 10:53:51.297686390 +0000
 @@ -240,11 +240,33 @@
  | `stairs_clock` | the gate, the prep and the first quiet of a first round, alone, with somebody, with somebody who comes, paused, and switched off (`case=`) |
  | `stairs_film` | who has the film with each of the three words of IntroConfig.FirstRound (`case=`) |
  | `beta_day` | the whole server on the days round the one Beta goes out (BetaConfig.Out): who has ALPHA SURVIVOR and the card ALPHA, who is told, who gets Roblox's, and that nobody new does |
-+| `honest_moves` | conveyors, a body moved while its line is dead, a phone put away in a jump, the edge of the ground, a map that is late, dead lines of 6 to 12 s, a crowd, tall and tiny bodies: nobody is noticed (`only=`) |
++| `honest_moves` | conveyors, a body moved while its line is dead, a phone put away in a jump, the edge of the ground, a map that is late, dead lines of 6 to 12 s, a crowd, tall and tiny bodies: nobody is noticed (each by itself, `only=`) |
 +| `honest_dice` | an honest machine worked out by itself on lines of the dice, thrown about by the server meanwhile (`sets=` `seed=`) |
 +| `honest_hands` | quick honest hands: guns by turns, the Classic Tools, ten seconds of a trigger in one go, a blade and a shove (`only=swap/sling/hang/late/blade`, `all=true` for every pair) |
 +| `honest_cost` | what the watch costs with eight players and sixty Commons, and that it moves nobody with Act off |
@@ -396,6 +396,63 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	-- name, size, middle, the part it hangs on
  	local R15 = {
  		{ "HumanoidRootPart", Vector3.new(2, 2, 1), Vector3.new(0, 0, 0) },
+diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/tests/rig/scenarios/honest_moves.luau /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/tests/rig/scenarios/honest_moves.luau
+--- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/tests/rig/scenarios/honest_moves.luau	2026-12-29 10:17:05.000000000 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/tests/rig/scenarios/honest_moves.luau	2026-12-29 10:53:51.293554688 +0000
+@@ -12,8 +12,18 @@
+ 	  long     a line that hangs for six to twelve seconds, on a run, a slide and adrenaline, there at once or gliding
+ 	  crowd    thirty Commons who push somebody about who is on their feet, and somebody who is down
+ 	  sizes    tall and tiny bodies: a run, jumps, an edge
++
++	Each has a round of its own, because all of them together are longer than a round is. Without `only` it is the belt.
+ ]]
+ 
++-- all also runs it with: only=taken
++-- all also runs it with: only=phone
++-- all also runs it with: only=cliff
++-- all also runs it with: only=late
++-- all also runs it with: only=long
++-- all also runs it with: only=crowd
++-- all also runs it with: only=sizes
++
+ return {
+ 	seconds = 60000,
+ 	config = { studio = true },
+@@ -22,7 +32,7 @@
+ 		local checks = S.use("checks")
+ 		local T = S.G.core.T
+ 		local V, CF = T.Vector3, T.CFrame
+-		local only = S.opt("only", nil)
++		local only = S.opt("only", "belt")
+ 		local here = { S.join("Ana"), S.join("Ben") }
+ 		if only == "late" then
+ 			-- Ben's machine never says that it has the map.
+@@ -56,7 +66,7 @@
+ 			return p
+ 		end
+ 		local function part(what)
+-			return only == nil or only == what
++			return only == what
+ 		end
+ 		local function fresh(client, at)
+ 			L.say(client, nil)
+@@ -140,6 +150,8 @@
+ 		end
+ 
+ 		if part("phone") then
++			-- (Two minutes of a body that does nothing: in a later wave somebody would come for it, Calm or not.)
++			S.expect(checks.switch("God:on"))
+ 			fresh(ana)
+ 			local at = ana.root().Position + V.new(4, 9.5, 0)
+ 			told(ana, 0.4, function(t)
+@@ -152,6 +164,7 @@
+ 			end)
+ 			L.say(ana, nil)
+ 			good("a phone put away in the middle of a jump")
++			S.expect(checks.switch("God:off"))
+ 		end
+ 
+ 		if part("cliff") then
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/tests/rig/scenes/tool_shut.luau /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/tests/rig/scenes/tool_shut.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b2/tests/rig/scenes/tool_shut.luau	1970-01-01 00:00:00.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/mine2//tree/tests/rig/scenes/tool_shut.luau	2026-12-29 10:23:33.426111254 +0000
