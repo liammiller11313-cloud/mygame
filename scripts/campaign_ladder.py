@@ -1101,7 +1101,8 @@ ROUND_GUARDS = (
     (
         "local announcement = wave.announcement if mode == CAMPAIGN and entry.finale and wave.signalAnnouncement "
         "and Workspace:GetAttribute(Attributes.Game.CampaignMastLabel) == CampaignConfig.Copy.PromptSignal then "
-        'announcement = wave.signalAnnouncement end say("", announcement, SAY_ANNOUNCE)',
+        'announcement = wave.signalAnnouncement end if entry.index ~= 1 or not stillShort() then '
+        'say("", announcement, SAY_ANNOUNCE)',
         "_enterWave's callout is no longer the wave's own announcement outside a Campaign finale with no "
         "radio mast (HOLD THE LINE there, as the wave poster says)",
     ),
@@ -1162,7 +1163,7 @@ ROUND_GUARDS = (
     ),
     (
         'if mode == CAMPAIGN then lastLine = {"release"} setObjective(campaignLine("release", nil)) else '
-        'setObjective(string.format("Gear up — first wave in %d seconds", math.floor(CLASSIC.PrepDuration))) end',
+        'setObjective(string.format("Gear up — first wave in %d seconds", math.floor(prepSeconds()))) end',
         "_releaseHold's line is no longer `Gear up — first wave in %d seconds` outside Campaign",
     ),
     (

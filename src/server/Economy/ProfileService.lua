@@ -83,6 +83,8 @@
 	    seasons         the same by id, of every season that is not the one of this build
 	    sheets          the stamps on the mission sheets: { [mapId] = { [stampId] = true } }
 	    told            { day, count }, how many texts they have sent the owner that day
+	    beta            what a server of Beta found when it first read this profile: "New", "Empty",
+	                    "Had" or "Gave" (see THE DAY BETA GOES OUT). Never there before that day
 
 	Nothing else — and half of these were once missing from this list while
 	`serialise` wrote them and `migrate` read them back, which is exactly the
@@ -154,6 +156,33 @@
 	their servers into one of this build's can lose the last minute they played
 	there. Both are why every server is restarted after a publish.
 
+	── THE DAY BETA GOES OUT ────────────────────────────────────────────────────
+	Whoever played before Beta has ALPHA SURVIVOR and the card ALPHA, and nobody else
+	ever will. From alpha 80a on the badge was written down on the first join. But
+	whoever was last here before that has a profile and no badge, and after a month of
+	Beta that is just what a new player's looks like. The two can be told apart at one
+	moment only: the first time a server of Beta (BetaConfig.Out) reads the profile. So
+	it decides then, and writes the answer down as `beta`:
+
+	    "New"    there was no profile. A new player, who gets nothing else, ever
+	    "Empty"  there was one, and nothing in it: somebody who came in once and left
+	             again without having done a thing. Nothing either, and a word of its own,
+	             so that a later build can still think better of it
+	    "Had"    the badge was there already
+	    "Gave"   somebody has done something with it and had no badge: they have it now
+
+	THE MARK AND THE BADGE ARE ONE WRITE, the one that takes the lock (acquire). Given a
+	moment later in memory the badge could be lost with the server, and the mark would
+	say for ever that all is well. For the same reason nothing is decided for a profile
+	that could not be read: it has neither, and is asked at its next load.
+
+	Where there is a mark nothing is ever decided again, whatever it says. It lies in the
+	second copy as well, because a server of an older build drops a field it does not
+	know, and a new player who has been to one would come back as an old one. With the
+	switch off no mark is ever written; one that is there is carried along. Nor is one
+	written in Studio, which has the real store: whoever tries the switch out there
+	decides about nobody.
+
 	── WHY THE LEVEL IS NOT A FIELD ─────────────────────────────────────────────
 	It would be a second copy of something `xp` already says, and the only thing
 	two copies of a number can do that one cannot is disagree. Every reader calls
@@ -174,6 +203,7 @@ local EconomyConfig = require(Shared.Config.EconomyConfig)
 local CodeConfig = require(Shared.Config.CodeConfig)
 local PassConfig = require(Shared.Config.PassConfig)
 local AbilityConfig = require(Shared.Config.AbilityConfig)
+local BetaConfig = require(Shared.Config.BetaConfig)
 local LeaderboardConfig = require(Shared.Config.LeaderboardConfig)
 local LoadoutConfig = require(Shared.Config.LoadoutConfig)
 local ProgressionConfig = require(Shared.Config.ProgressionConfig)
@@ -455,6 +485,11 @@ export type Profile = {
 	season: Season,
 	sheets: { [string]: { [string]: boolean } },
 	told: { day: number, count: number },
+	-- What a server of Beta found here first. Nil until one has read it. See THE DAY BETA GOES OUT.
+	beta: string?,
+	--[[ Not persisted. True when this very load has given them ALPHA SURVIVOR, which BadgeService still has to
+	     tell them. ]]
+	survivedAlpha: boolean?,
 	--[[ What a later build has put beside those three and this one has never heard of: looks and badges by id,
 	     what is worn of them by kind, and whole fields by name. Seasons of other builds by id, later ones and
 	     earlier ones, and stamps by map. Written back as it is. ]]
@@ -855,9 +890,13 @@ local LONGEST_WORN = 200
 --[[ Whether this profile has that card or color: bought, or earned by its lifetime record, which is asked every
      time. The owner of the game has every one, and nothing is written down for it. ]]
 local function hasLook(profile: Profile, look: LookConfig.Look, isOwner: boolean?): boolean
+	-- Whoever Beta has seen as new has no card of Alpha's, on a server of the last Alpha that still runs either.
+	if isOwner ~= true and profile.beta ~= nil and look.earn and look.earn.stat == "Alpha" then
+		return profile.badges.AlphaSurvivor == true
+	end
 	return isOwner == true
 		or profile.looks.owned[look.id] == true
-		or LookConfig.isEarned(look, profile.lifetime)
+		or LookConfig.isEarned(look, profile.lifetime, profile.badges)
 end
 
 -- Whether `id` is a name of LookConfig that is theirs, to be worn in the callsign's place.
@@ -1027,6 +1066,101 @@ local function streetOf(profile: Profile): (any, any, any, any)
 		if profile.told.count > 0 then table.clone(profile.told) else nil
 end
 
+-- ── the day Beta goes out ───────────────────────────────────────────────────
+
+local ALPHA_BADGE = "AlphaSurvivor"
+-- The words `beta` can be. What a later build writes there may be another: anything that is there is a mark.
+local MARK = table.freeze({ New = "New", Empty = "Empty", Had = "Had", Gave = "Gave" })
+
+-- Whether this is a server that decides about whoever comes in.
+local function decides(arriving: boolean?): boolean
+	return arriving == true and BetaConfig.Out and not RunService:IsStudio()
+end
+
+--[[ Whether whoever this profile belongs to has ever done anything here, by the record as it was stored, of any
+     build there has been, and by its bench and second copy, wherever those came from. The first builds counted
+     neither rounds nor kills: what is left of an evening on one of them is money that is not what everybody starts
+     with, or what was bought with it. What a server writes for somebody who only stands there is no sign: the free
+     guns, today's orders with nothing done, whose day it is. ]]
+local function hasPlayed(stored: any, smith: any, copy: any): boolean
+	local function some(value: any): boolean
+		return typeof(value) == "number" and value > 0
+	end
+	local function has(value: any): boolean
+		return typeof(value) == "table" and next(value) ~= nil
+	end
+	if typeof(stored.dollars) == "number" and stored.dollars ~= EconomyConfig.StartingDollars then
+		return true
+	end
+	for _, name in { "xp", "scrip", "passTier", "loginStreak", "loginClaimedDay" } do
+		if some(stored[name]) then
+			return true
+		end
+	end
+	for _, counted in { stored.lifetime, copy.counts, stored.weaponKills, stored.quests, stored.weekly } do
+		for _, value in if typeof(counted) == "table" then counted else {} do
+			if some(value) then
+				return true
+			end
+		end
+	end
+	for _, name in { "redeemed", "passGrants", "codeWeapons" } do
+		if has(stored[name]) then
+			return true
+		end
+	end
+	for _, name in { "looks", "badges", "history", "season", "seasons", "sheets", "arms", "arms7" } do
+		if has(stored[name]) or has(copy[name]) then
+			return true
+		end
+	end
+	if typeof(smith) == "table" and has(smith.owned) then
+		return true
+	end
+	for id in if typeof(smith) == "table" and typeof(smith.guns) == "table" then smith.guns else {} do
+		-- The second copy lies among the guns, and is there for the badge alone as well.
+		if id ~= KEEPSAKES then
+			return true
+		end
+	end
+	local free, freeAbilities = EconomyConfig.defaultOwned(), AbilityConfig.defaultOwned()
+	for name, given in { owned = free, abilities = freeAbilities } do
+		for id, value in if typeof(stored[name]) == "table" then stored[name] else {} do
+			if value == true and not given[id] then
+				return true
+			end
+		end
+	end
+	return stored.tourPaid == true
+end
+
+--[[ `beta` out of the store, from the record or from its second copy, whichever has one. And where there is none
+     and this is a server of Beta reading the profile for a player who has just come in (`arriving`), the one
+     decision there is. `badges` have been read by now, and what is worn has not. ]]
+local function readMark(stored: any, smith: any, copy: any, profile: Profile, arriving: boolean?)
+	for _, from in { stored, copy } do
+		if from.beta ~= nil and profile.beta == nil then
+			profile.beta = from.beta
+		end
+	end
+	if profile.beta ~= nil or not decides(arriving) then
+		return
+	end
+	-- In the copy only, where that is all an older server has left of it.
+	if typeof(copy.badges) == "table" and copy.badges[ALPHA_BADGE] == true then
+		profile.badges[ALPHA_BADGE] = true
+	end
+	if profile.badges[ALPHA_BADGE] then
+		profile.beta = MARK.Had
+	elseif hasPlayed(stored, smith, copy) then
+		profile.badges[ALPHA_BADGE] = true
+		profile.beta = MARK.Gave
+		profile.survivedAlpha = true
+	else
+		profile.beta = MARK.Empty
+	end
+end
+
 -- What of the second copy has a name of its own here. Everything else in it is a later build's.
 local KEPT = table.freeze({
 	looks = true,
@@ -1039,6 +1173,7 @@ local KEPT = table.freeze({
 	counts = true,
 	arms = true,
 	arms7 = true,
+	beta = true,
 })
 
 --[[
@@ -1059,11 +1194,14 @@ local function migrateKeepsakes(
 	smith: any,
 	fromSpare: boolean,
 	profile: Profile,
-	isOwner: boolean?
+	isOwner: boolean?,
+	arriving: boolean?
 )
 	local copy: any = if typeof(smith) == "table" and typeof(smith.guns) == "table"
 		then smith.guns[KEEPSAKES]
 		else nil
+	-- For readMark, which believes it out of an old spare as well: a mark is only ever set, and once.
+	local anyCopy: any = if typeof(copy) == "table" then copy else {}
 	local itself = false
 	for name in KEPT do
 		itself = itself or stored[name] ~= nil
@@ -1107,6 +1245,8 @@ local function migrateKeepsakes(
 			into[id] = true
 		end
 	end
+	readMark(stored, smith, anyCopy, profile, arriving)
+	profile.keeps = profile.keeps or profile.beta ~= nil
 
 	local looks = field("looks")
 	for id, value in if typeof(looks.owned) == "table" then looks.owned else {} do
@@ -1330,10 +1470,15 @@ end
      title by derivation, and any card and color; and an owner never keeps a
      purchase goal.
 
-     `spare` is the second copy of `smith`, for a profile that has lost it. ]]
-local function migrate(stored: any, isOwner: boolean?, spare: any?): Profile
+     `spare` is the second copy of `smith`, for a profile that has lost it. `arriving` is that this is the
+     profile of somebody who comes in now, out of the store: see THE DAY BETA GOES OUT. ]]
+local function migrate(stored: any, isOwner: boolean?, spare: any?, arriving: boolean?): Profile
 	local profile = blankProfile()
 	if typeof(stored) ~= "table" then
+		if stored == nil and decides(arriving) then
+			profile.beta = MARK.New
+			profile.keeps = true
+		end
 		return profile
 	end
 
@@ -1550,7 +1695,7 @@ local function migrate(stored: any, isOwner: boolean?, spare: any?): Profile
 	-- After the kills by weapon and the Scrip, which it reads and adds to.
 	migrateSmith(smith, profile)
 	-- After the lifetime record, which says what is earned.
-	migrateKeepsakes(stored, smith, stored.smith == nil, profile, isOwner)
+	migrateKeepsakes(stored, smith, stored.smith == nil, profile, isOwner, arriving)
 
 	--[[ A worn reward is kept only if the track still has it AND the tier it
 	     sits at has actually been claimed. The second half matters: without it,
@@ -1638,6 +1783,7 @@ local function serialise(profile: Profile, lock: any): any
 			copy.counts[key] = value
 		end
 		copy.arms, copy.arms7 = arms, arms7
+		copy.beta = profile.beta
 		guns[KEEPSAKES] = copy
 	end
 	-- And in the record itself under their own names, for the next server that knows them.
@@ -1700,6 +1846,7 @@ local function serialise(profile: Profile, lock: any): any
 		seasons = seasons,
 		sheets = sheets,
 		told = told,
+		beta = profile.beta,
 		lock = lock,
 	}
 end
@@ -2205,6 +2352,8 @@ local function acquire(player: Player): (Profile?, boolean)
 	     again, and what was bought would be gone for good with the next write. ]]
 	local asked, wanting = false, false
 	local spare: any = nil
+	-- Whether an earlier try has given them ALPHA SURVIVOR and only its answer got lost: they are still to be told.
+	local gave = false
 	local function take(old: any): any
 		wanting = false
 		if not lockIsFree(old and old.lock) then
@@ -2218,8 +2367,10 @@ local function acquire(player: Player): (Profile?, boolean)
 			acquired = nil
 			return nil
 		end
-		acquired = migrate(old, GameConfig.isOwner(player), spare);
+		acquired = migrate(old, GameConfig.isOwner(player), spare, true);
 		(acquired :: Profile).session = session
+		gave = gave or (acquired :: Profile).survivedAlpha == true;
+		(acquired :: Profile).survivedAlpha = gave
 		return serialise(acquired :: Profile, { jobId = JOB_ID, session = session, at = os.time() })
 	end
 
@@ -3440,6 +3591,20 @@ end
 function ProfileService:getBadges(player: Player): { [string]: boolean }
 	local profile = profiles[player]
 	return if profile and BadgeConfig.Enabled then table.clone(profile.badges) else {}
+end
+
+--[[ Whether somebody who comes in now is there "before Beta", and gets ALPHA SURVIVOR for it. Not once it is out, and
+     not on a server of the days before that is still running when somebody comes over from a new one: a server of
+     Beta has decided about them, for good. ]]
+function ProfileService:isBeforeBeta(player: Player): boolean
+	local profile = profiles[player]
+	return profile ~= nil and not BetaConfig.Out and profile.beta == nil
+end
+
+-- Whether this load has given them ALPHA SURVIVOR, for having been here before there were badges. See the header.
+function ProfileService:hasSurvivedAlpha(player: Player): boolean
+	local profile = profiles[player]
+	return profile ~= nil and profile.survivedAlpha == true
 end
 
 --[[ Writes a badge down. True only the first time, which is what BadgeService takes for its word to say so and to

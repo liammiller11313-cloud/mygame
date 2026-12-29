@@ -29,9 +29,16 @@
 	(PlayController:invite). On your own row the way to the cards. Nothing here can be used to bother somebody:
 	there is nothing that could be sent twice, and nothing that says a word to them.
 
+	── FOR AN OWNER OF THE GAME ────────────────────────────────────────────────
+	Two more buttons on an open row, REMOVE and BAN (UI/BouncerButtons), what the server has noticed about somebody under
+	their name, and at the head the way to REMOVED AND BANNED (UI/BouncerPage). Nobody else has any of it, and what
+	is drawn here protects nothing: Security/BouncerService asks for itself who somebody is. While a row is open on
+	an owner's screen no row moves at all: whoever comes is put at the end, and whoever goes keeps their place until the
+	row is shut, because a press must never land on the wrong person, and a cheater leaves before anybody can press.
+
 	── WHAT IT COSTS ───────────────────────────────────────────────────────────
 	Nothing while it is closed. A row listens to its player's attributes only while the list is up, there is no loop
-	anywhere in here, and no remote: everything on it is replicated to everybody anyway. The rows are kept from one look
+	anywhere in here, and no remote but the owner's: everything on it is replicated to everybody anyway. The rows are kept from one look
 	to the next, because thirty cards made anew would be felt at every press of TAB.
 ]]
 
@@ -47,6 +54,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local AudioConfig = require(Shared.Config.AudioConfig)
 local BadgeConfig = require(Shared.Config.BadgeConfig)
+local BouncerConfig = require(Shared.Config.BouncerConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
@@ -54,10 +62,12 @@ local InventoryConfig = require(Shared.Config.InventoryConfig)
 local LookConfig = require(Shared.Config.LookConfig)
 local PlayerListConfig = require(Shared.Config.PlayerListConfig)
 local Registry = require(Shared.Util.Registry)
+local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 local UITheme = require(Shared.Config.UITheme)
 
 local BadgePlate = require(script.Parent.BadgePlate)
+local BouncerButtons = require(script.Parent.BouncerButtons)
 local Covering = require(script.Parent.Covering)
 local FreeCursor = require(script.Parent.FreeCursor)
 local GamepadFocus = require(script.Parent.GamepadFocus)
@@ -102,6 +112,14 @@ local ACTIONS = PANEL.RowHeightTouch + GAP * 2
 local ALONE = 84
 local BADGE = 40
 local BADGE_SMALL = 28
+-- For an owner: what was noticed, under a card; the second strip of buttons; and the line at the head.
+local NOTED = 26
+-- (And clear air over it: what is above asks nobody twice.)
+local BOUNCE_GAP = 8
+local BOUNCE = PANEL.RowHeightTouch + BOUNCE_GAP
+local BOUNCE_HEAD = PANEL.RowHeightTouch
+-- How long an answer stands at the head, in seconds.
+local SAID = 12
 -- With less than this beside the card, the badges and the words share one column.
 local ROOMY = 330
 
@@ -153,6 +171,11 @@ type Row = {
 	own: TextButton,
 	nothing: TextLabel,
 	links: { () -> () },
+	-- An owner's: what the server has noticed, the two buttons, and somebody who has left under an open row.
+	noted: TextLabel?,
+	strip: number,
+	bounce: any,
+	gone: boolean?,
 }
 local rows: { [Player]: Row } = {}
 
@@ -176,6 +199,16 @@ local state = {
 	rowTall = ROW,
 	-- Whether Roblox told us about friends made since.
 	hearsFriends = false,
+	-- For which screen the panel was made as high as it is, while an owner has a row open.
+	madeFor = "",
+}
+
+--[[ What only an owner has. `noted` is what the server has noticed, by UserId. ]]
+local bouncer = {
+	open = nil :: TextButton?,
+	said = nil :: TextLabel?,
+	noted = {} :: { [number]: any },
+	saidAt = -math.huge,
 }
 
 -- By UserId: true for a friend, false for none, nil for not known yet.
@@ -241,6 +274,25 @@ end
 local function inMyParty(other: Player): boolean
 	local party = partyNow()
 	return other ~= player and party.inParty == true and table.find(party.members, other.Name) ~= nil
+end
+
+local function isBouncer(): boolean
+	return BouncerConfig.Enabled and GameConfig.isOwner(player)
+end
+
+-- Whether REMOVE and BAN are for them: not for an owner, and so not for oneself.
+local function mayBounce(other: Player): boolean
+	return isBouncer() and other ~= player and not GameConfig.isOwner(other)
+end
+
+-- Whether every row stays where it is: an owner has one open, and is about to press something about somebody.
+local function steady(): boolean
+	return state.menuOf ~= nil and isBouncer()
+end
+
+-- Where the list begins under the title.
+local function listTop(): number
+	return LIST_TOP + (if isBouncer() then BOUNCE_HEAD + GAP else 0)
 end
 
 -- ── what somebody is doing ──────────────────────────────────────────────────
@@ -312,6 +364,7 @@ end
 local refresh: () -> ()
 local placeCorner: () -> ()
 local drawRow: (row: Row) -> ()
+local settleRows: () -> ()
 
 local function isGuest(other: Player): boolean
 	return other.UserId <= 0
@@ -375,6 +428,7 @@ end
 local function mayInvite(other: Player): boolean
 	local party = partyNow()
 	return other ~= player
+		and other.Parent ~= nil
 		and menuIsOpen()
 		and Registry.find("PlayController") ~= nil
 		and not inMyParty(other)
@@ -383,7 +437,7 @@ local function mayInvite(other: Player): boolean
 end
 
 local function mayBefriend(other: Player): boolean
-	return other ~= player and not isGuest(other) and friends[other.UserId] ~= true
+	return other ~= player and other.Parent ~= nil and not isGuest(other) and friends[other.UserId] ~= true
 end
 
 -- Whether there is a page to change one's card on at all: both switches, INVENTORY's and the cards' own.
@@ -398,11 +452,15 @@ local function closeMenu(focus: boolean?)
 	local row = state.menuOf and rows[state.menuOf]
 	state.menuOf = nil
 	if row then
+		if row.bounce then
+			row.bounce:rest()
+		end
 		drawRow(row)
 		if focus then
 			GamepadFocus.capture(row.press)
 		end
 	end
+	settleRows()
 end
 
 local function openMenu(row: Row)
@@ -412,13 +470,23 @@ local function openMenu(row: Row)
 		UiSound.play(AudioConfig.UI.MenuBack)
 		return
 	end
+	if row.bounce and row.bounce:asking() and row.bounce.step ~= "Sent" then
+		row.bounce:rest()
+	end
 	state.menuOf = row.who
 	if before then
+		if before.bounce then
+			before.bounce:rest()
+		end
 		drawRow(before)
+	end
+	if row.bounce then
+		row.bounce:rest()
 	end
 	drawRow(row)
 	UiSound.play(AudioConfig.UI.MenuConfirm)
-	for _, button in { row.own, row.friend, row.party } do
+	local first = row.bounce and row.bounce.frame.Visible and row.bounce:first()
+	for _, button in { row.own, row.friend, row.party, first or nil } do
 		if button.Visible and button.Active then
 			GamepadFocus.capture(button)
 			break
@@ -520,7 +588,25 @@ local function makeRow(other: Player): Row
 		own = own,
 		nothing = nothing,
 		links = {},
+		strip = 0,
 	}
+	if mayBounce(other) then
+		local noted = Widgets.label(frame, "Noted", FONT.Heading, TEXT.Small, COLOR.Warning)
+		noted.Visible = false
+		row.noted = noted
+		row.bounce = BouncerButtons.new(frame, function(ok: boolean, line: string, what: string?)
+			bouncer.say(line, ok)
+			-- They are out, or on their way: the row has nothing more to say, and the others may move again.
+			if state.menuOf == other and (ok or what == "Ban") then
+				closeMenu(true)
+			end
+		end)
+		row.bounce.frame.Visible = false
+		row.bounce:set({ id = other.UserId, name = other.Name, display = other.DisplayName }, {
+			remove = true,
+			ban = true,
+		})
+	end
 
 	-- For as long as the row is there. Its instances take their own connections with them as they are destroyed.
 	press.Activated:Connect(function()
@@ -680,9 +766,34 @@ local function layRow(row: Row)
 		TouchLayout.fitText(row.line.Text, FONT.Body, wordWide, if roomy then TEXT.Small else TEXT.Tiny, 9)
 
 	local open = state.menuOf == row.who
+	if row.noted then
+		--[[ A line of its own under the card, where there is something to say. It comes and goes with the row's height,
+		     so not while a row is open. ]]
+		local words = BouncerConfig.words(bouncer.noted[row.who.UserId])
+		if not steady() or row.strip > 0 then
+			row.strip = if words ~= "" then NOTED else row.strip
+			if words == "" and not steady() then
+				row.strip = 0
+			end
+		end
+		row.noted.Visible = row.strip > 0
+		row.noted.Position = UDim2.fromOffset(ROW_AIR + 6, tall - 3)
+		row.noted.Size = UDim2.fromOffset(wide - ROW_AIR * 2 - 12, NOTED)
+		row.noted.TextSize =
+			TouchLayout.fitText(words, FONT.Heading, wide - ROW_AIR * 2 - 12, TEXT.Body, TEXT.Tiny)
+		row.noted.Text = TouchLayout.cutText(words, FONT.Heading, row.noted.TextSize, wide - ROW_AIR * 2 - 12)
+		tall += row.strip
+	end
+	local bounces = open and row.bounce ~= nil
 	row.press.Size = UDim2.fromOffset(wide, tall)
 	row.actions.Visible = open
-	row.frame.Size = UDim2.fromOffset(wide, tall + (if open then ACTIONS else 0))
+	row.frame.Size =
+		UDim2.fromOffset(wide, tall + (if open then ACTIONS else 0) + (if bounces then BOUNCE else 0))
+	if row.bounce then
+		row.bounce.frame.Visible = bounces
+		row.bounce.frame.Position = UDim2.fromOffset(ROW_AIR + 3, tall + ACTIONS - GAP - 2 + BOUNCE_GAP)
+		row.bounce:resize(wide - ROW_AIR * 2 - 6, PANEL.RowHeightTouch)
+	end
 	if open then
 		row.actions.Position = UDim2.fromOffset(ROW_AIR + 3, tall + GAP - 2)
 		row.actions.Size = UDim2.fromOffset(wide - ROW_AIR * 2 - 6, ACTIONS - GAP * 2)
@@ -707,6 +818,9 @@ function drawRow(row: Row)
 	local friend = friends[other.UserId] == true
 	row.card:show(NameCard.of(other))
 	drawBadges(row)
+	if row.gone then
+		now.word, now.color, now.line = "LEFT", COLOR.TextDim, ""
+	end
 	row.status.Text = now.word
 	row.status.TextColor3 = now.color
 	row.line.Text = now.line
@@ -747,6 +861,7 @@ function drawRow(row: Row)
 			then "THIS IS HOW THE OTHERS SEE YOU." .. (if CAN_DRESS
 				then " YOUR CARD IS CHANGED IN THE MENU."
 				else "")
+			elseif row.gone then "THEY HAVE LEFT."
 			elseif isGuest(other) then "A GUEST. THERE IS NOTHING TO ADD HERE."
 			elseif group == GROUP.Party then "YOUR FRIEND, AND IN YOUR PARTY."
 			else "YOU ARE FRIENDS ALREADY."
@@ -782,6 +897,9 @@ local function dropRow(other: Player)
 		pcall(plate.destroy, plate)
 	end
 	row.card:destroy()
+	if row.bounce then
+		row.bounce:destroy()
+	end
 	row.frame:Destroy()
 	-- A controller with nothing selected cannot do anything at all.
 	if stood and state.open then
@@ -817,6 +935,22 @@ local function sortRows()
 	end
 end
 
+-- An owner's row is shut: whoever left under it goes now, and everybody stands where they belong.
+function settleRows()
+	if not isBouncer() then
+		return
+	end
+	for other, row in table.clone(rows) do
+		if row.gone then
+			dropRow(other)
+		end
+	end
+	if state.open then
+		refresh()
+		sortRows()
+	end
+end
+
 --[[ Asks for another look at the order. It comes at once where the last one is long enough ago, and at the end of
      that time where it is not, once for however many asked. Never under an open row. ]]
 local function sortSoon()
@@ -835,8 +969,10 @@ end
 
 local function headCount(): number
 	local count = 0
-	for _ in rows do
-		count += 1
+	for _, row in rows do
+		if not row.gone then
+			count += 1
+		end
 	end
 	return count
 end
@@ -845,8 +981,17 @@ end
      for thirty look lost. ]]
 local function fitHeight()
 	local _, height = SafeArea.usable(gui)
-	local need = LIST_TOP + LAYOUT.PanelPadding + ACTIONS + Widgets.LineRoom * 2
+	if steady() then
+		return
+	end
+	local need = listTop() + LAYOUT.PanelPadding + ACTIONS + Widgets.LineRoom * 2
 	need += headCount() * (state.rowTall + GAP)
+	if isBouncer() then
+		need += BOUNCE
+		for _, row in rows do
+			need += row.strip
+		end
+	end
 	if alone.frame.Visible then
 		need += ALONE + GAP
 	end
@@ -864,8 +1009,13 @@ local function drawHead()
 		then "HOLD " .. Glyph.forAction("PlayerList", how) .. " FOR A LOOK, PRESS IT TO KEEP THIS OPEN"
 		elseif how == "Gamepad" then "VIEW + ▼"
 		else ""
-	alone.frame.Visible = count <= 1
+	if not steady() then
+		alone.frame.Visible = count <= 1
+	end
 	away.Visible = not state.peek and callController("PlayController", "canInviteFriends") == true
+	if bouncer.open then
+		bouncer.open.Visible = not state.peek
+	end
 	fitHeight()
 end
 
@@ -873,7 +1023,13 @@ end
 local function layout()
 	local width, height = SafeArea.usable(gui)
 	local wide = math.min(PANEL_WIDTH, width - LAYOUT.ScreenMargin * 2)
-	panel.Size = UDim2.fromOffset(math.max(math.floor(wide), 280), math.floor(height * PANEL.HeightScale))
+	-- As high as it was for as long as an owner has a row open, unless the screen itself is another one now.
+	local screen = string.format("%d %d", width, height)
+	local tall = if steady() and state.madeFor == screen
+		then panel.Size.Y.Offset
+		else math.floor(height * PANEL.HeightScale)
+	state.madeFor = screen
+	panel.Size = UDim2.fromOffset(math.max(math.floor(wide), 280), tall)
 	local touch = scheme() == "Touch"
 	Widgets.thumbClose(chrome.close, touch)
 
@@ -884,8 +1040,9 @@ local function layout()
 	hintLabel.Size = UDim2.fromOffset(inner * 0.6 - 2, HEAD_LINE)
 	hintLabel.Visible = inner > 460
 
-	list.Position = UDim2.fromOffset(LAYOUT.PanelPadding, LIST_TOP)
-	list.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 1, -LIST_TOP - LAYOUT.PanelPadding)
+	list.Position = UDim2.fromOffset(LAYOUT.PanelPadding, listTop())
+	list.Size = UDim2.new(1, -LAYOUT.PanelPadding * 2, 1, -listTop() - LAYOUT.PanelPadding)
+	bouncer.lay(inner)
 	state.wide = inner - Widgets.LineRoom * 2 - PANEL.ScrollBarWidth - 3
 	state.rowTall = if state.wide < 480
 		then math.max(ROW_NARROW, PANEL.RowHeightTouch)
@@ -964,6 +1121,10 @@ local function addRow(other: Player)
 		return
 	end
 	local row = makeRow(other)
+	if state.open then
+		-- Whoever comes while somebody is looking stands at the end until the order is looked at again, not on top.
+		row.frame.LayoutOrder = 890
+	end
 	rows[other] = row
 	hear(row)
 	learnFriend(other)
@@ -978,6 +1139,97 @@ function refresh()
 		drawRow(row)
 	end
 	drawHead()
+end
+
+-- ── an owner's head and news ────────────────────────────────────────────────
+
+--[[ At the head: the way to REMOVED AND BANNED, and beside it what came of the last press. ]]
+function bouncer.build()
+	local button, word = actionButton(panel, "Bouncer", false)
+	word.Text = "REMOVED AND BANNED"
+	bouncer.open = button
+	local said = Widgets.label(panel, "Said", FONT.Heading, TEXT.Small, COLOR.TextSecondary)
+	said.TextWrapped = true
+	bouncer.said = said
+	trove:connect(button.Activated, function()
+		PlayerListController:close()
+		callController("BouncerPage", "open")
+	end)
+	trove:connect(Remotes.Event.BouncerNews.OnClientEvent, function(news: any)
+		if typeof(news) ~= "table" or news.kind ~= "Here" or typeof(news.list) ~= "table" then
+			return
+		end
+		local before = table.clone(bouncer.noted)
+		table.clear(bouncer.noted)
+		for other, row in rows do
+			-- The server speaks of those who are here. Who has left under an open row keeps what stood there.
+			if row.gone then
+				bouncer.noted[other.UserId] = before[other.UserId]
+			end
+		end
+		for _, one in news.list do
+			if typeof(one) == "table" and typeof(one.id) == "number" then
+				bouncer.noted[one.id] = one.notes
+			end
+		end
+		if state.open then
+			for _, row in rows do
+				drawRow(row)
+			end
+			drawHead()
+		end
+	end)
+end
+
+function bouncer.lay(inner: number)
+	local button, said = bouncer.open, bouncer.said
+	if not button or not said then
+		return
+	end
+	local top = LIST_TOP - GAP + 2
+	local wide = math.min(240, math.floor(inner * 0.5))
+	button.Position = UDim2.fromOffset(LAYOUT.PanelPadding + Widgets.LineRoom, top)
+	button.Size = UDim2.fromOffset(wide, BOUNCE_HEAD)
+	local word = button:FindFirstChild("Label") :: TextLabel
+	word.TextSize = TouchLayout.fitText(word.Text, FONT.Heading, wide - 16, TEXT.Body, TEXT.Tiny)
+	local room = inner - wide - 16
+	said.Position = UDim2.fromOffset(LAYOUT.PanelPadding + wide + 14, top)
+	said.Size = UDim2.fromOffset(room, BOUNCE_HEAD)
+	-- As many lines as there is height for, smaller before one is cut.
+	local size = TEXT.Body
+	while
+		size > 9 and TouchLayout.textRows(said.Text, size, FONT.Heading, room) * size * 1.25 > BOUNCE_HEAD
+	do
+		size -= 1
+	end
+	said.TextSize = size
+end
+
+function bouncer.say(line: string, ok: boolean)
+	local said = bouncer.said
+	if not said then
+		return
+	end
+	said.Text = line
+	said.TextColor3 = if ok then COLOR.TextPrimary else COLOR.Warning
+	bouncer.saidAt = os.clock()
+	if state.open then
+		layout()
+		fitHeight()
+	end
+	local at = bouncer.saidAt
+	task.delay(SAID, function()
+		if bouncer.saidAt == at then
+			said.Text = ""
+		end
+	end)
+end
+
+-- The server says what it has noticed for as long as an owner has the names in front of them.
+function bouncer.look(on: boolean)
+	if bouncer.open then
+		Remotes.Event.BouncerAct:FireServer({ what = if on then "Look" else "Away" })
+	end
 end
 
 -- ── opening and closing ─────────────────────────────────────────────────────
@@ -1052,6 +1304,7 @@ local function show(peek: boolean)
 	list.CanvasPosition = Vector2.zero
 	sortRows()
 	placeCorner()
+	bouncer.look(true)
 	if peek then
 		refresh()
 	else
@@ -1091,6 +1344,7 @@ function PlayerListController:close()
 	if state.menuOf then
 		closeMenu()
 	end
+	bouncer.look(false)
 	placeCorner()
 	if peek then
 		return
@@ -1239,6 +1493,10 @@ local function build()
 	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	Widgets.list(list, GAP)
 	Widgets.lineRoom(list)
+
+	if isBouncer() then
+		bouncer.build()
+	end
 
 	-- Under your own row, when it is the only one.
 	local frame = Widgets.frame(list, "Alone", COLOR.Panel, 1)
@@ -1419,7 +1677,14 @@ function PlayerListController:start()
 	--[[ Rows go with their people whether or not anybody is looking: a card for somebody who is not here any more has
 	     no business staying. ]]
 	trove:connect(Players.PlayerRemoving, function(other: Player)
-		dropRow(other)
+		local row = rows[other]
+		if row and state.open and steady() then
+			-- They keep their place until the row that is open is shut, and can still be removed and banned if it is theirs.
+			row.gone = true
+			touchRow(other)
+		else
+			dropRow(other)
+		end
 		if state.open then
 			drawHead()
 			sortSoon()

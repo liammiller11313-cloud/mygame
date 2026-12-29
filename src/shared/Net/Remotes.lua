@@ -83,6 +83,9 @@ local EVENTS: { string } = {
 	     It takes its sender off the list the READY gate waits for, and from anybody
 	     who is not on it, it does nothing (Round/Campaign/Intro). ]]
 	"IntroDone", -- C->S ()
+	--[[ The loading screen has gone and the menu is there. Sent once a visit, and it does nothing but be counted, for
+	     somebody who has never finished a round (Economy/StairsService). ]]
+	"MenuSeen", -- C->S ()
 	--[[ The player's own comfort setting. Sent from the options panel, validated
 	     against SettingsConfig on arrival, and applied only to damage that
 	     reaches the sender. ]]
@@ -171,7 +174,9 @@ local EVENTS: { string } = {
 	     phrase}, a place in CalloutConfig.Phrases. What a survivor says by
 	     himself is {player, auto, line, about: Player?, name: string?}, a place in
 	     CalloutConfig.Auto, which of its lines, and whom or which special it is
-	     about. UI/CalloutController draws all three. ]]
+	     about. UI/CalloutController draws all three. And {player, phrase, refused =
+	     true}, to the one who wanted to say that line and nobody else: it was not
+	     said, and they may have another at once. ]]
 	"Callout",
 	"RoundStateChanged", -- {state, payload}
 	"ObjectiveChanged", -- {text: string, progress: number?}
@@ -397,6 +402,13 @@ local EVENTS: { string } = {
 	"RequestSettings", -- C->S ()
 	"SettingsLoaded", -- {[settingKey]: value}
 	"SaveSettings", -- C->S {[settingKey]: value}
+
+	-- ── REMOVE and BAN ──────────────────────────────────────────────────────
+	--[[ An owner of the game acts, and is answered (Security/BouncerService, Config/BouncerConfig). Whoever else sends
+	     one hears nothing, and no other client is ever sent one. `id` is a UserId. A `notes` is what the Watchbook says:
+	     {{kind: string, count: number, worst: number}}. `ends` is seconds of universal time, or -1 for good. ]]
+	"BouncerAct", -- C->S {what: "Look" | "Away" | "Page" | "Find" | "Remove" | "Ban" | "Back", id: number?, span: string?, name: string?}
+	"BouncerNews", -- S->C {kind: "Here", list: {{id, notes}}} | {kind: "Page", left: {{id, name, display, ago, out, notes}}, bans: {{id, name?, display?, at, ends}}?, failed, studio: boolean} | {kind: "Done", what, id, ok: boolean, line: string} | {kind: "Found", line: string?, id?, name?, display?, here?, ends?}
 
 	-- ── Abilities ───────────────────────────────────────────────────────────
 	--[[ Permanent unlocks, equipped before a match and activated during one.

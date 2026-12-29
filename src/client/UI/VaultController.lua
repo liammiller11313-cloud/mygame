@@ -1894,7 +1894,8 @@ function VaultController:start()
 			return
 		end
 		local key = TYPED[input.KeyCode]
-		if key then
+		-- (Not under the list of PAUSED, which does not draw it: a code sent from there is one nobody answers.)
+		if key and gui.Enabled then
 			press(key)
 		end
 	end)

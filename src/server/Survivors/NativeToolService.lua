@@ -57,6 +57,8 @@ local Trove = require(Shared.Util.Trove)
 local Types = require(Shared.Types)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
+local Habits = require(script.Parent.Parent.Security.Habits)
+
 local LA = Attributes.Loadout
 --[[ The server's own walrus flag. Read rather than tracked: BecomeWalrus owns
      it, and a second copy here would be a second thing to keep in step. ]]
@@ -610,6 +612,11 @@ function NativeToolService:refresh(player: Player)
 	]]
 	toolTroveFor(player):connect(tool.Activated, function()
 		lastShot[player] = { at = os.clock(), weaponId = weaponId }
+		-- Its own scripts throw whoever fires it, on their machine and with no word to us. A rocket has to land first.
+		local watch = Registry.find("MoveWatch")
+		if watch and definition.pogo then
+			watch:excuse(player, 2.5, "a pogo shot of a Tool's own", true)
+		end
 		-- And in EVERY MAN FOR THEMSELVES whoever shoots can be hurt again.
 		local rivals = Registry.find("EveryManService")
 		if rivals then
@@ -617,7 +624,15 @@ function NativeToolService:refresh(player: Player)
 		end
 		local inv = Registry.find("InventoryService")
 		if inv and typeof(inv.consumeAmmo) == "function" then
-			inv:consumeAmmo(player, 1)
+			--[[ The player's own game does not let an empty one go off (WeaponController), and this side cannot stop it: the
+			     Tool has fired by now. A few more after the last round are a line that has not heard of it yet; one that
+			     goes on for seconds and is never loaded is noted (Security/Habits). How soon it may fire again is not asked:
+			     that is the Tool's own, and quicker than the number on our card. ]]
+			if inv:consumeAmmo(player, 1) then
+				Habits.fine(player, "empty")
+			else
+				Habits.strange(player, "empty", "Shots")
+			end
 		end
 	end)
 	tool.Parent = backpack
@@ -652,24 +667,28 @@ end
 function NativeToolService:init() end
 
 function NativeToolService:start()
+	-- What listens to each player, cut as they go: a server that runs all day would keep everybody who was ever on it.
+	local wires: { [Player]: any } = {}
 	local function watch(player: Player)
-		serviceTrove:connect(player:GetAttributeChangedSignal(LA.ActiveSlot), function()
+		local mine = serviceTrove:add(Trove.new())
+		wires[player] = mine
+		mine:connect(player:GetAttributeChangedSignal(LA.ActiveSlot), function()
 			self:refresh(player)
 		end)
 		--[[ Both edges. Becoming the walrus takes the Tool away; the walrus dying
 		     or timing out has to give it back, and no slot changed in between so
 		     nothing else here would have noticed. ]]
-		serviceTrove:connect(player:GetAttributeChangedSignal(LA_WALRUS), function()
+		mine:connect(player:GetAttributeChangedSignal(LA_WALRUS), function()
 			self:refresh(player)
 		end)
 		-- And both edges of a hang, which empties the hands (see refresh).
-		serviceTrove:connect(player:GetAttributeChangedSignal(Attributes.Player.State), function()
+		mine:connect(player:GetAttributeChangedSignal(Attributes.Player.State), function()
 			self:refresh(player)
 		end)
 		--[[ A new body has a new Backpack and an empty one, so the Tool has to be
 		     put back. The slot attribute did not change, so nothing else here
 		     would have noticed. ]]
-		serviceTrove:connect(player.CharacterAdded, function()
+		mine:connect(player.CharacterAdded, function()
 			held[player] = nil
 			task.defer(function()
 				if player.Parent then
@@ -721,6 +740,8 @@ function NativeToolService:start()
 		end
 	end)
 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
+		serviceTrove:remove(wires[player])
+		wires[player] = nil
 		held[player] = nil
 		lastHit[player] = nil
 		lastShot[player] = nil

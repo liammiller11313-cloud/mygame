@@ -82,6 +82,10 @@
 	  Voice:<moment>  one line a survivor says by himself, now, by the last
 	                player to have joined; the moments are the keys of
 	                CalloutConfig.Auto (Pinned, Thanks, Special and so on)
+	  Words:<answer>  what Roblox's filter says of a line off the message wheel, which in a
+	                Studio always lets everything pass: Words:silent it does not answer,
+	                Words:blocked it takes words out. The line is not said, and whoever
+	                chose it reads why. Words:off asks Roblox again
 	  Poses         stand-in survivors in every pose (Round/PoseLineup), and
 	                down/hang/pin/up switches for a real survivor; Poses:off
 	                clears everything it made
@@ -96,7 +100,12 @@
 	                Neither writes a mark, and neither pays anything
 	  Intro         the film a Campaign round opens with, now, on every screen in
 	                the server, in any mode and in the lobby too
-	                (Round/Campaign/Intro). Nothing waits for it
+	                (Round/Campaign/Intro). Nothing waits for it. Intro:BigSkip
+	                with the large SKIP a first round can have (IntroConfig.FirstRound)
+	  Stairs        where everybody stands on the first steps that are counted for
+	                Roblox (Economy/StairsService), and why somebody is not on them.
+	                Stairs:new counts everybody here as new from now on, in the
+	                Output, to see the steps come
 	  Voices        the voices the TV in that film could have, one after another,
 	                with their numbers on the screen (the client's
 	                Effects/Intro/VoiceTryout); Voices:Newsreader, Voices:Dana
@@ -128,6 +137,13 @@
 	                earned; Badge:before the one card for everything done before there were badges, with
 	                all of them on it. Nobody gets one by it
 
+	  Beta:<days>   the strip at the top of the main menu as it is so many days before Beta goes out
+	                (Config/BetaConfig), Beta:0 as it is without a day, Beta:off as it really is
+
+	  Bouncer       three made-up people have just left this server, one of them with everything the
+	                server can notice about somebody, to look at REMOVED AND BANNED (WHO IS HERE, for
+	                an owner of the game). Every button works; Studio itself bans nobody
+
 	  Guns:<percent>  every gun does so much of its damage to the zombies from now
 	                on, to find out while playing how strong they ought to be.
 	                Guns:70 is weaker by a third, Guns:100 what the game has.
@@ -138,7 +154,11 @@
 	  TankHealth:<percent>  the same for the health of every Tank that comes from
 	                now on. One that is up keeps his
 
-	God, Calm, Guns, TankHealth and Puzzle stay set, and Smith and Season until they are switched off or
+	  Watch         what the server has noticed about how everybody here moves (Security/MoveWatch), a line
+	                each. Watch:act puts back whoever it notices from now on, as it will once that is
+	                switched on; Watch:on only counts again, Watch:off looks at nobody
+
+	God, Calm, Guns, TankHealth, Words, Watch and Puzzle stay set, and Smith and Season until they are switched off or
 	the session ends (Economy/GunsmithService, which gives it to whoever joins as
 	well). They are plain values in this file, off when every Play session
 	starts, never saved and never replicated. The services they change ask
@@ -190,6 +210,7 @@ local CLASSIC = table.freeze({
 	stage = "StageService",
 	gold = "FindService",
 	morning = "AtmosphereService",
+	stairs = "StairsService", -- (Not Classic's, and it answers the same way.)
 }) :: { [string]: string }
 
 local TestSwitches = {}
@@ -234,6 +255,9 @@ local calmOn = false
 
 -- What Guns and TankHealth are set to, as a share of what the game has. The same rules.
 local shares = { Guns = 1, TankHealth = 1 }
+
+-- What Words is set to, "silent" or "blocked", or nil. The same rules.
+local wordsAre: string? = nil
 
 local function report(value: string, text: string)
 	print(string.format("[TestSwitches] FL_DebugTest %q: %s", value, text))
@@ -436,6 +460,22 @@ local function sayLine(value: string, moment: string?): string
 		return refuse(value, "the moments are " .. listed(keys))
 	end
 	report(value, string.format("%q", said))
+	return "done"
+end
+
+-- What the filter says of a line off the wheel (SurvivorService's lineRefused).
+local function setWords(value: string, argument: string?): string
+	local wanted = string.lower(argument or "")
+	if wanted ~= "silent" and wanted ~= "blocked" and wanted ~= "off" then
+		return refuse(value, "it is Words:silent, Words:blocked or Words:off")
+	end
+	wordsAre = if wanted == "off" then nil else wanted
+	report(
+		value,
+		if wordsAre
+			then "no line off the wheel is said until Words:off"
+			else "Roblox is asked about each line again"
+	)
 	return "done"
 end
 
@@ -842,6 +882,11 @@ function TestSwitches.isCalm(): boolean
 	return calmOn
 end
 
+-- What Roblox's filter is to say of a line off the wheel: "silent", "blocked", or nil for what it really says.
+function TestSwitches.wordsAnswer(): string?
+	return wordsAre
+end
+
 -- What a gun's damage and a Tank's health are to be multiplied by. One, unless somebody is trying them out.
 function TestSwitches.gunShare(): number
 	return shares.Guns
@@ -944,6 +989,19 @@ local function setSeason(value: string, argument: string?): string
 		return refuse(value, "there is no SeasonService")
 	end
 	local ok, text = street:debug(argument)
+	if not ok then
+		return refuse(value, text)
+	end
+	report(value, text)
+	return "done"
+end
+
+local function setBouncer(value: string): string
+	local bouncer = Registry.find("BouncerService")
+	if not bouncer then
+		return refuse(value, "there is no BouncerService")
+	end
+	local ok, text = bouncer:debug()
 	if not ok then
 		return refuse(value, text)
 	end
@@ -1395,6 +1453,9 @@ function TestSwitches:debugTest(value: string): string
 	if key == "season" then
 		return setSeason(value, argument)
 	end
+	if key == "bouncer" then
+		return setBouncer(value)
+	end
 	if key == "guns" then
 		return setShare(value, "Guns", argument)
 	end
@@ -1421,6 +1482,9 @@ function TestSwitches:debugTest(value: string): string
 	end
 	if key == "voice" then
 		return sayLine(value, argument)
+	end
+	if key == "words" then
+		return setWords(value, argument)
 	end
 	--[[ The survivor poses' Studio lineup (Round/PoseLineup) owns every Poses
 	     value and says what it did or why not; this only routes and prints. ]]
@@ -1456,6 +1520,18 @@ function TestSwitches:debugTest(value: string): string
 		report(value, "shown to everybody; nobody has earned one by it")
 		return "done"
 	end
+	if key == "beta" then
+		local days = tonumber(argument)
+		if argument ~= "off" and not (days and days >= 0 and days <= 99 and days % 1 == 0) then
+			return refuse(value, "it is Beta:<days>, Beta:0 for no day, or Beta:off")
+		end
+		Workspace:SetAttribute(GA.DebugBeta, if argument == "off" then nil else days)
+		report(
+			value,
+			"the strip at the top of the menu, for everybody here; nobody's badge or profile is touched"
+		)
+		return "done"
+	end
 	if key == "tour" then
 		local which = string.lower(argument or "")
 		if which ~= "" and which ~= "paid" then
@@ -1466,8 +1542,8 @@ function TestSwitches:debugTest(value: string): string
 		return "done"
 	end
 	-- The film before a Campaign round, which the clients play and Round/Campaign/Intro asks them for.
-	if not tail and key == "intro" then
-		local status, text = require(script.Parent.Campaign.Intro).show()
+	if key == "intro" then
+		local status, text = require(script.Parent.Campaign.Intro).show(argument)
 		if status == "refused" then
 			return refuse(value, text)
 		end
@@ -1477,6 +1553,15 @@ function TestSwitches:debugTest(value: string): string
 	-- The voices of that film's TV, to choose from.
 	if key == "voices" then
 		local status, text = require(script.Parent.Campaign.Intro).voices(argument)
+		if status == "refused" then
+			return refuse(value, text)
+		end
+		report(value, text)
+		return status
+	end
+	-- What Security/MoveWatch has noticed about everybody here, and its two switches.
+	if key == "watch" then
+		local status, text = Registry.get("MoveWatch"):test(key, argument)
 		if status == "refused" then
 			return refuse(value, text)
 		end
@@ -1501,10 +1586,10 @@ function TestSwitches:debugTest(value: string): string
 		value,
 		string.format(
 			"not a test switch; the values are Book, Book:<%s>, Special, Special:<%s>, Tank, LastLight, Dark, Restock, LootRoom, God (God:on, "
-				.. "God:off), Calm (Calm:on, Calm:off), Smith (Smith:on, Smith:off), Season:<watts> (Season:off), Guns:<percent>, TankHealth:<percent>, Hard:<Easy, Medium, Hard, Devil> (Hard:off), Badge:<id>, Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
+				.. "God:off), Calm (Calm:on, Calm:off), Smith (Smith:on, Smith:off), Season:<watts> (Season:off), Guns:<percent>, TankHealth:<percent>, Hard:<Easy, Medium, Hard, Devil> (Hard:off), Badge:<id>, Beta:<days> (Beta:0, Beta:off), Bouncer, Wall (Wall:fake), Crying, Nest, EndRound (EndRound:win, EndRound:wipe), Poses "
 				.. "(Poses:off, Poses:cycle, Poses:<column>, Poses:down:<name>, Poses:hang:<name>, "
-				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro, "
-				.. "Job:<Signal, Power, Nest>, Boards:<n>, Stage:<n>, Gold, Morning, Voices (Voices:Dana), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off) and Voice:<moment>",
+				.. "Poses:pin:<Kind>:<name>, Poses:up:<name>), Models (Models:<group>, Models:off), Tour (Tour:paid), Intro (Intro:BigSkip), Stairs (Stairs:new), "
+				.. "Job:<Signal, Power, Nest>, Boards:<n>, Stage:<n>, Gold, Morning, Voices (Voices:Dana), Watch (Watch:act, Watch:on, Watch:off), Puzzle (Puzzle:<kind>, Puzzle:<kind>:<level>, Puzzle:off), Words (Words:silent, Words:blocked, Words:off) and Voice:<moment>",
 			enchantNames(),
 			listed(specialKinds())
 		)
@@ -1553,6 +1638,9 @@ function TestSwitches:start()
 			end
 			if calmOn then
 				table.insert(on, "Calm")
+			end
+			if wordsAre then
+				table.insert(on, "Words:" .. wordsAre)
 			end
 			for which, share in shares do
 				if share ~= 1 then

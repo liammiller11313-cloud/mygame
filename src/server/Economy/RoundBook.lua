@@ -36,13 +36,19 @@ local GameModeConfig = require(Shared.Config.GameModeConfig)
 local HardnessConfig = require(Shared.Config.HardnessConfig)
 local ProgressionConfig = require(Shared.Config.ProgressionConfig)
 local Registry = require(Shared.Util.Registry)
-local Remotes = require(Shared.Net.Remotes)
+local Signal = require(Shared.Util.Signal)
 local Trove = require(Shared.Util.Trove)
+
+local LeaveMatch = require(script.Parent.Parent.Round.LeaveMatch)
 
 local MODES = GameModeConfig.Modes
 local statOf = ProgressionConfig.statOf
 
 local RoundBook = {}
+
+--[[ (player, row, left, again): a round is over for somebody and `row` is what is written of it. `left` when they went
+     in the middle of it, `again` when it had been written before, as they dropped out, and they came back. ]]
+RoundBook.written = Signal.new()
 
 local serviceTrove = Trove.new()
 
@@ -156,7 +162,7 @@ end
 
 --[[ Closes somebody's page, and puts the round into their history. Nothing in here may wait: the profile of
      whoever is leaving is gone when this returns. ]]
-local function settle(player: Player, page: Page, won: boolean)
+local function settle(player: Player, page: Page, won: boolean, left: boolean)
 	page.open = false
 	if not begun and page.halves == 0 then
 		return
@@ -171,6 +177,7 @@ local function settle(player: Player, page: Page, won: boolean)
 		revives = page.revives + statOf(page.row, "revives"),
 		when = os.time(),
 	}
+	RoundBook.written:fire(player, row, left, page.written ~= nil)
 	local profiles = Registry.find("ProfileService")
 	if not profiles then
 		return
@@ -195,7 +202,7 @@ local function onLeft(player: Player)
 	end
 	-- Not when it is only the old Player of somebody who is back already.
 	if not twinOf(player) then
-		settle(player, page, false)
+		settle(player, page, false, true)
 	end
 end
 
@@ -218,7 +225,7 @@ local function onWave()
 		begun = false
 		for _, page in pages do
 			if page.open and page.halves > 0 and page.player.Parent then
-				settle(page.player, page, false)
+				settle(page.player, page, false, true)
 			end
 		end
 	end
@@ -273,7 +280,7 @@ local function onRoundEnded(outcome: string)
 	for _, player in Players:GetPlayers() do
 		local page = pages[player.UserId]
 		if page and page.open and page.player == player then
-			settle(player, page, wonFor(player, victory))
+			settle(player, page, wonFor(player, victory), false)
 		end
 	end
 	halfway = false
@@ -301,7 +308,7 @@ function RoundBook:start()
 		end
 	end)
 
-	serviceTrove:connect(Remotes.Event.LeaveMatch.OnServerEvent, onLeft)
+	serviceTrove:connect(LeaveMatch.left, onLeft)
 	serviceTrove:add(profiles.leaving:connect(onLeft))
 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
 		if not twinOf(player) then

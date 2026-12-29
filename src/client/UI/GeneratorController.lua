@@ -2291,6 +2291,9 @@ function GeneratorController:start()
 	     the weapon slots on the same keys stay quiet, since InputController is
 	     switched off while the panel is up (setSuppressed). ]]
 	trove:connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
+		if not gui.Enabled then
+			return -- under the list of PAUSED, which does not draw it
+		end
 		-- X turns a fuse's tile back, whether or not something has it already: with a tile selected it is ours.
 		if fuse and input.KeyCode == Enum.KeyCode.ButtonX then
 			fuse:turnFocused()

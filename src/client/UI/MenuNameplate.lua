@@ -496,6 +496,13 @@ function MenuNameplate:layout(referenceHeight: number, barHeight: number?)
 	place()
 end
 
+--[[ Where it begins on the left, in the same px, on a screen `wide` across: for what lies beside it in the bar
+     (UI/LastCall). In the one-row plate that goes by the money, so there it is as far as a rich player's reaches. ]]
+local COMPACT_REACH = 170
+function MenuNameplate:left(wide: number): number
+	return (1 - MENU.COLUMN_X) * wide - (if state.compact then COMPACT_REACH else PLATE.Width)
+end
+
 -- Redraws now, on screen or not.
 function MenuNameplate:refresh()
 	state.stale = false

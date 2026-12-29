@@ -1095,9 +1095,9 @@ local function stepClock(dt: number, serverNow: number)
 	     the fuse beside it is no time anybody has. ]]
 	local shared = lobbyEnds > 0 and (state.resolved or lobbyEnds - deadline <= SAME_CLOCK)
 	if shared then
-		value = math.max(math.ceil(lobbyEnds - serverNow), 0)
+		value = math.max(0, math.ceil(lobbyEnds - serverNow))
 	elseif not state.resolved then
-		value = math.max(math.ceil(deadline - serverNow), 0)
+		value = math.max(0, math.ceil(deadline - serverNow))
 	end
 	-- Under a full panel the lobby clock's chip has the time: see ONE COUNTDOWN.
 	local ink = if value and not LobbyClock.isShown() then shown else 0

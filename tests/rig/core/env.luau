@@ -203,6 +203,10 @@ return function(T: any, A: any, S: any, I: any)
 		elseif path then
 			source, name = readfile(E.root .. "/" .. path), "=" .. path
 			assert(source, "cannot read " .. path)
+			-- A scenario's own word in a config that is frozen: `E.patch = function(path, source) ... end`, before a boot.
+			if E.patch then
+				source = E.patch(path, source) or source
+			end
 			if string.find(path, "%.json$") then
 				local value = jsondecode(source)
 				return function()

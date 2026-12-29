@@ -817,6 +817,15 @@ function InfectedBrain:isPaused(): boolean
 	return self.paused
 end
 
+--[[ The round stood still for so many seconds (InfectedService:setPaused): cold, thrown back or on its way to a bomb it
+     is as long as it would have been, and the claws that were not ready are not all ready in one moment. ]]
+function InfectedBrain:waited(seconds: number)
+	self.chillUntil += seconds
+	self.staggerUntil += seconds
+	self.lureUntil += seconds
+	self.attackReadyAt += seconds
+end
+
 --[[ Direct movement for a special module. Clears the cached path so the common
      AI does not fight it on the next tick, and is safe to call every frame. ]]
 function InfectedBrain:moveTo(position: Vector3)

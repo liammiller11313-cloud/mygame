@@ -36,6 +36,13 @@
 	as heavy and it stands a little larger. The words in the middle change with
 	it, from how to choose to what letting go will do.
 
+	── WHILE THE NEXT LINE IS NOT READY ────────────────────────────────────────
+	There are ten seconds between two lines (CalloutConfig.LineEvery). The wheel opens
+	all the same, with its plates dimmed and none of them to be chosen, and the middle
+	counts down to the next one. It is ready the moment the count is through, with the
+	button still held: whoever has pointed at a line by then has it lit, and letting go
+	says it. Nobody has to open it again, and nobody lets go into nothing unwarned.
+
 	Under REDUCE MOTION the wheel fades in and out and nothing on it moves or
 	grows.
 ]]
@@ -88,7 +95,7 @@ local HOW: { [string]: string } = table.freeze({
 })
 local CANCEL = "LET GO TO CANCEL"
 local SAY = "LET GO\nTO SAY IT"
-local RESTING = "TOO MANY MESSAGES\nWAIT A MOMENT"
+local RESTING, RESTING_ONE = "NEXT LINE\nIN %d SECONDS", "NEXT LINE\nIN 1 SECOND"
 
 type Plate = {
 	frame: Frame,
@@ -123,8 +130,8 @@ local state = {
 	-- Anything of it still on the screen.
 	up = false,
 	scheme = "Desktop",
-	-- Too many messages lately: it opens, says so, and offers nothing.
-	resting = false,
+	-- The next line is not ready: it says when, in whole seconds, and offers nothing. 0 is ready.
+	resting = 0,
 	-- Standing clear of the words of a hold that is running.
 	lifted = false,
 	-- Where the thumb went down, in real px. Where the cursor was, and whether it has gone anywhere since.
@@ -170,12 +177,17 @@ local function paint(plate: Plate, lit: boolean)
 end
 
 local function sayHub()
-	local text = if state.resting
-		then RESTING
+	local text = if state.resting > 0
+		then (if state.resting == 1 then RESTING_ONE else string.format(RESTING, state.resting))
 		elseif state.lit > 0 then SAY
 		else (HOW[state.scheme] or HOW.Desktop) .. "\n" .. CANCEL
 	if hubLabel.Text ~= text then
 		hubLabel.Text = text
+	end
+	-- The count is all there is to read on it then, so it is as large as the lines are. The middle has room for that.
+	local size = if state.resting > 0 then TEXT.Body else TouchLayout.smallText(TouchLayout.now())
+	if hubLabel.TextSize ~= size then
+		hubLabel.TextSize = size
 	end
 end
 
@@ -349,10 +361,18 @@ end
 
 -- ── public API ──────────────────────────────────────────────────────────────
 
+--[[ `left` seconds until a line may be said, as the middle counts them. Never more
+     than the whole wait: the hair a player's own game adds to it would begin the
+     count with an 11. ]]
+local function wholeSeconds(left: number): number
+	local whole = if CalloutConfig.LineEvery > 0 then CalloutConfig.LineEvery else CalloutConfig.MessageWindow
+	return math.clamp(math.ceil(left), 0, whole)
+end
+
 --[[ Opens it for whoever is holding PING with `scheme`. `from` is where a thumb
-     went down on the button, in real px. `resting` is a wheel that has nothing
-     to offer for the moment and says so. ]]
-function CalloutWheel.open(scheme: string, from: Vector2?, resting: boolean)
+     went down on the button, in real px. `left` is how many seconds it is until a
+     line may be said, 0 or less for now. ]]
+function CalloutWheel.open(scheme: string, from: Vector2?, left: number)
 	local screen = gui
 	if not screen then
 		return
@@ -360,7 +380,7 @@ function CalloutWheel.open(scheme: string, from: Vector2?, resting: boolean)
 	state.open = true
 	state.up = true
 	state.scheme = scheme
-	state.resting = resting
+	state.resting = wholeSeconds(left)
 	state.lifted = false
 	state.from = from or Vector2.zero
 	state.mouse = UserInputService:GetMouseLocation()
@@ -408,22 +428,28 @@ end
 
 -- The line letting go now would say, or nil.
 function CalloutWheel.choice(): number?
-	return if state.open and state.lit > 0 and not state.resting then state.lit else nil
+	return if state.open and state.lit > 0 and state.resting == 0 then state.lit else nil
 end
 
 --[[ One frame: where the hand is pointing, what is lit, and how much of it all
      is there. `touch` is the finger on PING, while there is one, and `under` is
      whether the prompt has words up that the wheel must stand clear of. Once it
-     has moved for them it stays there until it is put away. ]]
-function CalloutWheel.step(dt: number, touch: InputObject?, under: boolean)
+     has moved for them it stays there until it is put away. `left` as in `open`. ]]
+function CalloutWheel.step(dt: number, touch: InputObject?, under: boolean, left: number)
 	if not state.up then
 		return
 	end
 	if under and state.open and not state.lifted then
 		state.lifted = true
 		placeWheel()
+		sayHub()
 	end
-	if state.open and not state.resting then
+	local resting = wholeSeconds(left)
+	if state.open and state.resting ~= resting then
+		state.resting = resting
+		sayHub()
+	end
+	if state.open then
 		if state.scheme == "Gamepad" then
 			state.pointer = stickPointer(dt)
 		elseif state.scheme == "Touch" then
@@ -434,7 +460,7 @@ function CalloutWheel.step(dt: number, touch: InputObject?, under: boolean)
 		else
 			state.pointer = mousePointer()
 		end
-		local lit = pointedAt(state.pointer)
+		local lit = if resting == 0 then pointedAt(state.pointer) else 0
 		if lit ~= state.lit then
 			state.lit = lit
 			if lit > 0 then
@@ -454,12 +480,12 @@ function CalloutWheel.step(dt: number, touch: InputObject?, under: boolean)
 
 	local rise = dt / (if reduced then FEEL.ReducedFade else MOTION.FastIn)
 	local fall = dt / (if reduced then FEEL.ReducedFade else MOTION.FastOut)
-	local left = 0
-	local full = if state.resting then PLATE_OFF else 1
+	local most = 0
+	local full = if state.resting > 0 then PLATE_OFF else 1
 	for index, plate in plates do
 		local stays = state.open or (index == state.said and state.saidFor > 0)
 		plate.alpha = math.clamp(plate.alpha + (if stays then rise else -fall), 0, full)
-		left = math.max(left, plate.alpha)
+		most = math.max(most, plate.alpha)
 		paint(plate, if state.open then index == state.lit else index == state.said)
 	end
 	if not state.open then
@@ -473,7 +499,7 @@ function CalloutWheel.step(dt: number, touch: InputObject?, under: boolean)
 		hubLabel.TextTransparency = 1 - state.hubAlpha
 	end
 
-	if not state.open and left <= 0 and state.hubAlpha <= 0 then
+	if not state.open and most <= 0 and state.hubAlpha <= 0 then
 		CalloutWheel.clear()
 	end
 end

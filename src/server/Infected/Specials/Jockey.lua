@@ -939,6 +939,15 @@ function Jockey.onUpdate(model: Model, brain: any, dt: number)
 	end
 end
 
+--[[ The round stands still, or goes on (InfectedService:setPaused). What steers is a mover on the victim, and it kept
+     its last heading: whoever paused under a Jockey was dragged in a straight line for as long as the menu was up. ]]
+function Jockey.onPaused(model: Model, paused: boolean)
+	local state = states[model]
+	if state and state.mover then
+		state.mover.Enabled = not paused
+	end
+end
+
 function Jockey.onDeath(model: Model, brain: any, _ctx: any)
 	local state = states[model]
 	if not state then

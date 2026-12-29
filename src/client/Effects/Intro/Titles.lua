@@ -22,6 +22,9 @@
 	SKIP and TURN ON THE TV show the key, the button or the finger of whatever is in the
 	player's hands at that moment, and change with it. SKIP is held on a key or a button, which
 	fills the line under it, and only touched with a finger. A key let go too soon says HOLD.
+	For somebody in their first round it can be a large one (IntroConfig.FirstRound): in the
+	loud button's amber, at the top on the right, where there are no words of the film's to give
+	way to and none of it is under a thumb that only rests there.
 
 	── THE TITLE ───────────────────────────────────────────────────────────────
 	The main menu's own two words, and they come on as they do there: FADING drops onto its
@@ -109,6 +112,8 @@ local PLATE_X, PLATE_Y = 16, 9
 local CAP = 42
 -- A finger's button is no smaller than Roblox's own, whatever a phone scales it to.
 local TOUCH_TALL, TOUCH_WIDE = 60, 132
+-- The large SKIP: its cap, its word, how tall it is, how wide for a finger, and what is left free round what is on it.
+local BIG = table.freeze({ cap = 52, say = 42, tall = 84, touch = 220, pad = 18 })
 
 -- What stands on the cap for "whatever you like" and for SKIP, by what is in the player's hands.
 local PRESS_SIGN = {
@@ -278,9 +283,12 @@ function Titles:_skip(onSkip: () -> ())
 	Widgets.silent(skip)
 	Widgets.round(skip, UITheme.Shape.Tile)
 	self.skip = skip
-	self.skipEdge = Widgets.stroke(skip, COLOR.BorderBright, 1)
-	self.skipCap = KeyCap.new(skip, 34)
-	self.skipSay = Widgets.label(skip, "Words", FONT.Heading, 24, COLOR.TextPrimary)
+	self.skipEdge = if self.big
+		then Widgets.stroke(skip, COLOR.AccentBright, 2)
+		else Widgets.stroke(skip, COLOR.BorderBright, 1)
+	self.skipCap = KeyCap.new(skip, if self.big then BIG.cap else 34)
+	self.skipSay =
+		Widgets.label(skip, "Words", FONT.Heading, if self.big then BIG.say else 24, COLOR.TextPrimary)
 	self.skipSay.Text = WORDS.Skip
 	self.skipBar = Widgets.frame(skip, "Held", COLOR.AccentBright, 0)
 	self.skipBar.AnchorPoint = Vector2.new(0, 1)
@@ -298,8 +306,9 @@ function Titles:_skip(onSkip: () -> ())
 	end)
 end
 
---[[ The rest of it, still under the black. `place` and `mode` are what stands under the title. ]]
-function Titles:build(place: string, mode: string, onSkip: () -> ())
+--[[ The rest of it, still under the black. `place` and `mode` are what stands under the title, `big` is the large SKIP. ]]
+function Titles:build(place: string, mode: string, onSkip: () -> (), big: boolean?)
+	self.big = big == true
 	self.scaled = ScaleLayer.new(self.gui, "Scaled")
 	self.scaled.ZIndex = 6
 	self:_words()
@@ -381,6 +390,10 @@ function Titles:_dress(scheme: string)
 	self.press.Size = UDim2.fromOffset(14 + cap + 12 + words + 20, CAP + 22)
 
 	local touch = scheme == "Touch"
+	if self.big then
+		self:_dressBig(touch, scheme)
+		return
+	end
 	local said = TouchLayout.textWidth(WORDS.Skip, 24, FONT.Heading)
 	self.skip.BackgroundColor3 = COLOR.Background
 	self.skip.BackgroundTransparency = if touch then 0.35 else 0.55
@@ -405,6 +418,37 @@ function Titles:_dress(scheme: string)
 	self.skipBar.Position = UDim2.new(0, 10, 1, -4)
 end
 
+--[[ The large SKIP. A finger touches it and a mouse clicks it; on a key or a button it says from the start that it is
+     held. The film's words have the whole width under it. ]]
+function Titles:_dressBig(touch: boolean, scheme: string)
+	self.skip.BackgroundColor3 = COLOR.AccentDim
+	self.skip.BackgroundTransparency = 0
+	self.skipEdge.Enabled = true
+	self.skipCap.frame.Visible = not touch
+	local words = if touch then WORDS.Skip else WORDS.SkipHeld
+	self.skipSay.Text = words
+	local ink = TouchLayout.textWidth(words, BIG.say, FONT.Heading) + 6
+	if touch then
+		self.skipSay.Position = UDim2.fromScale(0, 0)
+		self.skipSay.Size = UDim2.fromScale(1, 1)
+		self.skipSay.TextXAlignment = Enum.TextXAlignment.Center
+		self.skipWide = math.max(BIG.touch, ink + BIG.pad * 2)
+	else
+		local wide = self.skipCap:show(SKIP_SIGN[scheme] or SKIP_SIGN.Desktop)
+		self.skipCap.frame.Position = UDim2.new(0, BIG.pad, 0.5, 0)
+		self.skipSay.Position = UDim2.fromOffset(BIG.pad + wide + 14, 0)
+		self.skipSay.Size = UDim2.new(0, ink, 1, 0)
+		self.skipSay.TextXAlignment = Enum.TextXAlignment.Left
+		self.skipWide = BIG.pad + wide + 14 + ink + BIG.pad
+	end
+	self.skipTall = BIG.tall
+	self.skip.Size = UDim2.fromOffset(self.skipWide, self.skipTall)
+	self.skip.AnchorPoint = Vector2.new(1, 0)
+	self.skip.Position =
+		UDim2.new(1, -(self.side or MARGIN), 0, if self.foot then math.min(self.foot, 40) else MARGIN)
+	self.skipBar.Position = UDim2.new(0, 10, 1, -6)
+end
+
 -- ── what is said ────────────────────────────────────────────────────────────
 
 function Titles:_line(line: any)
@@ -420,7 +464,8 @@ function Titles:_line(line: any)
 	-- Somebody who hears no voice has to see that the speaker is cut off, and that no word is missing.
 	local said = line.text .. (if line.cut then "—" else "")
 	--[[ Beside SKIP and never under it, on both sides, because it stands in the middle. ]]
-	local room = math.min(SAY_ROOM, self.wide - (self.side + self.skipWide + 14) * 2 - PLATE_X * 2)
+	local beside = if self.big then 0 else self.skipWide + 14
+	local room = math.min(SAY_ROOM, self.wide - (self.side + beside) * 2 - PLATE_X * 2)
 	local plain = who .. said
 	local across = TouchLayout.textWidth(plain, SAY, FONT.Body) + 10
 	local rows = if across > room then math.max(TouchLayout.textRows(plain, SAY, FONT.Body, room), 2) else 1
@@ -512,11 +557,15 @@ function Titles:_drawSkip(dt: number, howFar: number)
 	set(
 		self.skipSay,
 		"Text",
-		if (held > 0 or self.nudge > 0) and self.scheme ~= "Touch" then "HOLD" else WORDS.Skip
+		if self.big
+			then self.skipSay.Text
+			elseif (held > 0 or self.nudge > 0) and self.scheme ~= "Touch" then "HOLD"
+			else WORDS.Skip
 	)
 	set(self.skipBar, "Visible", held > 0)
 	if held > 0 then
-		self.skipBar.Size = UDim2.fromOffset(math.floor((self.skipWide - 20) * held), 3)
+		self.skipBar.Size =
+			UDim2.fromOffset(math.floor((self.skipWide - 20) * held), if self.big then 4 else 3)
 	end
 end
 

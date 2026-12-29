@@ -182,6 +182,7 @@ local function isRoundFree(): boolean
 		and ask("AbilityController", "isAiming") ~= true
 		and ask("WaveController", "getCardBand") == nil
 		and ask("LessonController", "isUp") ~= true
+		and ask("LessonController", "isHandsNext") ~= true
 end
 
 -- ── the card ────────────────────────────────────────────────────────────────

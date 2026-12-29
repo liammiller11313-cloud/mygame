@@ -1033,10 +1033,14 @@ function BoardService:start()
 		end))
 	end
 
+	-- What listens to each player, cut as they go: a server that runs all day would keep everybody who was ever on it.
+	local wires: { [Player]: any } = {}
 	local function meet(player: Player)
+		local mine = serviceTrove:add(Trove.new())
+		wires[player] = mine
 		carry(player, 0)
 		-- Another body can be another life, or only the same one looking different; which of the two, the state says.
-		serviceTrove:connect(player.CharacterAdded, function()
+		mine:connect(player.CharacterAdded, function()
 			task.defer(carry, player, carried(player))
 		end)
 	end
@@ -1045,6 +1049,8 @@ function BoardService:start()
 	end
 	serviceTrove:connect(Players.PlayerAdded, meet)
 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
+		serviceTrove:remove(wires[player])
+		wires[player] = nil
 		holds[player], offered[player], restUntil[player], sawAt[player] = nil, nil, nil, nil
 	end)
 

@@ -547,13 +547,24 @@ return function(core: any)
 
 	-- ── MarketplaceService ──────────────────────────────────────────────────
 
-	-- (The answer is what it was when it was asked for, however long it is on its way.)
+	--[[ (The answer is what it was when it was asked for, however long it is on its way.) Roblox remembers what it has
+	     answered. Its page only says that it "might return false because of caching behavior" after a purchase in the
+	     game, and creators have seen a no last until the player came back. So here it lasts as long as a visit does, the
+	     worst there is; X.passMemory = false asks anew each time. ]]
+	X.passMemory = true
+	X.passSaid = {} :: { [number]: { [number]: boolean } }
 	local function owns(_, userId, passId)
+		local said = X.passSaid[userId] or {}
+		X.passSaid[userId] = said
+		if X.passMemory and said[passId] ~= nil then
+			return said[passId]
+		end
 		local answer = X.passes[userId] ~= nil and X.passes[userId][passId] == true
 		S.sleep(X.passDelay)
 		if down(X.marketDown) then
 			error("MarketplaceService: HTTP 429 (Too Many Requests)", 0)
 		end
+		said[passId] = answer
 		return answer
 	end
 	function X.give(userId: number, passId: number)
@@ -728,6 +739,35 @@ return function(core: any)
 	local nothing = {}
 	for _, name in A.raw.classes.AnalyticsService.m do
 		nothing[name] = function() end
+	end
+	--[[ What was sent to Roblox's own graphs, in order: { call, player, ... } (X.charts). What Roblox refuses is an error
+	     here: a player who is none, a step that is no whole number, a name that is empty, more than three fields. ]]
+	X.charts = {}
+	local function fieldsOf(fields)
+		local count = 0
+		for key, value in fields or {} do
+			assert(
+				string.match(tostring(key), "^CustomField0[123]$"),
+				"no such custom field: " .. tostring(key)
+			)
+			assert(type(value) == "string", "a custom field is a string")
+			count += 1
+		end
+		return fields
+	end
+	local function chart(call: string, player: any, ...)
+		assert(player ~= nil and player.ClassName == "Player", call .. ": Argument 1 is no Player")
+		table.insert(X.charts, { call = call, name = player.Name, at = S.now, ... })
+	end
+	function nothing.LogOnboardingFunnelStepEvent(_, player, step, name, fields)
+		assert(type(step) == "number" and step % 1 == 0 and step >= 1, "a step is a whole number from 1 on")
+		assert(type(name) == "string" and name ~= "", "a step has a name")
+		chart("Onboarding", player, step, name, fieldsOf(fields))
+	end
+	function nothing.LogCustomEvent(_, player, name, value, fields)
+		assert(type(name) == "string" and name ~= "", "an event has a name")
+		assert(type(value) == "number" and value == value, "the value of an event is a number")
+		chart("Custom", player, name, value, fieldsOf(fields))
 	end
 	A.define("AnalyticsService", nothing)
 

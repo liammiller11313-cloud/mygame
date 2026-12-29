@@ -66,8 +66,12 @@ local Trove = require(Shared.Util.Trove)
 
 -- Campaign's wave schedule: Classic's waves 1 to 14, then overtime, then the finale.
 local Ladder = require(script.Parent.Campaign.Ladder)
+local LeaveMatch = require(script.Parent.LeaveMatch)
 -- And who the ready gate waits for because the film before it is still on their screen.
 local Intro = require(script.Parent.Campaign.Intro)
+-- And whether this one is somebody's first, with nobody else in it.
+local FirstRound = require(script.Parent.FirstRound)
+local Habits = require(script.Parent.Parent.Security.Habits)
 
 local CLASSIC = GameModeConfig.Classic
 --[[ The third mode. Every Campaign line in this file sits behind
@@ -953,6 +957,31 @@ local function readySatisfied(): boolean
 	return needed == 0 or ready >= needed
 end
 
+--[[ Somebody's first round, alone: the gate, the prep and the first wave's quiet are the short ones of
+     GameModeConfig.FirstRound. Settled as the prep opens, and over for good as soon as they are not alone. ]]
+local short = false
+
+-- How long the gate waits, and how long the prep behind it is.
+local function readyCap(): number
+	return if short then GameModeConfig.FirstRound.ReadyCap else CLASSIC.ReadyCap
+end
+
+local function prepSeconds(): number
+	return if short then GameModeConfig.FirstRound.Prep else CLASSIC.PrepDuration
+end
+
+-- Whether it still is. Somebody who comes while the gate is up has a team's time to choose in, and so has whoever was here.
+local function stillShort(): boolean
+	if short and not FirstRound.isAlone(mode) then
+		short = false
+		if holdUntil > 0 then
+			holdUntil += CLASSIC.ReadyCap - GameModeConfig.FirstRound.ReadyCap
+			setGameAttribute(Attributes.Game.WaveEndsAt, holdUntil)
+		end
+	end
+	return short
+end
+
 --[[ The film before a Campaign round (Campaign/Intro): how much longer the gate may wait for whoever has
      it still to see. It costs the round nothing more than that, so a fault in there is none here. ]]
 local function introTime(): number
@@ -983,8 +1012,9 @@ function RoundService:_enterPrep(entry)
 	     round is on anybody's screen; _stepHold takes that off again. ]]
 	clearReady()
 	local rivals = everyMan()
+	short = FirstRound.isAlone(mode)
 	holdSince = serverNow()
-	holdUntil = holdSince + CLASSIC.ReadyCap + film
+	holdUntil = holdSince + readyCap() + film
 	if rivals then
 		-- Nobody waits for anybody there: fifteen seconds, and it begins.
 		holdSince, holdUntil = 0, 0
@@ -1095,7 +1125,13 @@ function RoundService:_enterWave(entry)
 		local director = Registry.find("DirectorService")
 		if director and typeof(director.beginShape) == "function" then
 			local longer = if mode == CAMPAIGN then CampaignConfig.Ladder.Longer else 1
-			director:beginShape(wave.duration, wave.shape, entry.finale ~= nil, longer)
+			local shape = wave.shape
+			if entry.index == 1 and stillShort() then
+				-- They have had their quiet: a film, a page and the prep.
+				shape = table.clone(shape or {})
+				shape.stalk = GameModeConfig.FirstRound.Quiet
+			end
+			director:beginShape(wave.duration, shape, entry.finale ~= nil, longer)
 		end
 	end
 
@@ -1149,7 +1185,11 @@ function RoundService:_enterWave(entry)
 	then
 		announcement = wave.signalAnnouncement
 	end
-	say("", announcement, SAY_ANNOUNCE)
+	--[[ The wave's card has the same words. In a first round's short clock the line is needed for what the horde's howl
+	     says, which side they come from: with this one before it that came up as they arrived, or not at all. ]]
+	if entry.index ~= 1 or not stillShort() then
+		say("", announcement, SAY_ANNOUNCE)
+	end
 
 	--[[ Boss releases are staggered and generation-guarded: a Tank requested for
 	     the finale must not walk in three seconds after a team wipe ended the
@@ -2501,8 +2541,9 @@ function RoundService:_stepHold(): boolean
 	local now = serverNow()
 	--[[ The last of the films is over, or the longest there can be is: the cap is what it always was,
 	     and whole, because it is time to choose in and nobody could until now. ]]
-	if Intro.step(now >= holdUntil - CLASSIC.ReadyCap) then
-		holdUntil = now + CLASSIC.ReadyCap
+	stillShort()
+	if Intro.step(now >= holdUntil - readyCap()) then
+		holdUntil = now + readyCap()
 		setGameAttribute(Attributes.Game.WaveEndsAt, holdUntil)
 	end
 	if readySatisfied() or now >= holdUntil then
@@ -2542,6 +2583,13 @@ function RoundService:_releaseHold()
 	if not entry then
 		return
 	end
+	if stillShort() then
+		-- The whole clock is moved, as skipTo does it, so that everything counted from the start stays together.
+		local shift = math.max(CLASSIC.PrepDuration - prepSeconds(), 0)
+		startedAt -= shift
+		roundEndsAt -= shift
+		setGameAttribute(Attributes.Game.RoundEndsAt, roundEndsAt)
+	end
 	phaseEndsAt = startedAt + entry.endsAt
 	setGameAttribute(Attributes.Game.WaveEndsAt, phaseEndsAt)
 	if mode == CAMPAIGN then
@@ -2549,7 +2597,7 @@ function RoundService:_releaseHold()
 		lastLine = { "release" }
 		setObjective(campaignLine("release", nil))
 	else
-		setObjective(string.format("Gear up — first wave in %d seconds", math.floor(CLASSIC.PrepDuration)))
+		setObjective(string.format("Gear up — first wave in %d seconds", math.floor(prepSeconds())))
 	end
 	say("", "Move out.", SAY_ANNOUNCE)
 end
@@ -3111,6 +3159,10 @@ function RoundService:start()
 		if holdUntil <= 0 then
 			return
 		end
+		-- Everybody's screen counts it, and one that says yes and no a hundred times a second is a light that flickers.
+		if not Habits.mayAsk(player, "ready") then
+			return
+		end
 		player:SetAttribute(Attributes.Player.Ready, ready == true)
 		publishReady(true)
 	end)
@@ -3128,7 +3180,7 @@ function RoundService:start()
 		the last one standing, the wipe check on the next step ends it exactly as
 		it would have if they had died.
 	]]
-	serviceTrove:connect(Remotes.Event.LeaveMatch.OnServerEvent, function(player: Player)
+	serviceTrove:connect(LeaveMatch.left, function(player: Player)
 		--[[
 			Marked BEFORE the running check, and that ordering is the whole fix.
 
@@ -3301,6 +3353,10 @@ function RoundService:start()
 	     the bodies are out nobody has one, or it is the last round's, and
 	     everybody who has not walked out is about to be given one. ]]
 	serviceTrove:connect(Players.PlayerRemoving, function(player: Player)
+		local bouncer = Registry.find("BouncerService")
+		if bouncer and bouncer:turnedAway(player) then
+			return -- never let in, so nobody was counting on them
+		end
 		if
 			mode == GameModeConfig.Modes.Versus
 			or mode == EVERYMAN -- which keeps their place itself, and says so

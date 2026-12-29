@@ -47,6 +47,7 @@ it is in your own street. After it the round's READY gate is up as always.
   somebody who has walked away from their screen: from there on the round goes on without them as it always did.
 - **What the radio says as the round begins**, and what is different about tonight, is said again after the film.
 - **The team's own way out comes first.** A film the test switch asked for ends as the escape begins.
+- **In a first round** it can come with a large SKIP, or a round later: `IntroConfig.FirstRound`, see `FIRST_STEPS.md`.
 - **Off.** CAMPAIGN INTRO in SETTINGS, GAMEPLAY, for one player; `IntroConfig.Enabled = false` for everybody.
 - **The one in the street** is one of your own Common zombies, if `Assets/Infected/Common` has any. Otherwise a
   plain figure in a coat stands there. The people on the couch are the players' avatars, without their guns.

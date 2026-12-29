@@ -1525,6 +1525,24 @@ function LessonController:isUp(): boolean
 	return gui ~= nil and gui.Enabled
 end
 
+--[[ Whether a badge's card has to wait for how to walk, to look round or to shoot, which somebody has never done and
+     never been told. The first two count their seconds in the prep: a card that took the place now would have them
+     begin again, and a first round's prep is eight seconds. The third is theirs once the wave is on. ]]
+function LessonController:isHandsNext(): boolean
+	if not state.on or state.now or not LessonController:knows() then
+		return false
+	end
+	for _, id in { "move", "look" } do
+		local so = since[id] or 0
+		if so > 0 and so <= MOMENTS[id].wait + EVERY * 2 and not marks[id] and (tried[id] or 0) == 0 then
+			return true
+		end
+	end
+	return Workspace:GetAttribute(GA.RoundState) == ROUND.InProgress
+		and not marks.shoot
+		and (tried.shoot or 0) == 0
+end
+
 --[[ Where the card is while one is up (left, top, right, bottom), in reference pixels from
      the middle of the screen, or nothing. Its place at rest, from the moment it starts to
      come in until it starts to go. The objective's arrow keeps off it. ]]

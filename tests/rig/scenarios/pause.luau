@@ -33,6 +33,7 @@ return {
 		end, 120, "some of them are there")
 
 		-- Two minutes of it.
+		ana.rest() -- the menu takes the controls away, and whoever goes on shooting in a pause ends it (gates_pause)
 		ana.fire("SetPause", true)
 		S.till(paused, 3, "alone, the pause is given")
 		S.wait(1)
@@ -53,6 +54,7 @@ return {
 		S.expect(ana.get("Player", "Health") == health, "Ana was hurt in the pause")
 		S.expect(S.attr(GA.InfectedAlive) <= alive, "there are more of them than before")
 		ana.fire("SetPause", false)
+		ana.fight({ home = home, sway = 0.5, aim = "Head" })
 		S.till(function()
 			return not paused()
 		end, 3, "it goes on")
@@ -73,6 +75,7 @@ return {
 		S.expect(not paused(), "a menu shut at once left the round frozen")
 
 		-- A friend comes.
+		ana.rest()
 		ana.fire("SetPause", true)
 		S.till(paused, 3, "the pause is given again")
 		local ben = S.join("Ben", { load = 12 })

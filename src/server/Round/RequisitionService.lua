@@ -48,6 +48,8 @@ local RequisitionConfig = require(Shared.Config.RequisitionConfig)
 local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 
+local Habits = require(script.Parent.Parent.Security.Habits)
+
 local GA = Attributes.Game
 
 --[[ Matches RoundService's own callout length, so a requisition reads like
@@ -162,6 +164,10 @@ local function onRequest(player: Player, id: any)
 	local entry = RequisitionConfig.get(id)
 	if not entry then
 		return -- a bad id is not worth a reply; nothing legitimate sends one
+	end
+	-- Every way out of here answers, so whoever asks a thousand times a second was told no a thousand times.
+	if not Habits.mayAsk(player, "requisition") then
+		return
 	end
 
 	if not inBuyWindow() then

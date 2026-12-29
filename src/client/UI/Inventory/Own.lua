@@ -31,6 +31,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Attributes = require(Shared.Net.Attributes)
 local BadgeConfig = require(Shared.Config.BadgeConfig)
+local BetaConfig = require(Shared.Config.BetaConfig)
 local EconomyConfig = require(Shared.Config.EconomyConfig)
 local Enums = require(Shared.Enums)
 local GameConfig = require(Shared.Config.GameConfig)
@@ -304,6 +305,18 @@ function Own.badges(): { [string]: boolean }
 	return tableOf(ask("ProfileController", "getBadges"))
 end
 
+--[[ The badges there are, in their order. Once Beta is out nobody can get ALPHA SURVIVOR any more (BetaConfig.Out):
+     for whoever has not got it there is none, rather than one that is STILL TO GET for ever. ]]
+function Own.badgeList(): { BadgeConfig.Badge }
+	local has, out = Own.badges(), {}
+	for _, badge in BadgeConfig.List do
+		if has[badge.id] == true or not BetaConfig.Out or badge.id ~= "AlphaSurvivor" then
+			table.insert(out, badge)
+		end
+	end
+	return out
+end
+
 -- The last rounds, newest first.
 function Own.history(): { any }
 	return tableOf(ask("ProfileController", "getHistory"))
@@ -336,7 +349,12 @@ function Own.cards(): { any }
 		{ { key = "", id = "", kind = "Card", name = "PLAIN", have = true, level = 0, price = 0 } }
 	local owned, lifetime = looksOwned(), Own.lifetime()
 	for _, entry in LookConfig.byKind("Card") do
-		if SeasonWord.shown(entry, owned[entry.id] == true) then
+		-- And ALPHA goes with its badge: see badgeList.
+		local over = BetaConfig.Out
+			and entry.earn ~= nil
+			and entry.earn.stat == "Alpha"
+			and owned[entry.id] ~= true
+		if SeasonWord.shown(entry, owned[entry.id] == true) and not over then
 			table.insert(out, look(entry, owned, lifetime))
 		end
 	end

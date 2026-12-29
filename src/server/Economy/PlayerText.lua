@@ -26,10 +26,11 @@ local askedAt: { [number]: number } = {}
 	the call throw.
 
 	Yields. For words other people see outside of a chat, so it is the strictest reading, the one anybody at all may
-	see.
+	see. `waits` in the place of WAITS, for whoever has less time than a gun's name has.
 ]]
-function PlayerText.filtered(player: Player, text: string): string?
-	for try = 1, #WAITS + 1 do
+function PlayerText.filtered(player: Player, text: string, waits: { number }?): string?
+	local pauses = waits or WAITS
+	for try = 1, #pauses + 1 do
 		if not player.Parent then
 			return nil
 		end
@@ -39,8 +40,8 @@ function PlayerText.filtered(player: Player, text: string): string?
 		if ok and typeof(shown) == "string" then
 			return if string.find(shown, CLOCK, 1, true) then nil else shown
 		end
-		if WAITS[try] then
-			task.wait(WAITS[try])
+		if pauses[try] then
+			task.wait(pauses[try])
 		end
 	end
 	return nil

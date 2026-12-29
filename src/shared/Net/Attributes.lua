@@ -679,6 +679,8 @@ Attributes.Game = table.freeze({
 	     a Last Light on its own clock that records nothing — says why in the
 	     Output if it will not, and clears it. See docs/RANDOM_EVENTS.md. ]]
 	DebugTest = "FL_DebugTest", -- string, Book | Book:<enchantment> | Special[:<kind>] | Tank | LastLight | Restock | God[:on|off] | Calm[:on|off] | Wall[:fake] | Crying | Nest | EndRound[:win|wipe] | Poses[:<value>] | Models[:<group>|off] | Tour[:paid] | Intro | Voice:<moment> | Dark | Puzzle[:<kind>[:<level>]|:off], or nil
+	-- And what FL_DebugTest "Beta:<days>" leaves for the strip in the menu (UI/LastCall): that many days, 0 for no day.
+	DebugBeta = "FL_DebugBeta", -- number, or nil for what is really so
 
 	--[[ The pre-round ready gate. `ReadyHold` is true while wave 1 is waiting on
 	     the team; the two counts are published rather than left for each client

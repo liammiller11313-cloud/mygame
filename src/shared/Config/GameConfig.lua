@@ -7,6 +7,7 @@
 ]]
 
 local Enums = require(script.Parent.Parent.Enums)
+local BetaConfig = require(script.Parent.BetaConfig)
 
 local GameConfig = {}
 
@@ -26,7 +27,7 @@ local GameConfig = {}
 	none. If it is stale, the log says so honestly: the code in Studio is at least
 	as new as this date, and no newer than the push that set it.
 ]]
-GameConfig.BuildStamp = "2026-12-28-alpha80c"
+GameConfig.BuildStamp = "2026-12-29-alpha80d"
 
 --[[
 	What the game calls itself, on screen.
@@ -54,8 +55,10 @@ GameConfig.BuildStamp = "2026-12-28-alpha80c"
 	BuildStamp above keeps the build identity, which is where it belonged all
 	along: it is the developer's answer to "how new is the code in this server",
 	and it never needed to be on a menu.
+
+	On the day Beta goes out it says so by itself (Config/BetaConfig).
 ]]
-GameConfig.Version = "0.9 ALPHA"
+GameConfig.Version = if BetaConfig.Out then BetaConfig.Version else "0.9 ALPHA"
 
 --[[
 	Whose game this is.

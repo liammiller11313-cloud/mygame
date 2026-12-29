@@ -1223,6 +1223,13 @@ function Turret.input(player: Player, payload: any)
 	end
 end
 
+-- The round stood still for so many seconds, and every turret with it (AbilityService).
+function Turret.waited(seconds: number)
+	for _, turret in turrets do
+		turret.expiresAt += seconds
+	end
+end
+
 function Turret.clear()
 	table.clear(claims)
 	table.clear(claimCount)

@@ -83,6 +83,7 @@ local UITheme = require(Shared.Config.UITheme)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local PuddleModel = require(script.Parent.Parent.Assets.PuddleModel)
+local Habits = require(script.Parent.Parent.Security.Habits)
 local TinyWally = require(script.Parent.Parent.Assets.TinyWally)
 
 local THROWABLE = Enums.Throwable
@@ -530,7 +531,7 @@ function ProjectileService:start()
 	end)
 
 	self._trove:connect(Remotes.Event.ThrowItem.OnServerEvent, function(player: Player, payload: any)
-		if typeof(payload) ~= "table" then
+		if typeof(payload) ~= "table" or Habits.paused(player) then
 			return
 		end
 		-- itemId is deliberately not read off the payload: what the player is
@@ -1161,10 +1162,18 @@ end
 
 function ProjectileService:_step(deltaTime: number)
 	local now = os.clock()
+	local paused = Workspace:GetAttribute(Attributes.Game.Paused) == true
 
 	local live = self._live
 	for index = #live, 1, -1 do
-		self:_stepProjectile(live[index], index, now)
+		local record = live[index]
+		if paused and record.kind == THROWABLE.PipeBomb then
+			-- It waits with the horde that was coming to it. What is in the air still comes down; see PauseService.
+			record.spawnedAt += deltaTime
+			record.endsAt += deltaTime
+		else
+			self:_stepProjectile(record, index, now)
+		end
 	end
 
 	self._zoneAccumulator += deltaTime
@@ -2094,8 +2103,14 @@ function ProjectileService:_collectBodies(): any
 end
 
 function ProjectileService:_stepZones(now: number, elapsed: number)
-	-- Fire does not burn a player who paused; see PauseService.
+	-- Fire does not burn a player who paused; see PauseService. Nor does it burn down, or a drum run dry.
 	if Workspace:GetAttribute(Attributes.Game.Paused) == true then
+		for _, laid in { self._fires, self._zones } do
+			for _, record in laid do
+				record.startedAt += elapsed
+				record.endsAt += elapsed
+			end
+		end
 		return
 	end
 	if #self._fires == 0 and #self._zones == 0 then

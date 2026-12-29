@@ -160,6 +160,13 @@ function Airstrike.step(_dt: number)
 	end
 end
 
+-- The round stood still for so many seconds, and the shells hung in the air with it (AbilityService).
+function Airstrike.waited(seconds: number)
+	for _, shot in pending do
+		shot.nextAt += seconds
+	end
+end
+
 function Airstrike.clear()
 	table.clear(pending)
 end

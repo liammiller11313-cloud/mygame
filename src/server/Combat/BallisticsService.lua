@@ -70,6 +70,7 @@ local Trove = require(Shared.Util.Trove)
 local Types = require(Shared.Types)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
+local Habits = require(script.Parent.Parent.Security.Habits)
 local PositionHistory = require(script.Parent.PositionHistory)
 
 type WeaponDefinition = WeaponConfig.WeaponDefinition
@@ -166,6 +167,8 @@ local MAX_IMPACT_EVENTS_PER_SHOT = 4
 local EFFECT_RADIUS = GoreConfig.Budget.CullDistance
 
 local EPSILON = 1e-4
+-- The longest a direction may be. One with 1e30 in it is a number on arrival, and no direction once it is made a unit of.
+local LONGEST_WAY = 1e6
 
 --[[ States in which a survivor cannot fire at all. Incapacitated is deliberately
      absent: being down means the pistol only, which is checked separately. ]]
@@ -589,6 +592,23 @@ function BallisticsService:start()
 		if inventory and payload.weaponId ~= inventory:getActiveWeapon(player) then
 			return
 		end
+		--[[ Every shot asked for, also those that are refused below for coming too soon: how many there are is
+		     what tells a gun that has been made faster from a line that hung (Security/Habits). ]]
+		if inventory then
+			local _, asked = inventory:getActiveWeapon(player)
+			if asked and asked.fireMode ~= "Melee" and not asked.nativeTool then
+				Habits.hurry(
+					player,
+					"gun",
+					WeaponConfig.getFireDelay(asked),
+					payload.weaponId,
+					asked.drawTime
+				)
+			end
+		end
+		if Habits.paused(player) then
+			return
+		end
 		-- clientTime rides along in the payload and is ignored: what matters is
 		-- not when the shot left but what the shooter was looking at, and `seen`
 		-- says that outright. See PositionHistory.
@@ -703,7 +723,7 @@ function BallisticsService:resolveShot(
 	if not isFiniteVector(origin) or not isFiniteVector(direction) then
 		return records
 	end
-	if direction.Magnitude < EPSILON then
+	if direction.Magnitude < EPSILON or direction.Magnitude > LONGEST_WAY then
 		return records
 	end
 	if not isValidSeed(seed) then
@@ -802,6 +822,8 @@ function BallisticsService:resolveShot(
 	if not headPosition then
 		return records
 	end
+	-- (Taken or not: one that comes from further off than a camera stands is looked at again when the body has caught up.)
+	Habits.shotFrom(shooter, origin, headPosition, RigUtil.getRoot(character))
 	if (origin - headPosition).Magnitude > VALIDATION.PositionTolerance then
 		return records
 	end

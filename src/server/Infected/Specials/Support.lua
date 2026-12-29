@@ -42,6 +42,7 @@
 	sharing: it is easy to forget once per file.
 ]]
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -725,6 +726,11 @@ function Support.launch(root: BasePart, velocity: Vector3, holdFor: number?)
 		root:SetNetworkOwner(nil)
 	end)
 	root.AssemblyLinearVelocity = velocity
+	local player = Players:GetPlayerFromCharacter(root.Parent)
+	local watch = Registry.find("MoveWatch")
+	if player and watch then
+		watch:excuse(player, (holdFor or 0.8) + 1, "thrown by a special")
+	end
 	task.delay(holdFor or 0.8, function()
 		if root.Parent then
 			pcall(function()

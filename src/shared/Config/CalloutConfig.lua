@@ -22,8 +22,22 @@
 
 	── THE LINES ARE A LIST ────────────────────────────────────────────────────
 	The wheel sends a number and every screen looks the words up here. No text a
-	player typed ever travels, so there is nothing to filter, and nobody can be
-	made to say anything that is not below.
+	player typed ever travels, and nobody can be made to say anything that is not
+	below.
+
+	── AND ROBLOX HAS RULES FOR SUCH A LIST ────────────────────────────────────
+	"Preset system guidelines", in Roblox's documentation, for ready-made words that
+	players send each other. Whoever adds or rewords a line keeps to all of it:
+	  no end marks     no ! ? or . at the end, so that nobody takes one for chat
+	  ten seconds      between two from one player (LineEvery)
+	  twelve           at the most in the whole game; the wheel has eight
+	  the filter       each goes through TextService:FilterStringAsync for whoever
+	                   says it (SurvivorService), and is not said if that fails
+	  about the game   what is needed or meant this moment. No question, no greeting,
+	                   nothing about a person, nothing that wants an answer
+	  not like chat    a dark plate with an edge in the speaker's color, in capitals
+	What the game itself lets a survivor say (`Auto`) is sent by nobody, and is not
+	under them.
 
 	── AND THE ONES NOBODY PRESSES ─────────────────────────────────────────────
 	`Auto` is what a survivor says without being asked: "Hunter's got me!",
@@ -56,6 +70,14 @@ local STATE = Enums.SurvivorState
 
 local CalloutConfig = {}
 
+--[[ Whether what players send each other keeps to Roblox's rules (above). They are
+     binding, so this is for comparing and for nothing else: off, the lines and the
+     pings have their exclamation marks back, nobody waits longer than the clocks of
+     alpha 80c, and no line is asked about. ]]
+CalloutConfig.ByTheRules = true
+-- What stands behind a player's words, which is nothing by the rules.
+local MARK = if CalloutConfig.ByTheRules then "" else "!"
+
 -- ── what a ping can be ──────────────────────────────────────────────────────
 
 local KIND = table.freeze({
@@ -75,14 +97,14 @@ CalloutConfig.Kind = KIND
      item's picture is its slot's instead, below: a medkit is a cross and a
      pipe bomb is a throw, the same signs an empty hotbar tile wears. ]]
 CalloutConfig.Kinds = table.freeze({
-	[KIND.Enemy] = table.freeze({ glyph = "Aim", line = "%s!" }),
-	[KIND.Item] = table.freeze({ glyph = "Use", line = "%s here!" }),
-	[KIND.Ammo] = table.freeze({ glyph = "Shoot", line = "%s here!" }),
-	[KIND.Door] = table.freeze({ glyph = "Door", line = "%s here!" }),
-	[KIND.Objective] = table.freeze({ glyph = "Flag", line = "%s here!" }),
-	[KIND.Teammate] = table.freeze({ glyph = "Person", line = "%s!" }),
-	[KIND.InTrouble] = table.freeze({ glyph = "Heal", line = "Help %s!" }),
-	[KIND.Place] = table.freeze({ glyph = "Ping", line = "Over here!" }),
+	[KIND.Enemy] = table.freeze({ glyph = "Aim", line = "%s" .. MARK }),
+	[KIND.Item] = table.freeze({ glyph = "Use", line = "%s here" .. MARK }),
+	[KIND.Ammo] = table.freeze({ glyph = "Shoot", line = "%s here" .. MARK }),
+	[KIND.Door] = table.freeze({ glyph = "Door", line = "%s here" .. MARK }),
+	[KIND.Objective] = table.freeze({ glyph = "Flag", line = "%s here" .. MARK }),
+	[KIND.Teammate] = table.freeze({ glyph = "Person", line = "%s" .. MARK }),
+	[KIND.InTrouble] = table.freeze({ glyph = "Heal", line = "Help %s" .. MARK }),
+	[KIND.Place] = table.freeze({ glyph = "Ping", line = "Over here" .. MARK }),
 })
 
 local SLOT_GLYPH: { [string]: string } = table.freeze({
@@ -115,18 +137,28 @@ export type Description = {
 
 --[[ The wheel's lines, clockwise from the top: what the plate and the chip say,
      and the caption's copy of it, which is somebody speaking. The number a
-     player sends is the place in this list, so a line may be reworded but a new
-     one goes on the end only together with a wheel that has room for it. ]]
-CalloutConfig.Phrases = table.freeze({
-	table.freeze({ label = "HELP!", line = "Help!" }),
-	table.freeze({ label = "LET'S GO!", line = "Let's go!" }),
-	table.freeze({ label = "AMMO HERE!", line = "Ammo here!" }),
-	table.freeze({ label = "THANKS!", line = "Thanks!" }),
-	table.freeze({ label = "RELOADING!", line = "Reloading!" }),
-	table.freeze({ label = "WAIT!", line = "Wait!" }),
-	table.freeze({ label = "I NEED HEALING!", line = "I need healing!" }),
-	table.freeze({ label = "YES!", line = "Yes!" }),
+     player sends is the place in this list, so a line may be reworded, within the
+     rules at the top, but a new one goes on the end only together with a wheel that
+     has room for it. ]]
+local PHRASES = table.freeze({
+	table.freeze({ label = "HELP", line = "Help" }),
+	table.freeze({ label = "LET'S GO", line = "Let's go" }),
+	table.freeze({ label = "AMMO HERE", line = "Ammo here" }),
+	table.freeze({ label = "THANKS", line = "Thanks" }),
+	table.freeze({ label = "RELOADING", line = "Reloading" }),
+	table.freeze({ label = "WAIT", line = "Wait" }),
+	table.freeze({ label = "I NEED HEALING", line = "I need healing" }),
+	table.freeze({ label = "YES", line = "Yes" }),
 })
+
+local function marked(): typeof(PHRASES)
+	local list = {}
+	for index, phrase in PHRASES do
+		list[index] = table.freeze({ label = phrase.label .. MARK, line = phrase.line .. MARK })
+	end
+	return table.freeze(list) :: any
+end
+CalloutConfig.Phrases = marked()
 
 -- ── what survivors say by themselves ────────────────────────────────────────
 
@@ -395,9 +427,13 @@ CalloutConfig.SlowTap = 0.15
      server's number; a player's own game waits it out rather than sending a
      press that would be thrown away. ]]
 CalloutConfig.Cooldown = 1.6
---[[ And messages on top of that: this many in this many seconds. A message
-     makes a sound for everybody, so a wheel worked as fast as the clock above
-     allows would be a siren. ]]
+--[[ Between two messages from one player, on top of that: Roblox's own number. A
+     ping is a mark on the map and does not wait for it, nor a message for the last
+     ping longer than the clock above. The wheel says how long it still is. ]]
+CalloutConfig.LineEvery = if CalloutConfig.ByTheRules then 10 else 0
+--[[ And no more messages than this many in this many seconds. A message makes a
+     sound for everybody, so a wheel worked as fast as the first clock allows would
+     be a siren. With ten seconds between two of them this is never reached. ]]
 CalloutConfig.MessageLimit = 5
 CalloutConfig.MessageWindow = 15
 
@@ -409,6 +445,16 @@ CalloutConfig.MaxRange = 700
 --[[ How far the thing may stand from the spot it was pinged at. A Charger at
      full run covers about this much while the ping is on its way up. ]]
 CalloutConfig.TargetSlack = 14
+
+--[[ The filter is asked once for each line and player, and its answer kept. When it does
+     not come it is asked again after this many seconds, once: a line said later than that
+     is about a moment that has gone by. ]]
+CalloutConfig.FilterAgain = table.freeze({ 0.5 })
+-- And whatever Roblox takes for it, after this many seconds the line is not said any more, and the player reads why.
+CalloutConfig.LineLate = 3
+-- What the player reads whose line was not said: the filter did not answer, or it took words out.
+CalloutConfig.NotSent = "NOT SENT. TRY AGAIN IN A MOMENT"
+CalloutConfig.NotAllowed = "ROBLOX DOES NOT ALLOW THIS LINE"
 
 -- Seconds on screen: a mark in the world, a chip over a head, a caption.
 CalloutConfig.MarkTime = 6
@@ -675,7 +721,7 @@ function CalloutConfig.describe(hit: Instance?, friendOf: (Instance) -> Player?)
 	return if door then described(KIND.Door, door, nil, nil, true) else place()
 end
 
---[[ The caption for a ping: "MEDKIT here!", "TANK!", "Help NICK!". ]]
+--[[ The caption for a ping: "MEDKIT here", "TANK", "Help NICK". ]]
 function CalloutConfig.line(kind: string, label: string): string
 	local row = CalloutConfig.Kinds[kind] or CalloutConfig.Kinds[KIND.Place]
 	return if string.find(row.line, "%s", 1, true) then string.format(row.line, label) else row.line

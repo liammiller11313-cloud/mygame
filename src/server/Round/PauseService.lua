@@ -26,9 +26,12 @@
 	  * The round. RoundService holds the schedule still using the same
 	    push-startedAt-forward trick the ready gate has used since before this
 	    existed, so no wave boundary, boss release or round end moves closer.
+	  * What a survivor has running: a turret, a shield, a walrus, a strike and
+	    the cold keep the time they had (each module's `waited`), a pipe bomb its
+	    fuse, a fire and a drum's puddle theirs, and pills what they have lent.
 
 	── WHAT DOES NOT ────────────────────────────────────────────────────────────
-	Ability cooldowns and other per-player timers keep running. They are between
+	Ability cooldowns keep running, and a heal that was begun. They are between
 	a player and themselves, this is only ever reachable when that player is the
 	only one here, and the exploit — pausing to skip a cooldown — is cheating at
 	solitaire. Freezing them would mean a second clock in six more services for
@@ -61,6 +64,9 @@ local Remotes = require(Shared.Net.Remotes)
 local Rivals = require(Shared.Util.Rivals)
 local Trove = require(Shared.Util.Trove)
 
+local GateRules = require(script.Parent.Parent.Security.GateRules)
+local LeaveMatch = require(script.Parent.LeaveMatch)
+
 local GA = Attributes.Game
 
 local PauseService = {}
@@ -71,6 +77,9 @@ local serviceTrove = Trove.new()
      lifted when that specific player leaves or the round ends under them, and
      so a second player's request cannot toggle somebody else's pause. ]]
 local owner: Player? = nil
+
+-- For how many seconds without a rest whoever has the pause has asked for something in the round, and when last.
+local acts, actedAt = 0, 0
 
 --[[
 	The floor between one player's requests FOR a pause. A release is not held
@@ -232,11 +241,40 @@ local function onRequest(player: Player, wanted: any)
 	end
 
 	owner = player
+	acts = 0
 	apply(true)
 end
 
 function PauseService:isPaused(): boolean
 	return isPaused()
+end
+
+--[[ Whether what somebody asks for in the round is not to be done, because the round stands still (Security/Habits.paused).
+
+     A pause is a menu, and the menu takes the controls away (UI/PauseController), so nobody who plays by it asks for
+     anything but the odd shot that crossed the pause on its way. That one is not done, and nothing else happens. Going on
+     and on is somebody who plays, and there is only one honest way to that: a pause that has stuck. So it ends. ]]
+function PauseService:refuses(player: Player): boolean
+	if not isPaused() then
+		acts = 0
+		return false
+	end
+	if player ~= owner then
+		return true
+	end
+	local now = os.clock()
+	if now - actedAt >= GateRules.Paused.Rest then
+		acts = 0 -- one now and then is nobody who goes on, however long the pause is
+	end
+	if now - actedAt >= 1 then
+		actedAt = now
+		acts += 1
+	end
+	if acts > GateRules.Paused.Acts then
+		release()
+		return false
+	end
+	return true
 end
 
 --[[ For anything that needs to stop a pause it did not start — a mode change, a
@@ -269,7 +307,7 @@ function PauseService:start()
 	--[[ Whoever leaves the match takes their pause with them. The game's own menu says that it
 	     is over (PauseController), but that is a client's word: without it the round stood still
 	     with nobody in it, and a round that stands still never looks whether it is lost. ]]
-	serviceTrove:connect(Remotes.Event.LeaveMatch.OnServerEvent, function(player: Player)
+	serviceTrove:connect(LeaveMatch.left, function(player: Player)
 		if owner == player then
 			release()
 		end

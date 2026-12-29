@@ -20,7 +20,7 @@ server in half and lets the other side play the special infected.
 |---|---|
 | **AI Director** | Watches how hard the team is being pressed and deliberately backs off, so the next horde lands on a team that just had time to breathe. Pacing, population, special scheduling, boss placement and item placement all flow from it. |
 | **Ballistics** | Hitscan with per-region damage (2.5× for the head, half for an arm), penetration, distance falloff, per-shot bloom and deterministic shotgun spread that guarantees tracers land where pellets land. |
-| **Gore** | Bodies that fall away from the shot, lose the limb that was hit, or burst into their own pieces, and stay where they land; three-layer blood, wall decals, and hit-stop on kills. |
+| **Gore** | Bodies that fall away from the shot, lose the limb that was hit, or burst into their own pieces, and stay where they land; three-layer blood, wall decals, and hit-stop on kills. The published game shows less: bodies stay whole and there is little blood (`GoreConfig.Ceiling`). |
 | **Survivors** | The full L4D health model: temp health that decays, incapacitation, bleed-out, revives, black-and-white, ledge hangs, friendly fire. |
 | **Infected** | A common horde built from 13 rig variants, plus the Hunter (pounces and pins), Jockey (rides you and steers), Charger (charges in a straight line you can dodge), Witch (summons the horde and hunts you) and Tank. |
 | **Atmosphere** | The round opens at dusk and is pitch dark by wave 7, driven off the round clock rather than a free-running timer — so the light level always reads as how far through the round you are. The title is meant literally. |
@@ -30,9 +30,11 @@ server in half and lets the other side play the special infected.
 | **The Long Night** | A season: a dark street with thirty lamps, and a gift under every one that your rounds light. The first one runs until February 21, 2027. [`docs/SEASON.md`](docs/SEASON.md) |
 | **Alone** | Wally the Night-Light gets you up when you go down: twice on EASY, once on MEDIUM and HARD, never on DEVIL. Keep him whole. New players press PLAY NOW once and are in a round. [`docs/SOLO.md`](docs/SOLO.md) |
 | **What players say** | HOW WAS THAT ROUND? after a few rounds, a note to the maker of the game at any time, and a page only the owner has to read them on. [`docs/FEEDBACK.md`](docs/FEEDBACK.md) |
+| **Fair play** | The server counts what looks like cheating, which a bad connection can do too, and never punishes by itself. The owner of the game has REMOVE and BAN on every name in WHO IS HERE. [`docs/FAIR_PLAY.md`](docs/FAIR_PLAY.md) |
+| **On the way to Beta** | What the owner presses, and when: [`docs/CREATOR_HUB.md`](docs/CREATOR_HUB.md), an evening of eighteen checks with friends ([`docs/TEST_EVENING.md`](docs/TEST_EVENING.md)), and the day itself ([`docs/BETA_DAY.md`](docs/BETA_DAY.md)). |
 | **UI** | A Left 4 Dead HUD in black, white and orange — survivor bars bottom-left, ammo bottom-right, teammate silhouettes through walls, a wave clock up top, and almost nothing else. |
 
-> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_80C.md`](docs/PLAYTEST_ALPHA_80C.md):
+> **Running a playtest?** Start at [`docs/PLAYTEST_ALPHA_80D.md`](docs/PLAYTEST_ALPHA_80D.md):
 > everything new, in the order worth trying it. Playing with somebody on another
 > device is [`docs/PLAYING_WITH_A_FRIEND.md`](docs/PLAYING_WITH_A_FRIEND.md), from the
 > invitation to what to do when one of you drops out.

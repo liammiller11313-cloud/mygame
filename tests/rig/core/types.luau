@@ -1586,10 +1586,22 @@ function dateMethods.FormatUniversalTime(self, format: string)
 		HH = string.format("%02d", d.hour),
 		mm = string.format("%02d", d.min),
 		ss = string.format("%02d", d.sec),
+		-- The hour as whoever reads it has it: here an American.
+		LT = string.format("%d:%02d %s", (d.hour + 11) % 12 + 1, d.min, if d.hour < 12 then "AM" else "PM"),
 	}
 	return (string.gsub(format, "%a+", parts))
 end
-dateMethods.FormatLocalTime = dateMethods.FormatUniversalTime
+--[[ Not every language a player can have has its file for this, and then it throws: creators have reported it for
+     Swedish and for Filipino. What it writes is American here for all the others. ]]
+local NO_DATES = { ["sv-se"] = true, ["fil-ph"] = true }
+function dateMethods.FormatLocalTime(self, format: string, locale: string)
+	if type(format) ~= "string" or type(locale) ~= "string" then
+		error("DateTime:FormatLocalTime() takes a format and a locale", 2)
+	elseif NO_DATES[string.lower(locale)] then
+		error("Error in loading DateTimeLocaleConfig file of " .. locale, 2)
+	end
+	return dateMethods.FormatUniversalTime(self, format)
+end
 function dateMeta.__eq(a, b)
 	return a.UnixTimestampMillis == b.UnixTimestampMillis
 end

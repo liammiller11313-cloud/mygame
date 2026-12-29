@@ -673,6 +673,7 @@ end
 local COVERING_PANELS = {
 	"LeaderboardController",
 	"PlayerListController",
+	"BouncerPage",
 	"CodesController",
 	"ShopController",
 	"LoadoutController",

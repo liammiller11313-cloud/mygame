@@ -178,6 +178,17 @@ add("People", { "PlayerListController" }, function()
 	company()
 	find("PlayerListController"):open()
 end)
+-- (Built on an owner's machine only: with owner=1 it is one, and boot=0 has to go with it.)
+add("Removed and banned", { "BouncerPage" }, function()
+	M()
+	company()
+	find("BouncerPage"):open()
+	hear("BouncerNews", {
+		kind = "Page",
+		left = { { id = 2901, name = "Gone_1", display = "Gone_1", ago = 30 } },
+		bans = { { id = 2902, name = "Ban_1", display = "Ban_1", ends = -1 } },
+	})
+end, { none = true })
 
 -- ── what stands over the menu ───────────────────────────────────────────────
 
@@ -200,6 +211,8 @@ add("Invitation", {}, function()
 		invitedBy = "NightOwl_77",
 	})
 end, {
+	-- (A controller answers it with X and Y, wherever it stands.)
+	none = DEVICE.pad,
 	after = function()
 		hear(
 			"PartyState",

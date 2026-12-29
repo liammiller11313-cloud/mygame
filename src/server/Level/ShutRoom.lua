@@ -32,6 +32,7 @@
 	`clear` takes everything away again.
 ]]
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -442,6 +443,11 @@ local function setDown(body: Model, at: Vector3, toward: Vector3, player: boolea
 	body:PivotTo(CFrame.lookAt(at, at + (if flat.Magnitude > 0.1 then flat.Unit else Vector3.zAxis)))
 	root.AssemblyLinearVelocity = Vector3.zero
 	root.AssemblyAngularVelocity = Vector3.zero
+	local whose = Players:GetPlayerFromCharacter(body)
+	local moves = Registry.find("MoveWatch")
+	if whose and moves then
+		moves:excuse(whose, 2, "set down outside the loot room")
+	end
 end
 
 --[[ In front of the gate, side by side. ]]

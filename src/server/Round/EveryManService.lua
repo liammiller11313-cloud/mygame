@@ -40,6 +40,7 @@ local Trove = require(Shared.Util.Trove)
 local Types = require(Shared.Types)
 
 local LightMarks = require(script.Parent.Parent.Assets.LightMarks)
+local LeaveMatch = require(script.Parent.LeaveMatch)
 local Spots = require(script.Parent.EveryManSpots)
 local SupplyDrop = require(script.Parent.Parent.Events.Events.SupplyDrop)
 
@@ -1190,7 +1191,7 @@ function EveryManService:start()
 		serviceTrove:add(survivors.damaged:connect(onHurt))
 		serviceTrove:add(survivors.died:connect(onDied))
 	end
-	serviceTrove:connect(Remotes.Event.LeaveMatch.OnServerEvent, onLeave)
+	serviceTrove:connect(LeaveMatch.left, onLeave)
 	serviceTrove:connect(Players.PlayerRemoving, onRemoving)
 
 	-- Roblox gives every listener the event, so this costs their own services nothing.

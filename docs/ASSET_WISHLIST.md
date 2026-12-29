@@ -334,7 +334,7 @@ Every sound is a row in `src/shared/Config/AudioConfig.lua`, cited here by its k
 
 ## UI art and the store page
 
-The game has five image hooks, seven pictures in all (the four map cards count separately), plus an empty film-grain slot, and every one that matters already has an image set. The tape, brackets, vignettes and title are built in code on purpose, and the shop and loadout spin the real 3D weapon models, so no weapon icons are needed. There are no badges, no developer products, and one game pass. The biggest gap is outside the game: the Roblox page. Its text, the words for its pictures and what must never be on an ad are in docs/STORE_PAGE.md.
+The game has five image hooks, seven pictures in all (the four map cards count separately), plus an empty film-grain slot, and every one that matters already has an image set. The tape, brackets, vignettes and title are built in code on purpose, and the shop and loadout spin the real 3D weapon models, so no weapon icons are needed. There are nineteen badges (docs/BADGES.md), no developer products, and the game passes of `PassConfig`. The biggest gap is outside the game: the Roblox page. Its text, the words for its pictures and what must never be on an ad are in docs/STORE_PAGE.md.
 
 - [ ] **5 · M · check** The experience icon: Creator Dashboard, this experience (not in Studio). A square 512 × 512 PNG or JPG.
   - It shows at about 100–150 px, so use one subject that reads as a silhouette, with no small text: a bare bulb burning orange (#E2942C to #FFB042) in warm near-black (#0B0A08), with infected hands reaching into its light. If you use a word, only LIGHT, in Special Elite (free on Google Fonts). Never pure #000 or #FFF.

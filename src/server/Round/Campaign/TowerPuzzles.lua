@@ -128,6 +128,7 @@ local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
 local Pack = require(script.Parent.Parent.Parent.Level.Generators.Pack)
+local Habits = require(script.Parent.Parent.Parent.Security.Habits)
 local TowerCode = require(script.Parent.Parent.Parent.Level.Puzzles.TowerCode)
 local TowerFuse = require(script.Parent.Parent.Parent.Level.Puzzles.TowerFuse)
 local TowerOrder = require(script.Parent.Parent.Parent.Level.Puzzles.TowerOrder)
@@ -1678,6 +1679,11 @@ function TowerPuzzles.onAct(ctx: Ctx?, player: Player, payload: any)
 		return
 	end
 
+	-- The round stands still for them, and so does this. A board that is closed meanwhile is heard.
+	if act ~= "leave" and Habits.paused(player) then
+		return
+	end
+
 	-- 5. The act fits the prop and the kind.
 	local fit = FITS[act]
 	if row.role ~= fit.role or not fit.kinds[puzzle.kind] then
@@ -1705,6 +1711,10 @@ function TowerPuzzles.onAct(ctx: Ctx?, player: Player, payload: any)
 
 	-- 6. On their feet, and in reach of the prop.
 	if not atMachine(player, target, if act == "take" then PUZZLES.FuseClaimRange else REACH) then
+		local root = Kit.rootOf(player)
+		if root and target:IsA("PVInstance") then
+			Habits.reach(player, (root.Position - target:GetPivot().Position).Magnitude, REACH)
+		end
 		sendResult(player, act, index, false, COPY.ReplyStepUp)
 		if act == "take" or act == "fit" or act == "open" then
 			notice(player, COPY.ReplyStepUp)

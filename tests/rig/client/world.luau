@@ -466,6 +466,19 @@ return function(E)
 			end,
 		},
 	})
+	-- A Tool does something only in a hand. What its own scripts make of it is theirs.
+	A.define("Tool", {
+		Activate = function(self)
+			if self._p.Parent and I.findChild(self._p.Parent, "Humanoid") then
+				I.raise(self, "Activated")
+			end
+		end,
+		Deactivate = function(self)
+			if self._p.Parent and I.findChild(self._p.Parent, "Humanoid") then
+				I.raise(self, "Deactivated")
+			end
+		end,
+	})
 	-- name, size, middle, the part it hangs on
 	local R15 = {
 		{ "HumanoidRootPart", Vector3.new(2, 2, 1), Vector3.new(0, 0, 0) },

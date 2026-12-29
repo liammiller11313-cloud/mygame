@@ -397,6 +397,10 @@ env = {
 	jsonencode = jsonencode,
 	jsondecode = jsondecode,
 	clock = clock,
+	-- For scenes that measure (scenes/cost_phone.luau).
+	stacks = profile,
+	collectgarbage = collectgarbage,
+	gcinfo = gcinfo,
 	newInstance = function(class: string, name: string?, parent)
 		return I.make(class, parent, name)
 	end,

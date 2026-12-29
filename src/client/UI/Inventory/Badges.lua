@@ -98,7 +98,7 @@ function Badges.new(host: Instance, trove: any, _context: any)
 	leaf = Leaf.new(PAGE, host, trove, {
 		sections = function(): { any }
 			local has, mine, others = Own.badges(), {}, {}
-			for _, badge in BadgeConfig.List do
+			for _, badge in Own.badgeList() do
 				local thing = {
 					key = badge.id,
 					id = badge.id,

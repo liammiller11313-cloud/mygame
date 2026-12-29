@@ -844,6 +844,14 @@ function BecomeWalrus.step(_dt: number)
 	end
 end
 
+-- The round stood still for so many seconds, and the walrus with it (AbilityService).
+function BecomeWalrus.waited(seconds: number)
+	for player, walrus in walruses do
+		walrus.expiresAt += seconds
+		player:SetAttribute(PA.WalrusUntil, (player:GetAttribute(PA.WalrusUntil) or 0) + seconds)
+	end
+end
+
 --[[ Round over, or the service shutting down. Everything is put back: a walrus
      left dressed across a round boundary is a survivor who spawns into the next
      one invisible inside a model nothing is stepping any more. ]]

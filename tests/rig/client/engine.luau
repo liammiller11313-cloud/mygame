@@ -300,6 +300,7 @@ return function(setup)
 		local player = I.make("Player", nil, name)
 		I.put(player, "UserId", userId)
 		player._p.DisplayName = displayName or name
+		player._p.LocaleId = "en-us"
 		I.make("Backpack", player, "Backpack")
 		I.make("StarterGear", player, "StarterGear")
 		table.insert(E.players, player)

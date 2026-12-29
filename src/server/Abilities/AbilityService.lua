@@ -50,6 +50,9 @@ local Remotes = require(Shared.Net.Remotes)
 local RigUtil = require(Shared.Util.RigUtil)
 local Trove = require(Shared.Util.Trove)
 
+local GateRules = require(script.Parent.Parent.Security.GateRules)
+local Habits = require(script.Parent.Parent.Security.Habits)
+
 local GA = Attributes.Game
 
 --[[ The floor on how often one player may ASK, whatever the answer. Not a
@@ -168,6 +171,9 @@ local function onRequest(player: Player, payload: any)
 		return -- silently; a held key is not a thing worth answering
 	end
 	lastRequestAt[player] = at
+	if Habits.paused(player) then
+		return
+	end
 
 	local slot = payload.slot
 	if not AbilityConfig.isSlot(slot) then
@@ -630,7 +636,22 @@ function AbilityService:start()
 	--[[ One heartbeat for every ability that has a lifetime, rather than one
 	     each. Turrets, shields and cryo fields all expire; none of them is worth
 	     its own connection. ]]
+	local waited = 0
 	trove:connect(RunService.Heartbeat, function(dt: number)
+		--[[ Not in a pause: a turret that was up went on shooting into a horde that stands still, for as long as
+		     somebody cared to leave the menu open. And the time it still had stands still with it (`waited`). ]]
+		if GateRules.Paused.Refuse and Workspace:GetAttribute(GA.Paused) == true then
+			waited += dt
+			return
+		end
+		if waited > 0 then
+			for _, module in modules do
+				if typeof(module.waited) == "function" then
+					pcall(module.waited, waited)
+				end
+			end
+			waited = 0
+		end
 		for _, module in modules do
 			if typeof(module.step) == "function" then
 				local ok, err = pcall(module.step, dt)

@@ -86,6 +86,7 @@ local Trove = require(Shared.Util.Trove)
 -- Not a service: a plain placement module, required directly the same way
 -- DirectorService requires it and InfectedService requires InfectedBrain.
 local SpawnPlacement = require(script.Parent.Parent.Director.SpawnPlacement)
+local Habits = require(script.Parent.Parent.Security.Habits)
 local Refusal = require(script.Parent.Parent.Survivors.Refusal)
 local ShutRoom = require(script.Parent.Parent.Level.ShutRoom)
 
@@ -2046,6 +2047,13 @@ function VersusService:_slowStep()
 		repairGhostCharacter(slot)
 		self:_reassertGhost(slot)
 
+		-- Their own game says where the ghost goes, and the body goes with it. While it attacks it is the server's.
+		local played = if slot.body and slot.committedAt == 0 then slot.bodyRoot else nil
+		Habits.played(
+			player,
+			if played and played.Parent then played.Position else nil,
+			footSpeed(InfectedConfig.get(slot.kind) or { runSpeed = 0 })
+		)
 		if slot.body then
 			self:_reassertBody(slot)
 		else

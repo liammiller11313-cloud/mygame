@@ -45,6 +45,7 @@ local Trove = require(Shared.Util.Trove)
 local WeaponConfig = require(Shared.Config.WeaponConfig)
 
 local NewcomerKit = require(script.Parent.NewcomerKit)
+local Habits = require(script.Parent.Parent.Security.Habits)
 local Refusal = require(script.Parent.Refusal)
 
 --[[ How long this weapon's reload takes, with the FIELD DRILL requisition
@@ -1649,6 +1650,9 @@ function InventoryService:start()
 			return
 		end
 		if not record or typeof(slot) ~= "string" or self:_throttled(record, "use") then
+			return
+		end
+		if Habits.paused(player) then
 			return
 		end
 		self:useItem(player, slot)

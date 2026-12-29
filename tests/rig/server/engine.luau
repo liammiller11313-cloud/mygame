@@ -231,6 +231,57 @@ return function(core: any, rig: string, config: any)
 		end
 		return newBody("Player", T.CFrame.new(0, 3, 0), copyDescription(from))
 	end
+	-- ── bans: what stays at Roblox from one server to the next ──
+	X.bans = {} :: { [number]: any } -- userId -> { ends, duration, told, private, universe, sparesOthers }
+	X.banCalls = {} :: { any }
+	X.banning = true -- Players.BanningEnabled, which is on unless somebody has switched it off in Studio
+	X.banDown = false :: any -- true, or the words Roblox throws
+	X.banDelay = 0.3
+	X.banKicks = true -- false: Roblox takes the ban and is slow to put them out
+	local BAN_KEYS = {
+		UserIds = true,
+		ApplyToUniverse = true,
+		Duration = true,
+		DisplayReason = true,
+		PrivateReason = true,
+		ExcludeAltAccounts = true,
+	}
+	local function banApi(name: string)
+		if V.isStudio then
+			error("Players:" .. name .. "() is not supported in Studio", 0)
+		elseif not X.banning then
+			error("Players:" .. name .. "() failed: Players.BanningEnabled is not enabled for this place", 0)
+		elseif X.banDown then
+			S.sleep(X.banDelay)
+			error(if type(X.banDown) == "string" then X.banDown else "HTTP 500 (Internal Server Error)", 0)
+		end
+	end
+	local function banIds(name: string, how: any): { number }
+		local ids = type(how) == "table" and how.UserIds
+		if type(ids) ~= "table" or #ids == 0 or #ids > 50 then
+			error("Players:" .. name .. "(): UserIds must be an array of 1 to 50 ids", 0)
+		end
+		for _, id in ids do
+			if type(id) ~= "number" or id % 1 ~= 0 or id <= 0 then
+				error("Players:" .. name .. "(): invalid UserId", 0)
+			end
+		end
+		return ids
+	end
+	-- What keeps somebody out: a ban of their own, or one of an account Roblox knows to be theirs as well.
+	local function banOf(id: number, others: { number }?): any
+		local own = X.bans[id]
+		if own and own.ends > S.os.time() then
+			return own
+		end
+		for _, other in others or {} do
+			local ban = X.bans[other]
+			if ban and not ban.sparesOthers and ban.ends > S.os.time() then
+				return ban
+			end
+		end
+		return nil
+	end
 	A.define("Players", {
 		GetPlayers = function()
 			return playersOf()
@@ -262,12 +313,65 @@ return function(core: any, rig: string, config: any)
 		end,
 		GetUserIdFromNameAsync = function(_, name)
 			S.sleep(0.1)
+			if X.usersDown == true then
+				error("HTTP 500 (Internal Server Error)", 0)
+			end
+			-- Capital letters make no difference to Roblox.
 			for id, known in X.names do
-				if known == name then
+				if string.lower(known) == string.lower(name) then
 					return id
 				end
 			end
 			error("Players:GetUserIdFromNameAsync() failed: Unknown user", 0)
+		end,
+		--[[ The ban API. It throws for everything it will not have, and in Studio in any case. Whether it is on is a
+		     property a script can neither read nor write (`BanningEnabled`): here it is X.banning. ]]
+		BanAsync = function(_, how)
+			banApi("BanAsync")
+			local ids = banIds("BanAsync", how)
+			local duration, told, private = how.Duration, how.DisplayReason, how.PrivateReason
+			if type(duration) ~= "number" or duration % 1 ~= 0 or (duration <= 0 and duration ~= -1) then
+				error("Duration must be a positive integer or -1", 0)
+			elseif type(told) ~= "string" or #told > 400 then
+				error("DisplayReason must be a string of at most 400 characters", 0)
+			elseif type(private) ~= "string" or #private > 1000 then
+				error("PrivateReason must be a string of at most 1000 characters", 0)
+			end
+			for key in how do
+				if not BAN_KEYS[key] then
+					error("Unexpected key in the ban configuration: " .. tostring(key), 0)
+				end
+			end
+			S.sleep(X.banDelay)
+			for _, id in ids do
+				X.bans[id] = {
+					ends = if duration < 0 then math.huge else S.os.time() + duration,
+					duration = duration,
+					told = told,
+					private = private,
+					universe = how.ApplyToUniverse ~= false,
+					sparesOthers = how.ExcludeAltAccounts == true,
+				}
+				table.insert(X.banCalls, { what = "Ban", id = id, how = X.bans[id], at = S.now })
+				-- Roblox puts them out by itself, from every server.
+				for _, client in table.clone(G.clients) do
+					if client.userId == id and X.banKicks then
+						client.kicked = told
+						S.task.defer(function()
+							G.leave(client)
+						end)
+					end
+				end
+			end
+		end,
+		UnbanAsync = function(_, how)
+			banApi("UnbanAsync")
+			local ids = banIds("UnbanAsync", how)
+			S.sleep(X.banDelay)
+			for _, id in ids do
+				X.bans[id] = nil
+				table.insert(X.banCalls, { what = "Unban", id = id, at = S.now })
+			end
 		end,
 		GetUserThumbnailAsync = function(_, id)
 			S.sleep(0.1)
@@ -513,13 +617,20 @@ return function(core: any, rig: string, config: any)
 		return remote
 	end
 	G.remote = remoteNamed
-	--[[ The names of the remotes a client can fire and the server listens to. ]]
+	--[[ The names of the remotes a client can fire and the server listens to. Not those that only somebody hears who
+	     listens to every remote there is (Security/GateService, which counts): what all of them have is nobody's answer. ]]
 	function G.listeners(): { string }
-		local out = {}
+		local out, heard, least = {}, {}, math.huge
 		for _, remote in net():GetDescendants() do
-			local signal = rawget(remote._p, "OnServerEvent")
-			if signal and #signal._list > 0 then
-				table.insert(out, remote.Name)
+			if remote:IsA("RemoteEvent") or remote:IsA("UnreliableRemoteEvent") then
+				local signal = rawget(remote._p, "OnServerEvent")
+				heard[remote.Name] = signal and #signal._list or 0
+				least = math.min(least, heard[remote.Name])
+			end
+		end
+		for name, count in heard do
+			if count > least then
+				table.insert(out, name)
 			end
 		end
 		table.sort(out)
@@ -529,7 +640,9 @@ return function(core: any, rig: string, config: any)
 	local nextId = 1000
 	--[[
 		A player joins. `options`: userId, displayName, joinData (TeleportData, SourcePlaceId ...), quiet = true for
-		a client that never finishes loading, load = seconds until it has, friends = { [userId] = true }.
+		a client that never finishes loading, load = seconds until it has, friends = { [userId] = true }, others =
+		{ userId } the accounts Roblox knows to be the same person's. Whoever is banned does not get in: no Player is
+		made, and what comes back is a client that is gone, with `refused` the words Roblox shows.
 	]]
 	function G.join(name: string, options: any?): any
 		options = options or {}
@@ -538,6 +651,18 @@ return function(core: any, rig: string, config: any)
 		X.idOf = X.idOf or {}
 		X.idOf[name] = id
 		X.names[id] = name
+		local banned = banOf(id, options.others)
+		if banned then
+			return {
+				gone = true,
+				refused = banned.told,
+				name = name,
+				userId = id,
+				last = {},
+				count = {},
+				at = {},
+			}
+		end
 		local player = I.make("Player", nil, name)
 		I.put(player, "UserId", id)
 		I.put(player, "DisplayName", options.displayName or name)
@@ -640,6 +765,7 @@ return function(core: any, rig: string, config: any)
 		local player = client.player
 		I.raise(G.services.Players, "PlayerRemoving", player)
 		S.drain()
+		X.passSaid[player.UserId] = nil -- what Roblox remembers of their passes goes with their visit
 		removeCharacter(player)
 		player:Destroy()
 	end

@@ -2093,6 +2093,11 @@ function InfectedService:setPaused(on: boolean)
 		return
 	end
 	self._paused = wanted
+	for _, record in self._alive do
+		if record.special and typeof(record.special.onPaused) == "function" then
+			pcall(record.special.onPaused, record.model, wanted)
+		end
+	end
 	if wanted then
 		self._pausedAt = os.clock()
 		-- The poses stand still with it, here and on every screen. See InfectedPose.clock.
@@ -2143,6 +2148,9 @@ function InfectedService:setPaused(on: boolean)
 	end
 	for _, record in self._alive do
 		record.lastUpdate += pausedFor
+		if record.brain then
+			record.brain:waited(pausedFor)
+		end
 		if record.burnLastAt > 0 then
 			record.burnLastAt += pausedFor
 			record.burnNextAt += pausedFor

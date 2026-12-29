@@ -100,6 +100,7 @@ SCREENS = {
     "FL_Codes_Panel": (BACKDROP, "a panel"),
     "FL_Feedback": (BACKDROP, "Wally asks how the round was; the dark is there only behind the page to write on"),
     "FL_FeedbackPage": (BACKDROP, "WHAT PLAYERS SAY, the owner's page"),
+    "FL_BouncerPage": (BACKDROP, "a panel"),
     "FL_Generator": (BACKDROP, "a panel"),
     "FL_Inventory": (BACKDROP, "the owner's light and the locker, on the scrim; the labels, the clipboard and the avatar "
                      "stay safe"),

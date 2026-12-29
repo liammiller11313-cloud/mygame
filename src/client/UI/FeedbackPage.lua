@@ -20,6 +20,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AudioConfig = require(Shared.Config.AudioConfig)
+local BouncerConfig = require(Shared.Config.BouncerConfig)
 local FeedbackConfig = require(Shared.Config.FeedbackConfig)
 local GameConfig = require(Shared.Config.GameConfig)
 local GameModeConfig = require(Shared.Config.GameModeConfig)
@@ -201,10 +202,41 @@ local function row(parent: Instance, words: string, counts: { number }, y: numbe
 	return y + 40
 end
 
+--[[ How many people of that day moved or shot like nobody can, a number for each thing, and out of how many. Nil when
+     nobody played, or the server is one from before it counted. ]]
+local function noticedWords(page: any): (string?, boolean)
+	local played = tonumber(page.played) or 0
+	if played <= 0 then
+		return nil, false
+	end
+	local odd = if typeof(page.odd) == "table" then table.clone(page.odd) else {}
+	local parts = {}
+	for _, kind in BouncerConfig.Order do
+		local people = tonumber(odd[kind]) or 0
+		odd[kind] = nil
+		if people > 0 then
+			table.insert(
+				parts,
+				string.format("%s %d", BouncerConfig.word(kind) or string.upper(kind), people)
+			)
+		end
+	end
+	for kind, people in odd do
+		table.insert(parts, string.format("%s %d", string.upper(tostring(kind)), tonumber(people) or 0))
+	end
+	local out = string.format("OF %d WHO PLAYED", played)
+	return if #parts == 0 then "NOBODY, " .. out else table.concat(parts, " · ") .. ", " .. out, #parts > 0
+end
+
 -- The count. Answers how tall it is.
 local function drawCount(parent: Instance, page: any, y: number, wide: number): number
 	local by = if typeof(page.by) == "table" then page.by else {}
-	local tall = 172 + 2 * 40 + 34 + math.max(#by, 1) * 40 + 8
+	local noticed, some = noticedWords(page)
+	local noticedRows = if noticed
+		then TouchLayout.textRows(noticed, 16, FONT.Body, wide - PAD * 2 - 4)
+		else 0
+	local noticedTall = if noticed then 34 + math.ceil(noticedRows * 16 * 1.25) + 8 else 0
+	local tall = 172 + 2 * 40 + 34 + math.max(#by, 1) * 40 + noticedTall + 8
 	local sheet = paper(parent, "Count", 2, y, wide, tall)
 	local faces = threes(page.faces)
 	local all = sum(faces)
@@ -253,6 +285,12 @@ local function drawCount(parent: Instance, page: any, y: number, wide: number): 
 		if typeof(entry) == "table" then
 			at = row(sheet, placeName(entry.mode, entry.map), threes(entry.faces), at, wide)
 		end
+	end
+	if noticed then
+		at = math.max(at, 172 + 2 * 40 + 34 + 40)
+		line(sheet, "LOOKED LIKE CHEATING", FONT.Stencil, 17, SMITH.InkSoft, PAD, at + 6, wide - PAD * 2)
+		local ink = if some then SMITH.Ink else SMITH.InkSoft
+		line(sheet, noticed, FONT.Body, 16, ink, PAD, at + 34, wide - PAD * 2, noticedRows)
 	end
 	return tall
 end

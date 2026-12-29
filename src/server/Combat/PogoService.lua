@@ -86,6 +86,10 @@ local function seize(player: Player, root: BasePart)
 	pcall(function()
 		root:SetNetworkOwner(nil)
 	end)
+	local watch = Registry.find("MoveWatch")
+	if watch then
+		watch:excuse(player, OWNERSHIP_HOLD + 1, "a pogo shot")
+	end
 
 	task.delay(OWNERSHIP_HOLD, function()
 		if owning[player] ~= mine or not root.Parent then

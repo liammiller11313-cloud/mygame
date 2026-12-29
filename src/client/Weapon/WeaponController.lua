@@ -1553,6 +1553,25 @@ local function activateNativeTool(): boolean
 	return true
 end
 
+--[[ Roblox sets off the Tool in the hand by itself as well: with a tap on the world, and with R2 whenever a page is up
+     and our own binding of it is off. It does not ask whether there is a round in it either. So while there is none, in a
+     reload, behind a page and for somebody who cannot act, only Tool:Activate() may, and that is what ManualActivationOnly
+     says. (FIRE itself asks less for these Tools: pinned or in a turret's seat it still goes through, as it always has.) ]]
+local function guardNativeTool(definition: any)
+	local tool = equippedTool()
+	if not tool then
+		return
+	end
+	local input = Registry.find("InputController")
+	local shut = (input ~= nil and not input:hears(input.Action.Fire))
+		or isWalrus()
+		or not canAct()
+		or (definition.magSize > 0 and (state.reload ~= nil or state.ammo <= 0))
+	if tool.ManualActivationOnly ~= shut then
+		tool.ManualActivationOnly = shut
+	end
+end
+
 -- `pressed`: a finger has just gone down, and this is not a held trigger or a charge asking again.
 local function fireOnce(pressed: boolean?)
 	--[[ First, above everything. This sat below the consumable branch, which
@@ -2365,6 +2384,10 @@ function WeaponController:start()
 	trove:connect(RunService.Heartbeat, function(dt: number)
 		local now = os.clock()
 		local definition = state.definition
+
+		if definition and definition.nativeTool then
+			guardNativeTool(definition)
+		end
 
 		--[[ The pogo cap, here because THIS machine owns the character's physics.
 		     The pack's slingshot and rocket launch through their own scripts,

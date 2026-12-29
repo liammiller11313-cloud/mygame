@@ -117,6 +117,7 @@ local Remotes = require(Shared.Net.Remotes)
 local Trove = require(Shared.Util.Trove)
 
 local LightMarks = require(script.Parent.Parent.Assets.LightMarks)
+local Habits = require(script.Parent.Parent.Security.Habits)
 local LootRoomDressing = require(script.Parent.LootRoomDressing)
 local ShutRoom = require(script.Parent.ShutRoom)
 local MoneyStack = require(script.Parent.Parent.Assets.MoneyStack)
@@ -1625,7 +1626,8 @@ local UPRIGHT_ONLY = table.freeze({
 local REACH = GameConfig.Interaction.Range * 2
 
 local function atMachine(player: Player, prop: Instance?): boolean
-	if not prop or not prop.Parent then
+	-- (Nor while the round stands still for them.)
+	if not prop or not prop.Parent or Habits.paused(player) then
 		return false
 	end
 
@@ -1647,7 +1649,12 @@ local function atMachine(player: Player, prop: Instance?): boolean
 	end
 
 	local at = centreOf(prop)
-	return at ~= nil and (root.Position - at).Magnitude <= REACH
+	if not at then
+		return false
+	end
+	-- Asked for each press and for nothing else, so one from far away is a press from far away.
+	Habits.reach(player, (root.Position - at).Magnitude, REACH)
+	return (root.Position - at).Magnitude <= REACH
 end
 
 --[[ Something on a prop that a Sound can hang off. AudioService:playOn wants a
@@ -1899,6 +1906,10 @@ local function teleportTo(player: Player, target: BasePart)
 	character:PivotTo(CFrame.lookAt(at, at + flat.Unit))
 	root.AssemblyLinearVelocity = Vector3.zero
 	root.AssemblyAngularVelocity = Vector3.zero
+	local watch = Registry.find("MoveWatch")
+	if watch then
+		watch:excuse(player, DOORWAY_OWNERSHIP_TIME + 1.5, "through a doorway")
+	end
 
 	task.delay(DOORWAY_OWNERSHIP_TIME, function()
 		--[[ Not while it is anchored: SurvivorService anchors a body it is
