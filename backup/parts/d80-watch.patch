@@ -536,8 +536,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		)
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/MoveWatch.lua /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/src/server/Security/MoveWatch.lua	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua	2026-12-29 07:31:24.961237621 +0000
-@@ -0,0 +1,903 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/src/server/Security/MoveWatch.lua	2026-12-29 07:35:50.787954857 +0000
+@@ -0,0 +1,904 @@
 +--!nonstrict
 +--[[
 +	MoveWatch — whether a body goes where legs could have taken it.
@@ -1149,7 +1149,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	-- the sums
 +	w.way += step
 +	w.may += speed * dt
-+	local quick = step / dt > speed * FAST.QuickAt and dt < FAST.LongLook and w.air < 0.9
++	-- (Drifting on at the speed they had, after WalkSpeed has fallen here, is not running.)
++	local quick = (new or leapt) and step / dt > speed * FAST.QuickAt and dt < FAST.LongLook and w.air < 0.9
 +	if quick then
 +		w.quick += dt
 +	end
@@ -2796,8 +2797,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +end
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_lines.luau /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_lines.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/ground/tests/rig/scenarios/watch_lines.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_lines.luau	2026-12-29 07:29:15.529515188 +0000
-@@ -0,0 +1,245 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/watch//tree/tests/rig/scenarios/watch_lines.luau	2026-12-29 07:35:50.907954864 +0000
+@@ -0,0 +1,241 @@
 +--[[
 +	watch_lines — bad connections and a server that is late, and nobody accused (Security/MoveWatch): on foot across the
 +	map and through its houses while the line hangs for one to five seconds, over and over, and the body is then at once
@@ -2928,7 +2929,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			for _, seconds in { 1, 2, 3, 4, 5, 9 } do
 +				for _, glide in { 0, 0.5 } do
 +					L.goodLine(ana)
-+					ana.body():PivotTo(T.CFrame.new(open))
++					ana.body():PivotTo(T.CFrame.new(open + V.new(0, 0, 25)))
 +					ana.stand()
 +					L.watch:excuse(ana.player, 0.1, "a test")
 +					S.wait(2)
@@ -2941,11 +2942,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +							L.hang(ana, seconds)
 +						end
 +						local angle = speed * t / 25
-+						return V.new(
-+							open.X + math.sin(angle) * 25,
-+							from.Y,
-+							open.Z - 25 + math.cos(angle) * 25
-+						)
++						return V.new(open.X + math.sin(angle) * 25, from.Y, open.Z + math.cos(angle) * 25)
 +					end)
 +					S.wait(1)
 +					L.nobody(string.format("a line that hung for %d seconds of running", seconds))

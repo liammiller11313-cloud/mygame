@@ -87,3 +87,6 @@ Before: in Studio click **Players** in the Explorer, tick **BanningEnabled**, pu
 - The words Roblox throws with, and how long `BanAsync` takes. Both only show in the published game; whatever they are, the owner gets a line and the person is out.
 - Whether a ban with `ExcludeAltAccounts = false` really stops a second account: that is Roblox's guess, not ours.
 - What the keys of an iPhone cover: the box is at the very top of the page for that reason, but the test engine has no keyboard.
+
+## What was run
+All `bouncer_*` both ways (immediate, deferred) and on all nine devices; boot, lobby, votes, rejoin, saving, leaving, classic_short, bad_input, feedback_server both ways; the neighboring scenes; all check scripts (only `pad_glyph_previz` fails, as before; `audit` alone once more after a rename). The whole `all` was NOT run here: every slot of the machine was taken. It belongs to the joined tree.
