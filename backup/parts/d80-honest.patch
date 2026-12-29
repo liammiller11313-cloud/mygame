@@ -116,7 +116,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	local rule = GateRules.Reach
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/MoveWatch.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/MoveWatch.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/MoveWatch.lua	2026-12-29 08:27:18.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/MoveWatch.lua	2026-12-29 08:43:36.793611900 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/src/server/Security/MoveWatch.lua	2026-12-29 09:04:23.516270661 +0000
 @@ -324,6 +324,19 @@
  	return hit ~= nil and hit.Material == Enum.Material.Water
  end
@@ -160,12 +160,17 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		end
  		start(w, at, now)
  		return
-@@ -728,14 +744,14 @@
+@@ -728,14 +744,19 @@
  				doings += 1
  			end
  		end
 -		if doings >= AIR.Doings and second.at.Y - at.Y < AIR.Fall and not inWater(at) then
-+		if doings >= AIR.Doings and second.at.Y - at.Y < AIR.Fall and not inWater(at) and not onEdge(w, at) then
++		if
++			doings >= AIR.Doings
++			and second.at.Y - at.Y < AIR.Fall
++			and not inWater(at)
++			and not onEdge(w, at)
++		then
  			notice(w, KINDS.Air, w.air / AIR.Most, now)
  			return
  		end
@@ -251,8 +256,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	record.releaseHold = release
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/honest_cost.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/tests/rig/scenarios/honest_cost.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/honest_cost.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/tests/rig/scenarios/honest_cost.luau	2026-12-29 08:56:41.481594213 +0000
-@@ -0,0 +1,146 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/tests/rig/scenarios/honest_cost.luau	2026-12-29 09:04:23.680270671 +0000
+@@ -0,0 +1,150 @@
 +--[[
 +	honest_cost — what the watch and the counting of messages cost a server with eight players who fight and sixty Commons
 +	(Security/MoveWatch, Habits, GateService): rays and boxes a second and the processor's time, with WatchRules.Enabled on
@@ -297,7 +302,11 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				local turn = i
 +				while not over and not client.gone do
 +					turn += 1
-+					client.walkTo(open + V.new(math.cos(turn * 2.4) * 26, -3, math.sin(turn * 2.4) * 26), 5, 3)
++					client.walkTo(
++						open + V.new(math.cos(turn * 2.4) * 26, -3, math.sin(turn * 2.4) * 26),
++						5,
++						3
++					)
 +					S.wait(0.1)
 +				end
 +			end)
@@ -647,8 +656,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/honest_hands.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/tests/rig/scenarios/honest_hands.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/honest_hands.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/tests/rig/scenarios/honest_hands.luau	2026-12-29 08:38:22.497474417 +0000
-@@ -0,0 +1,236 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/tests/rig/scenarios/honest_hands.luau	2026-12-29 09:04:23.620270667 +0000
+@@ -0,0 +1,242 @@
 +--[[
 +	honest_hands — hands that are quick and honest, and nobody who stands in the book for them (Security/Habits). What they
 +	send is what the real client sends (Weapon/WeaponController): never a shot before the gun is out or before its own
@@ -751,7 +760,11 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +							if eve.ammo() <= 0 then
 +								-- They would have reloaded; the other one goes on.
 +								inventory:restock(eve.player, gun.slot)
-+								S.wait(if gun.reloadPerShell > 0 then gun.reloadPerShell * gun.magSize else gun.reloadTime)
++								S.wait(
++									if gun.reloadPerShell > 0
++										then gun.reloadPerShell * gun.magSize
++										else gun.reloadTime
++								)
 +							end
 +							send(gun.id)
 +							S.wait(0.12)
@@ -791,11 +804,13 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				handle.Name, handle.Parent = "Handle", model
 +				model.Parent = shelf
 +				-- Clicks a second, the Tool's own wait between two, and how late the empty magazine is seen.
-+				for _, hand in {
-+					{ clicks = 6, wait = 0.12, late = 0.1 },
-+					{ clicks = 9, wait = 0.12, late = 0.5 },
-+					{ clicks = 4, wait = 0.5, late = 0.2 },
-+				} do
++				for _, hand in
++					{
++						{ clicks = 6, wait = 0.12, late = 0.1 },
++						{ clicks = 9, wait = 0.12, late = 0.5 },
++						{ clicks = 4, wait = 0.5, late = 0.2 },
++					}
++				do
 +					inventory:giveWeapon(eve.player, id)
 +					eve.switch(gun.slot)
 +					S.wait(1)
@@ -1209,8 +1224,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/honest_count.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/tests/rig/scenes/honest_count.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/honest_count.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/tests/rig/scenes/honest_count.luau	2026-12-29 08:57:15.722632117 +0000
-@@ -0,0 +1,219 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/honest//tree/tests/rig/scenes/honest_count.luau	2026-12-29 09:04:23.756270675 +0000
+@@ -0,0 +1,221 @@
 +--[[
 +	honest_count — what the real client sends in a fight by somebody who does everything as fast as hands can, counted on
 +	the real server's side: every remote, and the most of all together in any ten seconds, against GateRules.Flood; and
@@ -1369,7 +1384,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +end
 +
 +-- One shot each, by the keys, as quick as they come out.
-+for _, pair in { { "FlintLock", "Magnum357" }, { "NostalgicPump", "DualBerettas" }, { "M24", "DualBerettas" } } do
++for _, pair in
++	{ { "FlintLock", "Magnum357" }, { "NostalgicPump", "DualBerettas" }, { "M24", "DualBerettas" } }
++do
 +	give(pair[1])
 +	give(pair[2])
 +	run(1)

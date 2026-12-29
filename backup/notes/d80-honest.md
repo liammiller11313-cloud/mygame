@@ -22,8 +22,8 @@
 ## The findings, worst first
 
 1. **BRICKBATTLER'S PACK put its owner into the book.** `Habits.hurry(.., "tool", ..)` charged each click of a Classic Tool with the pace on OUR
-   card (Slingshot: 75 a minute). How soon a Tool fires again is its own script's affair, and nothing of ours holds it to the card. Six clicks a
-   second: SHOT TOO FAST 21 times in a minute (with a reload that takes its time it is still about 15); two a second is enough. It would have
+   card (Slingshot: 75 a minute). How soon a Tool fires again is its own script's affair, and nothing of ours holds it to the card. Nine clicks a
+   second: SHOT TOO FAST 15 times in a minute; four clicks on a Tool that takes two a second are enough for two. It would have
    been there beside everybody who paid for the pack, in the first magazine. Now the pace is not asked at all; what is noted is a Tool that goes
    on firing for five different seconds with an empty magazine and is never loaded.
 2. **Changing guns.** All guns shared one clock, so whoever shoots the slow one, takes out the quick one while it is worked and goes back (every

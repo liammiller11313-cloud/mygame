@@ -64,7 +64,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		if BouncerService:isOut(player.UserId) then
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/MoveWatch.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/MoveWatch.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/MoveWatch.lua	2026-12-29 08:27:18.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/MoveWatch.lua	2026-12-29 09:00:35.681548173 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/MoveWatch.lua	2026-12-29 09:05:30.261528869 +0000
 @@ -107,6 +107,9 @@
  	quick: number,
  	-- Whether it did something of its own in it (see A LINE THAT HANGS).
@@ -260,7 +260,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		start(w, at, now)
  		return
  	end
-@@ -552,17 +668,24 @@
+@@ -552,17 +668,26 @@
  	if w.thrown then
  		if w.floor or now - w.thrownAt > WatchRules.ThrownMost then
  			w.thrown = false
@@ -276,17 +276,20 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	local speed = speedOf(w, now)
  	local step = flatly(gone)
  
- 	-- On something that moves by itself, a boss's back or whatever a map has, they are carried and do not run.
+-	-- On something that moves by itself, a boss's back or whatever a map has, they are carried and do not run.
 -	if under and under.Instance.AssemblyLinearVelocity.Magnitude > 4 then
++	--[[ On something that moves by itself, a boss's back or whatever a map has, they are carried and do not run. On it, and
++	     not six studs over the heads of a horde that runs. ]]
 +	if
 +		under
 +		and under.Instance.AssemblyLinearVelocity.Magnitude > 4
++		and not hovers(w, at, under)
 +		and not isOwnFloor(w, under.Instance :: BasePart)
 +	then
  		start(w, at, now)
  		return
  	end
-@@ -573,9 +696,15 @@
+@@ -573,9 +698,15 @@
  		local how = tooFar(w, at, speed, now)
  		if how then
  			local flung = w.root.AssemblyLinearVelocity.Magnitude >= onFoot(last.at, at) / dt * FAR.Flung
@@ -303,7 +306,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  				return
  			end
  			start(w, at, now)
-@@ -591,7 +720,11 @@
+@@ -591,7 +722,11 @@
  	local went = gone / dt
  	local leapt = gone.Magnitude > speed * FAR.Share * dt + WALL.Leap
  	local swung = (went - w.went).Magnitude > speed * WALL.Swing
@@ -316,7 +319,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  	w.went = went
  	if new then
  		w.newAt = now
-@@ -619,7 +752,9 @@
+@@ -619,7 +754,9 @@
  			w.past = nil
  			if not clear(past.from, at) then
  				start(w, at, now)
@@ -327,7 +330,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  				return
  			end
  		end
-@@ -662,7 +797,10 @@
+@@ -662,7 +799,10 @@
  	w.may += speed * dt
  	-- (Drifting on at the speed they had, after WalkSpeed has fallen here, is not running.)
  	local quick = (new or leapt) and step / dt > speed * FAST.QuickAt and dt < FAST.LongLook and w.air < 0.9
@@ -339,7 +342,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		w.quick += dt
  	end
  	if moved then
-@@ -678,6 +816,8 @@
+@@ -678,6 +818,8 @@
  		may = w.may,
  		quick = w.quick,
  		new = new,
@@ -348,7 +351,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		top = w.top,
  		owed = now - w.quietFrom,
  	})
-@@ -711,20 +851,24 @@
+@@ -711,20 +853,24 @@
  	-- Air
  	if w.floor then
  		w.air, w.hung = 0, 0
@@ -376,7 +379,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  				doings += 1
  			end
  		end
-@@ -733,7 +877,8 @@
+@@ -733,7 +879,8 @@
  			return
  		end
  	elseif w.hung >= AIR.Still then
@@ -386,7 +389,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		if (quiet and quiet < AIR.Still) or w.hung >= AIR.Silent then
  			if not inWater(at) then
  				notice(w, KINDS.Air, w.hung / AIR.Still, now)
-@@ -742,10 +887,39 @@
+@@ -742,10 +889,39 @@
  		end
  	end
  
@@ -426,7 +429,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		and not downed
  		and under.Normal.Y > 0.7
  		and under.Instance.Anchored
-@@ -803,6 +977,9 @@
+@@ -803,6 +979,9 @@
  		air = 0,
  		hung = 0,
  		floor = false,
@@ -436,7 +439,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		heard = {},
  		evenFrom = 0,
  		flungAt = -math.huge,
-@@ -870,13 +1047,21 @@
+@@ -870,13 +1049,21 @@
  end
  
  --[[ The server is about to move this body, or lets it be moved: nothing it does counts for so many seconds, nor for as
@@ -781,8 +784,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/cheater_watch.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/tests/rig/scenarios/cheater_watch.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/cheater_watch.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/tests/rig/scenarios/cheater_watch.luau	2026-12-29 08:51:10.629538762 +0000
-@@ -0,0 +1,474 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/tests/rig/scenarios/cheater_watch.luau	2026-12-29 09:05:30.262799151 +0000
+@@ -0,0 +1,478 @@
 +--[[
 +	cheater_watch — ways past Security/MoveWatch for somebody who has read it, and ways to have it write somebody else down.
 +
@@ -908,24 +911,28 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				noticed(string.format("hovering %.1f studs over the ground", high), "Air", began, 5)
 +			end
 +
-+			-- Over a crowd: bodies stand under them all the while.
-+			fresh(eve)
-+			local crowd = {}
-+			for x = -4, 4 do
-+				for z = -4, 4 do
-+					table.insert(crowd, make(V.new(3, 5, 3), open + V.new(x * 4, -0.5, z * 4), true))
++			-- Over a crowd: bodies are under them all the while, that stand, and that run.
++			for _, runs in { false, true } do
++				fresh(eve)
++				local crowd = {}
++				for x = -4, 4 do
++					for z = -4, 4 do
++						local body = make(V.new(3, 5, 3), open + V.new(x * 4, -0.5, z * 4), not runs)
++						body.AssemblyLinearVelocity = V.new(0, 0, if runs then 14 else 0)
++						table.insert(crowd, body)
++					end
 +				end
-+			end
-+			local began = move(eve, 8, function(t)
-+				return V.new(
-+					open.X + math.cos(t) * 8,
-+					floor + 11.5 + math.sin(t * 5) * 0.2,
-+					open.Z + math.sin(t) * 8
-+				)
-+			end)
-+			noticed("hovering over a crowd", "Air", began, 5)
-+			for _, body in crowd do
-+				body:Destroy()
++				local began = move(eve, 8, function(t)
++					return V.new(
++						open.X + math.cos(t) * 8,
++						floor + 11.5 + math.sin(t * 5) * 0.2,
++						open.Z + math.sin(t) * 8
++					)
++				end)
++				noticed("hovering over a crowd that " .. (if runs then "runs" else "stands"), "Air", began, 5)
++				for _, body in crowd do
++					body:Destroy()
++				end
 +			end
 +
 +			-- One shot every two seconds, and flying on it for as long as they like.
@@ -938,7 +945,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +					S.wait(2)
 +				end
 +			end)
-+			began = move(eve, 20, function(t)
++			local began = move(eve, 20, function(t)
 +				return V.new(
 +					open.X + math.cos(t) * 20,
 +					floor + 30 + math.sin(t * 2),

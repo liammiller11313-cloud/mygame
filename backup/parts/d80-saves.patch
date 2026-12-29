@@ -1,18 +1,22 @@
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Economy/BadgeService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/src/server/Economy/BadgeService.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Economy/BadgeService.lua	2026-12-29 08:27:18.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/src/server/Economy/BadgeService.lua	2026-12-29 08:41:00.101520263 +0000
-@@ -367,6 +367,11 @@
- 			table.insert(new, id)
- 		end
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/src/server/Economy/BadgeService.lua	2026-12-29 09:08:54.885540251 +0000
+@@ -376,8 +376,15 @@
+ 		BadgeService:earn(player, id)
  	end
-+	--[[ That one is written now and not with the next save. Until then their profile may be an empty one, and if the
-+	     server went down before it, Beta would find nobody who was here (THE DAY BETA GOES OUT in ProfileService). ]]
-+	if ask("ProfileService", "hasSurvivedAlpha", player) ~= true and table.find(new, "AlphaSurvivor") then
-+		task.spawn(ask, "ProfileService", "flush", player)
-+	end
- 	local alone = #new == 1 and new[1] == "AlphaSurvivor"
- 	local unread = ask("ProfileService", "isDegraded", player) == true and not RunService:IsStudio()
- 	if not (alone and unread) then
+ 	table.clear(desk.early)
++	--[[ ALPHA SURVIVOR is written before Roblox is asked for theirs, and not with the next save. Until then the profile of
++	     somebody new is an empty one, and if the server went down, Beta would find nobody in it who was ever here (THE
++	     DAY BETA GOES OUT in ProfileService), with the badge on Roblox for everybody to see. ]]
++	local here = table.find(new, "AlphaSurvivor") ~= nil
+ 	task.delay(OFFER_AFTER, function()
+ 		if desks[player] == desk then
++			if here then
++				ask("ProfileService", "flush", player)
++			end
+ 			offer(player)
+ 		end
+ 	end)
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Economy/ProfileService.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/src/server/Economy/ProfileService.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Economy/ProfileService.lua	2026-12-29 08:27:18.000000000 +0000
 +++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/src/server/Economy/ProfileService.lua	2026-12-29 08:41:56.953869894 +0000
@@ -119,8 +123,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/worlds/saves_evenings.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/tests/rig/worlds/saves_evenings.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/worlds/saves_evenings.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/tests/rig/worlds/saves_evenings.luau	2026-12-29 08:54:48.297512345 +0000
-@@ -0,0 +1,901 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/saves//tree/tests/rig/worlds/saves_evenings.luau	2026-12-29 09:11:58.021510980 +0000
+@@ -0,0 +1,970 @@
 +--[[
 +	saves_evenings — made-up evenings round the day Beta goes out, by the dice, with the laws of a profile looked at
 +	after every step.
@@ -965,6 +969,75 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +	end
 +	table.clear(servers)
 +	table.clear(byToken)
++end
++
++-- Three moments that the dice have found, each by itself.
++local function moments()
++	local function person(): Person
++		nobody += 1
++		local one: Person = { id = nobody, kept = blank(), spoiled = false, path = {}, sessions = {} }
++		people[nobody] = one
++		return one
++	end
++	local function wait(one: Person, w: any): any
++		local session = come(one, w)
++		for _ = 1, 60 * S.hz do
++			pass(0.01)
++			if session.acts or session.lost then
++				break
++			end
++		end
++		return session
++	end
++	local first = person()
++	local w = start("z79")
++	wait(first, w)
++	DEEDS[1](w.profiles, w.here[first.id].player, w.here[first.id].acts, w)
++	w.here[first.id].acts.done = true
++	close(w)
++	pass(3)
++	w = start("beta")
++	bad.lose = 1
++	come(first, w)
++	pass(1)
++	bad.lose = 0
++	pass(8)
++	seen(first, w, w.here[first.id])
++	local times = 0
++	for _, told in got(w.here[first.id].player, "BadgeEarned") do
++		times += if table.find(told.ids, ALPHA) then 1 else 0
++	end
++	law(first, "the answer to the write that gave it was lost, and they are told", times == 1, times)
++
++	local second = person()
++	wait(second, w)
++	pass(1)
++	go(w, second.id)
++	pass(3)
++	local last = start("new")
++	seen(second, last, wait(second, last))
++	close(last)
++	pass(3)
++
++	local third = person()
++	last = start("new")
++	wait(third, last)
++	pass(8)
++	crash(last)
++	pass(100)
++	wait(third, w)
++	law(third, "ten seconds in the last Alpha, and the server died: here all the same", third.owed == true)
++	pass(1)
++	seen(third, w, w.here[third.id])
++	close(w)
++	pass(10)
++	table.clear(servers)
++	table.clear(people)
++	table.clear(data)
++	table.clear(before)
++end
++if DAY then
++	moments()
 +end
 +
 +local low, high = string.match(SEEDS, "^(%d+)%-(%d+)$")

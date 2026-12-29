@@ -142,8 +142,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  CalloutConfig.NotAllowed = "ROBLOX DOES NOT ALLOW THIS LINE"
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_acts.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_acts.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_acts.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_acts.luau	2026-12-29 08:42:54.136194016 +0000
-@@ -0,0 +1,196 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_acts.luau	2026-12-29 09:05:11.232273497 +0000
+@@ -0,0 +1,222 @@
 +--[[
 +	company_acts — the owner's buttons at the worst moments of the owner, not of the other: twice on the same person, on two
 +	in one frame, REMOVE while Roblox is still thinking about a BAN, a Roblox that never answers, the owner dead, on the
@@ -210,7 +210,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		owner.fire("BouncerAct", { what = "Remove", id = P.Cat.userId })
 +		S.wait(0.5)
 +		local n, last = answers(from, P.Cat.userId)
-+		S.log("REMOVE after BAN, half a second later: %s, %d answers, %s", if P.Cat.gone then "out" else "here", n, last and last.line or "-")
++		S.log(
++			"REMOVE after BAN, half a second later: %s, %d answers, %s",
++			if P.Cat.gone then "out" else "here",
++			n,
++			last and last.line or "-"
++		)
 +		S.wait(4)
 +		S.expect(P.Cat.gone, "Cat is still here 5 s after BAN and REMOVE")
 +		S.wait(6)
@@ -231,19 +236,40 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		owner.fire("BouncerAct", { what = "Back", id = P.Dan.userId })
 +		S.wait(3)
 +		n, last = answers(from, P.Dan.userId, "Back")
-+		S.expect(n == 1 and last.ok, "LET BACK IN after a BAN that Roblox never answered: %s", last and last.line or "no answer")
++		S.expect(
++			n == 1 and last.ok,
++			"LET BACK IN after a BAN that Roblox never answered: %s",
++			last and last.line or "no answer"
++		)
 +		S.expect(not bouncer:isOut(P.Dan.userId), "the door is still shut to Dan")
 +
 +		-- ── the one who was removed knocks ──
 +		local eve = P.Eve
 +		local count = {}
 +		local open = false
-+		for _, name in { "Callout", "Subtitle", "Notice", "SurvivorStateChanged", "MapVoteUpdated", "PartyState", "KillFeed" } do
++		for _, name in
++			{
++				"Callout",
++				"Subtitle",
++				"Notice",
++				"SurvivorStateChanged",
++				"MapVoteUpdated",
++				"PartyState",
++				"KillFeed",
++			}
++		do
 +			pcall(function()
 +				eve.on(name, function(payload)
 +					if open then
 +						count[name] = (count[name] or 0) + 1
-+						S.log("Eve hears %s: %s", name, tostring(type(payload) == "table" and (payload.text or payload.line or payload.state) or payload))
++						S.log(
++							"Eve hears %s: %s",
++							name,
++							tostring(
++								type(payload) == "table" and (payload.text or payload.line or payload.state)
++									or payload
++							)
++						)
 +					end
 +				end)
 +			end)
@@ -342,8 +368,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_evening.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_evening.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_evening.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_evening.luau	2026-12-29 08:50:58.004749191 +0000
-@@ -0,0 +1,116 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_evening.luau	2026-12-29 09:05:11.288273501 +0000
+@@ -0,0 +1,121 @@
 +--[[
 +	company_evening — the two evenings of the dice (att_rounds_evening, att_rounds_chaos) with an owner of the game among
 +	the people: whoever would have closed the game there is removed or banned here, sometimes while Roblox is slow and
@@ -400,7 +426,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			S.E.banDelay = if rng:NextNumber() < 0.3 then 7 else 0.3
 +			S.E.banDown = rng:NextNumber() < 0.2
 +			local ban = dice > 0.6
-+			owner.fire("BouncerAct", if ban then { what = "Ban", id = c.userId, span = "Day" } else { what = "Remove", id = c.userId })
++			owner.fire(
++				"BouncerAct",
++				if ban
++					then { what = "Ban", id = c.userId, span = "Day" }
++					else { what = "Remove", id = c.userId }
++			)
 +			counts[if ban then "banned" else "removed"] += 1
 +			S.till(function()
 +				return c.gone
@@ -462,8 +493,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_lobby.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_lobby.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_lobby.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_lobby.luau	2026-12-29 08:57:03.647171626 +0000
-@@ -0,0 +1,233 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_lobby.luau	2026-12-29 09:05:11.384273506 +0000
+@@ -0,0 +1,270 @@
 +--[[
 +	company_lobby — whoever goes before there is a round: the host of a party, its guest, somebody asked into it, in the vote
 +	for the map, in the one on how hard it is to be, in the last second of the countdown, while the map is loading, in the
@@ -494,7 +525,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			S.wait(0.6)
 +			W.cat.fire("PartyRespond", true)
 +			S.wait(1)
-+			S.expect(party(W.ben) == 3 and party(W.cat) == 3, "a party of three: %d, %d", party(W.ben), party(W.cat))
++			S.expect(
++				party(W.ben) == 3 and party(W.cat) == 3,
++				"a party of three: %d, %d",
++				party(W.ben),
++				party(W.cat)
++			)
 +		end
 +		local function vote()
 +			for _, c in W.all do
@@ -560,7 +596,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				end,
 +				function()
 +					S.wait(8)
-+					return string.format("Ben %s", if W.ben.gone then "has gone to the party's server" else "is here, in a party of " .. party(W.ben))
++					return string.format(
++						"Ben %s",
++						if W.ben.gone
++							then "has gone to the party's server"
++							else "is here, in a party of " .. party(W.ben)
++					)
 +				end,
 +			},
 +			{
@@ -628,7 +669,13 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				end
 +				S.E.banDelay = if way == "slowban" then 10 else 0.3
 +				local owner = B.owner()
-+				W = { owner = owner, ana = S.join("Ana"), ben = S.join("Ben"), cat = S.join("Cat"), dan = S.join("Dan") }
++				W = {
++					owner = owner,
++					ana = S.join("Ana"),
++					ben = S.join("Ben"),
++					cat = S.join("Cat"),
++					dan = S.join("Dan"),
++				}
 +				W.all = { owner, W.ana, W.ben, W.cat, W.dan }
 +				S.till(function()
 +					for _, c in W.all do
@@ -685,12 +732,33 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				S.expect(S.errors() == 0, "%s/%s: %d errors", row[1], way, S.errors())
 +				book[way] = seen
 +			end
-+			S.log("== %-12s %s; parties %s %s", row[1], book.leaves.after, book.leaves["party ben"], book.leaves["party cat"])
++			S.log(
++				"== %-12s %s; parties %s %s",
++				row[1],
++				book.leaves.after,
++				book.leaves["party ben"],
++				book.leaves["party cat"]
++			)
 +			for way, seen in book do
 +				for key, value in seen do
 +					if value ~= book.leaves[key] then
-+						S.expect(way == "slowban", "%s/%s %s: %s, and %s after closing the game", row[1], way, key, value, book.leaves[key])
-+						S.log("   (%s/%s %s: %s, and %s after closing the game)", row[1], way, key, value, book.leaves[key])
++						S.expect(
++							way == "slowban",
++							"%s/%s %s: %s, and %s after closing the game",
++							row[1],
++							way,
++							key,
++							value,
++							book.leaves[key]
++						)
++						S.log(
++							"   (%s/%s %s: %s, and %s after closing the game)",
++							row[1],
++							way,
++							key,
++							value,
++							book.leaves[key]
++						)
 +					end
 +				end
 +			end
@@ -699,8 +767,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_round.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_round.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_round.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_round.luau	2026-12-29 08:55:42.745524695 +0000
-@@ -0,0 +1,86 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_round.luau	2026-12-29 09:05:11.412273508 +0000
+@@ -0,0 +1,91 @@
 +--[[
 +	company_round — a whole round by eight bots, one of them the owner's, in any mode on any map, with the movement watch
 +	allowed to act: everybody talks with the wheel, one is removed in the second minute, one banned in the fourth, one
@@ -780,7 +848,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		S.wait(20)
 +		for _, c in clients do
 +			if not c.gone then
-+				S.expect((c.count.RoundPayout or 0) <= 2, "%s was paid %d times", c.name, c.count.RoundPayout or 0)
++				S.expect(
++					(c.count.RoundPayout or 0) <= 2,
++					"%s was paid %d times",
++					c.name,
++					c.count.RoundPayout or 0
++				)
 +			end
 +		end
 +		S.expect(S.errors() == 0, "%d errors", S.errors())
@@ -789,8 +862,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_table.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_table.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_table.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_table.luau	2026-12-29 08:53:30.397558873 +0000
-@@ -0,0 +1,871 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_table.luau	2026-12-29 09:09:26.600288677 +0000
+@@ -0,0 +1,1002 @@
 +--[[
 +	company_table — every state a survivor can be in, against every way out of a round: closing the game, REMOVE, BAN, a
 +	BAN that Roblox takes ten seconds for, and LEAVE MATCH. Each on a server of its own, with six people. What the others
@@ -992,10 +1065,18 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +					S.wait(0.2)
 +					W.ana.press(W.ben.body())
 +					S.wait(1)
-+					S.expect(W.ben.get("Player", "Healing") ~= "", "Ana heals Ben: %s", tostring(W.ben.get("Player", "Healing")))
++					S.expect(
++						W.ben.get("Player", "Healing") ~= "",
++						"Ana heals Ben: %s",
++						tostring(W.ben.get("Player", "Healing"))
++					)
 +				end,
 +				function()
-+					return string.format("Healing %q by %s", tostring(W.ben.get("Player", "Healing")), tostring(W.ben.get("Player", "HelpedBy")))
++					return string.format(
++						"Healing %q by %s",
++						tostring(W.ben.get("Player", "Healing")),
++						tostring(W.ben.get("Player", "HelpedBy"))
++					)
 +				end,
 +			},
 +			{
@@ -1046,7 +1127,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +						done = said.ok
 +					end)
 +					for turn = 1, 12 do
-+						W.ana.fire("RequestAbility", { slot = 1, target = at + V(8 * math.cos(turn), -3, 8 * math.sin(turn)) })
++						W.ana.fire(
++							"RequestAbility",
++							{ slot = 1, target = at + V(8 * math.cos(turn), -3, 8 * math.sin(turn)) }
++						)
 +						S.wait(0.5)
 +						if done then
 +							break
@@ -1089,7 +1173,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +						done = said.ok
 +					end)
 +					for turn = 1, 12 do
-+						W.ben.fire("RequestAbility", { slot = 1, target = at + V(8 * math.cos(turn), -3, 8 * math.sin(turn)) })
++						W.ben.fire(
++							"RequestAbility",
++							{ slot = 1, target = at + V(8 * math.cos(turn), -3, 8 * math.sin(turn)) }
++						)
 +						S.wait(0.5)
 +						if done then
 +							break
@@ -1131,7 +1218,13 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				function()
 +					local list = tags:GetTagged("FL_Wally")
 +					local real = list[1]
-+					return string.format("%d Wally, on the ground: %s", #list, tostring(real ~= nil and real:IsDescendantOf(S.world()) and real:GetPivot().Position.Y < 8))
++					return string.format(
++						"%d Wally, on the ground: %s",
++						#list,
++						tostring(
++							real ~= nil and real:IsDescendantOf(S.world()) and real:GetPivot().Position.Y < 8
++						)
++					)
 +				end,
 +			},
 +			{
@@ -1174,7 +1267,11 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +					S.wait(0.8)
 +				end,
 +				function()
-+					return string.format("%d Commons, %d of theirs live", W.infected:getCount("Common"), S.errors())
++					return string.format(
++						"%d Commons, %d of theirs live",
++						W.infected:getCount("Common"),
++						S.errors()
++					)
 +				end,
 +			},
 +			{
@@ -1217,7 +1314,11 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +					S.wait(1)
 +				end,
 +				function()
-+					local said = string.format("%s of %s ready", tostring(S.attr(GA.ReadyCount)), tostring(S.attr(GA.ReadyNeeded)))
++					local said = string.format(
++						"%s of %s ready",
++						tostring(S.attr(GA.ReadyCount)),
++						tostring(S.attr(GA.ReadyNeeded))
++					)
 +					for _, c in W.others do
 +						c.fire("SetReady", true)
 +					end
@@ -1239,6 +1340,60 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +					return "gate " .. tostring(S.attr(GA.ReadyHold))
 +				end,
 +			},
++			{
++				"gold",
++				classic(),
++				function()
++					away()
++					local did, line = S.service("FindService"):test("Gold", "here")
++					S.expect(did == "done", "the golden gun: %s", line)
++					W.gold = function()
++						for _, pickup in tags:GetTagged("FL_Pickup") do
++							local build = pickup:GetAttribute("FL_Build")
++							if
++								pickup:IsDescendantOf(S.world())
++								and type(build) == "string"
++								and string.find(build, "Paint=Gold", 1, true)
++							then
++								return pickup
++							end
++						end
++						return nil
++					end
++					local gun = W.gold()
++					W.ana.place(gun:GetPivot().Position + V(2, 0, 0))
++					S.wait(0.3)
++					W.ana.press(gun)
++					S.wait(0.6)
++					S.expect(W.gold() == nil, "Ana has it")
++				end,
++				function()
++					local gun = W.gold()
++					if not gun then
++						return "the golden gun is gone"
++					end
++					W.ben.place(gun:GetPivot().Position + V(2, 0, 0))
++					S.wait(0.3)
++					W.ben.press(gun)
++					S.wait(0.6)
++					local has = string.find(
++						tostring(W.ben.get("Loadout", "PrimaryBuild")),
++						"Paint=Gold",
++						1,
++						true
++					) or string.find(
++						tostring(W.ben.get("Loadout", "SecondaryBuild")),
++						"Paint=Gold",
++						1,
++						true
++					)
++					return "it lies there, and Ben can take it: " .. tostring(has ~= nil)
++				end,
++			},
++			{ "clues", { mode = "Classic", map = "Clinton" }, "room" },
++			{ "generators", { mode = "Classic", map = "Zombieville" }, "room" },
++			{ "beacons", { mode = "Classic", map = "Crossroads" }, "room" },
++			{ "boxes", { mode = "Classic", map = "Backrooms" }, "room" },
 +			{ "first_second", { mode = "Classic", map = "Clinton", at = "first" }, function() end },
 +			{
 +				"last_second",
@@ -1339,7 +1494,9 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +					W.carried = W.ana.get("Player", "CarryingWhat")
 +				elseif kind == "pour" then
 +					S.till(function()
-+						return has() and W.ana.count.x == nil and (W.ana.get("Player", "ReviveProgress") or 0) > 0
++						return has()
++								and W.ana.count.x == nil
++								and (W.ana.get("Player", "ReviveProgress") or 0) > 0
 +							or not going
 +					end, 200, "Ana pours")
 +				else
@@ -1386,7 +1543,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				if kind == "special" or kind == "holds" then
 +					S.till(function()
 +						local kinds = W.versus:getAvailableKinds(W.ana.player)
-+						W.ana.fire("RequestInfectedSpawn", if table.find(kinds, "Hunter") then "Hunter" else kinds[1] or "")
++						W.ana.fire(
++							"RequestInfectedSpawn",
++							if table.find(kinds, "Hunter") then "Hunter" else kinds[1] or ""
++						)
 +						S.wait(0.3)
 +						return W.versus:getControlledModel(W.ana.player)
 +					end, 90, "a special of one's own")
@@ -1412,7 +1572,32 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			end
 +			return table.concat(said, ", ")
 +		end
++		--[[ The loot room's objective: Ana has done the first of it, is at the second, with its panel open where there is one,
++		     and goes. Ben does the rest. ]]
++		local function roomWork()
++			spawn(function()
++				local ana = W.ana
++				while not ana.gone and not W.stop do
++					S.puzzles.openLootRoom(ana, 3)
++				end
++			end)
++			S.till(function()
++				return (S.attr("FL_ClueStepOrder") or 0) >= 2 or (S.attr("FL_CluesFound") or 0) >= 1
++			end, 240, "the first of it is done")
++			W.ana.last.GeneratorPanel = nil
++			S.till(function()
++				return S.attr("FL_ClueStep") ~= "Machine" or W.ana.last.GeneratorPanel ~= nil
++			end, 120, "she is at the second")
++			W.stop = true
++		end
++		local function roomAfter()
++			local ok = S.puzzles.openLootRoom(W.ben, 400)
++			return if ok then "Ben opens the room" else "Ben CANNOT open the room"
++		end
 +		for _, row in STATES do
++			if row[3] == "room" then
++				row[3], row[4] = roomWork, roomAfter
++			end
 +			if row[3] == "carry" or row[3] == "pour" or row[3] == "panel" or row[3] == "ring" then
 +				row[3], row[4] = towerWork(row[3]), if row[3] == "ring" then row[4] else towerAfter
 +			elseif type(row[3]) == "string" then
@@ -1444,7 +1629,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +					)
 +				end
 +				local by = c.state() == "Pinned" and W.survivors:getPinnedBy(c.player)
-+				S.expect(c.state() ~= "Pinned" or (by and by.Parent), "%s: %s is held by nobody", W.name, c.name)
++				S.expect(
++					c.state() ~= "Pinned" or (by and by.Parent),
++					"%s: %s is held by nobody",
++					W.name,
++					c.name
++				)
 +			end
 +			seen[tag .. " round"] = tostring(S.attr(GA.RoundState))
 +			seen[tag .. " phase"] = tostring(S.attr(GA.WavePhase))
@@ -1491,6 +1681,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +					c.keepFilm = true
 +				end
 +			end
++			S.puzzles.watchDeals()
 +			S.round({ clients = W.all, mode = how.mode, map = how.map })
 +			local keep = true
 +			if how.at == "first" then
@@ -1592,7 +1783,12 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				end
 +				S.wait(1)
 +			end
-+			S.expect(S.attr(GA.RoundState) == "Lobby", "%s: no lobby after 150 s, it is %s", W.name, tostring(S.attr(GA.RoundState)))
++			S.expect(
++				S.attr(GA.RoundState) == "Lobby",
++				"%s: no lobby after 150 s, it is %s",
++				W.name,
++				tostring(S.attr(GA.RoundState))
++			)
 +			S.wait(3)
 +			for _, c in W.others do
 +				c.fire("RequestMode", "Classic")
@@ -1649,7 +1845,15 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				end
 +				for key in keys do
 +					if plain[key] ~= seen[key] then
-+						local text = string.format("%s/%s %s: %s, and %s after %s", row[1], way, key, tostring(seen[key]), tostring(plain[key]), base)
++						local text = string.format(
++							"%s/%s %s: %s, and %s after %s",
++							row[1],
++							way,
++							key,
++							tostring(seen[key]),
++							tostring(plain[key]),
++							base
++						)
 +						local dice = row[2].loud and key ~= "after" and key ~= "next round"
 +						if dice or way == "leavematch" or way == "slowban" or way == "matchgone" then
 +							S.log("   (%s)", text)
@@ -1664,8 +1868,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_words.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_words.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenarios/company_words.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_words.luau	2026-12-29 08:37:14.466487522 +0000
-@@ -0,0 +1,172 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenarios/company_words.luau	2026-12-29 09:05:11.880273536 +0000
+@@ -0,0 +1,200 @@
 +--[[
 +	company_words — eight people who all talk at once, and a filter of Roblox's that is slow, or answers not at all: a line
 +	that comes too late is about a moment that is over, so it is not said and its sender reads why; nobody is left without
@@ -1689,7 +1893,15 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +			heard[c], notices[c] = {}, {}
 +			c.on("Callout", function(payload)
 +				if payload.auto == nil then
-+					table.insert(heard[c], { at = S.now(), who = payload.player, phrase = payload.phrase, refused = payload.refused })
++					table.insert(
++						heard[c],
++						{
++							at = S.now(),
++							who = payload.player,
++							phrase = payload.phrase,
++							refused = payload.refused,
++						}
++					)
 +				end
 +			end)
 +			c.on("Notice", function(payload)
@@ -1721,11 +1933,20 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				if not one.refused then
 +					lines += 1
 +					local before = last[one.who]
-+					S.expect(not before or one.at - before >= 9.99, "%.2f s between two lines of one", before and one.at - before or 0)
++					S.expect(
++						not before or one.at - before >= 9.99,
++						"%.2f s between two lines of one",
++						before and one.at - before or 0
++					)
 +					last[one.who] = one.at
 +				end
 +			end
-+			S.expect(lines >= 40 and lines <= 56, "%s heard %d lines of eight people in a minute", c.name, lines)
++			S.expect(
++				lines >= 40 and lines <= 56,
++				"%s heard %d lines of eight people in a minute",
++				c.name,
++				lines
++			)
 +		end
 +		S.wait(11)
 +
@@ -1744,7 +1965,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		heard[late], notices[late] = {}, {}
 +		late.on("Callout", function(payload)
 +			if payload.auto == nil then
-+				table.insert(heard[late], { at = S.now(), who = payload.player, phrase = payload.phrase, refused = payload.refused })
++				table.insert(
++					heard[late],
++					{ at = S.now(), who = payload.player, phrase = payload.phrase, refused = payload.refused }
++				)
 +			end
 +		end)
 +		late.on("Notice", function(payload)
@@ -1761,8 +1985,16 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		S.wait(9.5)
 +		local one = heard[ben][1]
 +		S.expect(one == nil, "HELP came %.1f s after it was chosen", one and one.at - from or 0)
-+		S.expect(heard[late][1] and heard[late][1].refused and #heard[late] == 1, "Hal was not told once that nobody heard it (%d)", #heard[late])
-+		S.expect(#notices[late] == 1 and notices[late][1] == CalloutConfig.NotSent, "Hal reads: %s", table.concat(notices[late], ", "))
++		S.expect(
++			heard[late][1] and heard[late][1].refused and #heard[late] == 1,
++			"Hal was not told once that nobody heard it (%d)",
++			#heard[late]
++		)
++		S.expect(
++			#notices[late] == 1 and notices[late][1] == CalloutConfig.NotSent,
++			"Hal reads: %s",
++			table.concat(notices[late], ", ")
++		)
 +		-- And now Roblox has answered, so it goes at once.
 +		clear()
 +		late.fire("SendCallout", 1)
@@ -1840,8 +2072,8 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +}
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/company_live.luau /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenes/company_live.luau
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/tests/rig/scenes/company_live.luau	1970-01-01 00:00:00.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenes/company_live.luau	2026-12-29 08:59:23.618601129 +0000
-@@ -0,0 +1,163 @@
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/company//tree/tests/rig/scenes/company_live.luau	2026-12-29 09:05:11.924273538 +0000
+@@ -0,0 +1,170 @@
 +--[[
 +	company_live — in company, with the real server behind the screen: somebody's words stand over their head and in the
 +	captions, and go with them when they are removed in that second; a filter of Roblox's that takes eight seconds is
@@ -1851,7 +2083,11 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +]]
 +
 +local X = CFG.extra
-+local live = loadchunk(readfile(CFG.rig .. "/wire/live.luau"), "=tests/rig/wire/live.luau")()(E, CFG, { studio = true })
++local live = loadchunk(readfile(CFG.rig .. "/wire/live.luau"), "=tests/rig/wire/live.luau")()(
++	E,
++	CFG,
++	{ studio = true }
++)
 +live.start()
 +live.join()
 +expect(E.boot() ~= nil, "the client came up")
@@ -2000,7 +2236,10 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +expect(cat.body() ~= nil and server.attr("FL_RoundState") == "InProgress", "the round goes on for Cat")
 +local Pause = Registry.find("PauseController")
 +expect(not Pause:isOpen(), "PAUSED is still up")
-+expect(not gui("FL_Wheel").Enabled or gui("FL_Wheel"):FindFirstChild("Hub", true).BackgroundTransparency >= 1, "the wheel is still up")
++expect(
++	not gui("FL_Wheel").Enabled or gui("FL_Wheel"):FindFirstChild("Hub", true).BackgroundTransparency >= 1,
++	"the wheel is still up"
++)
 +expect(ui.viewport() ~= nil, "?")
 +for _, each in live.errors() do
 +	fail("the server: %s", each)

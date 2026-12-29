@@ -205,7 +205,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/docs/TEST_EVENING.md /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/docs/TEST_EVENING.md
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/docs/TEST_EVENING.md	2026-12-29 08:27:18.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/docs/TEST_EVENING.md	2026-12-29 08:48:10.445528035 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/truth//tree/docs/TEST_EVENING.md	2026-12-29 09:05:11.994684289 +0000
 @@ -1,13 +1,13 @@
  # The test evening
  
@@ -310,7 +310,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  **Must happen:**
  - One press leads to a round. Only the map is asked for on the way.
 -- The film can be skipped with **SKIP**, but do not. A stranger may not.
-+- In the film a large yellow **SKIP** is at the top on the right the whole time. Do not press it. A stranger may not.
++- In the film a large orange **SKIP** is at the top on the right the whole time. Do not press it. A stranger may not.
  - They know what to do without asking.
  - The puzzle at the tower fits on the screen and can be done with a thumb.
  
