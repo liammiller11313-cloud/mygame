@@ -64,7 +64,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
  		if BouncerService:isOut(player.UserId) then
 diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/MoveWatch.lua /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/MoveWatch.lua
 --- /tmp/claude-0/s/685061719814/scratchpad/d80/d80b1/src/server/Security/MoveWatch.lua	2026-12-29 08:27:18.000000000 +0000
-+++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/MoveWatch.lua	2026-12-29 10:01:50.707175573 +0000
++++ /tmp/claude-0/s/685061719814/scratchpad/d80/att/cheater//tree/src/server/Security/MoveWatch.lua	2026-12-29 10:08:24.345531734 +0000
 @@ -107,6 +107,9 @@
  	quick: number,
  	-- Whether it did something of its own in it (see A LINE THAT HANGS).
@@ -238,7 +238,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +		w.up = nil
 +	elseif now - up.since >= AIR.Most then
 +		-- (Or quite still while shot after shot of theirs comes in: their line is alive.)
-+		local soon = now - up.since <= AIR.Most * 2
++		local soon = now - up.since <= AIR.Most * 1.5
 +		if (soon and up.doings >= AIR.OwnDoings) or up.shots >= AIR.OwnShots then
 +			w.up = nil
 +			if not inWater(at) then
@@ -431,7 +431,7 @@ diff -ruN -x __pycache__ -x models -x '*.orig' -x '*.rej' /tmp/claude-0/s/685061
 +				w.low = nil
 +				notice(w, KINDS.Air, long / AIR.Low, now)
 +				return
-+			elseif now - low.since > AIR.Low * 2 then
++			elseif moved then
 +				w.low = nil -- (as in `aloft`)
 +			end
 +		end
